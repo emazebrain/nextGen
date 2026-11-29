@@ -4,12 +4,12 @@
  */
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { Film } from "lucide-react";
-import { Alert, Button, Card, Chip, DataList, EmptyState, MazeLoader, PageHeader, SelectField, TextAreaField, TextField, type Column } from "@emb/ui";
+import { Film, Trash2 } from "lucide-react";
+import { Alert, Button, Card, Chip, ConfirmDialog, DataList, EmptyState, MazeLoader, PageHeader, SelectField, TextAreaField, TextField, type Column } from "@emb/ui";
 import { youtubeId, type VideoInput, type VideoSummary } from "@emb/contracts";
 import { ApiError } from "../../api/http.ts";
 import { TemporaryFilesNotice } from "../music.tsx";
-import { uploadVideoFile, useBrainRegions, useMe, useSaveVideo, useVideo, useVideos } from "../../api/queries.ts";
+import { uploadVideoFile, useBrainRegions, useDeleteVideo, useMe, useSaveVideo, useVideo, useVideos } from "../../api/queries.ts";
 import { usePrefs, useT, type MessageId } from "../../i18n/index.tsx";
 import { useTitle } from "../../lib/title.ts";
 import { LoadError } from "../shared.tsx";
@@ -198,6 +198,10 @@ export function VideoEditorPage() {
   const regions = useBrainRegions(locale);
   const tree = useRegionTree(regions.data);
   const save = useSaveVideo();
+  // A video still saved as a draft can be deleted (not one that is published or archived, or in use).
+  const remove = useDeleteVideo();
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const deletable = !!id && existing.data?.status === "draft";
   const [draft, setDraft] = useState<Draft>(empty);
   const [file, setFile] = useState<File | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
@@ -385,8 +389,34 @@ export function VideoEditorPage() {
           <Button variant="secondary" onClick={() => navigate("/admin/videos")} disabled={busy}>
             {t("common.cancel")}
           </Button>
+          {deletable && (
+            <Button variant="danger" className="video-editor__delete" onClick={() => setConfirmDelete(true)} disabled={busy} icon={<Trash2 size={18} aria-hidden="true" />}>
+              {t("videos.deleteDraft")}
+            </Button>
+          )}
         </div>
       </form>
+      <ConfirmDialog
+        open={confirmDelete}
+        tone="danger"
+        title={t("videos.deleteDraft.title")}
+        confirmLabel={t("videos.deleteDraft")}
+        cancelLabel={t("common.cancel")}
+        busy={remove.isPending}
+        onCancel={() => setConfirmDelete(false)}
+        onConfirm={() =>
+          id &&
+          remove.mutate(id, {
+            onSuccess: () => navigate("/admin/videos"),
+            onError: (err) => {
+              setConfirmDelete(false);
+              setError(t(err instanceof ApiError && err.status === 409 ? "videos.deleteDraft.inUse" : "videos.deleteDraft.failed"));
+            },
+          })
+        }
+      >
+        {t("videos.deleteDraft.body")}
+      </ConfirmDialog>
     </div>
   );
 }

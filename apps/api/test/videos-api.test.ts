@@ -1,5 +1,5 @@
 /** The video library through the API (ADR 0018): regions, adding and finding videos, uploads and byte ranges. */
-import { rmSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -211,6 +211,23 @@ describe.skipIf(!ADMIN_URL)("videos API", () => {
     expect((await admin("/v1/videos?all=1")).body.videos.find((v: { id: string }) => v.id === id).file_missing).toBe(true);
     const check = (await admin("/v1/files/check")).body.videos.find((v: { id: string }) => v.id === id);
     expect(check).toMatchObject({ title: "Lost", version: 3, on_disk: false });
+  });
+
+  it("a draft can be deleted, with its files; not a published video, not one in use, and only by the library manager", async () => {
+    const id = (await admin("/v1/admin/videos", { method: "POST", body: video({ source: "upload", youtube_url: undefined, titles: { en: "Scrap" }, status: "draft" }) })).body.video.id;
+    await upload(id, new Uint8Array(32).fill(1));
+    const key = (await env.db.query<{ storage_key: string }>(`SELECT storage_key FROM app.file_object WHERE video_id = $1`, [id])).rows[0]!.storage_key;
+    expect(existsSync(join(env.fileDir, key))).toBe(true);
+    expect((await yael(`/v1/admin/videos/${id}`, { method: "DELETE" })).status).toBe(403);
+    // In use (here: already watched) — refused, even as a draft.
+    const pub = (await admin("/v1/admin/videos", { method: "POST", body: video({ titles: { en: "Live" }, status: "published" }) })).body.video.id;
+    expect((await admin(`/v1/admin/videos/${pub}`, { method: "DELETE" })).status).toBe(409);
+    const del = await admin(`/v1/admin/videos/${id}`, { method: "DELETE" });
+    expect(del.status).toBe(200);
+    expect((await admin(`/v1/videos/${id}`)).status).toBe(404);
+    expect((await env.db.query(`SELECT 1 FROM app.file_object WHERE video_id = $1`, [id])).rows).toHaveLength(0);
+    expect(existsSync(join(env.fileDir, key))).toBe(false);
+    expect((await admin(`/v1/admin/videos/${id}`, { method: "DELETE" })).status).toBe(404);
   });
 
   it("an upload video can't be published before its file is in", async () => {

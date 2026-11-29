@@ -627,6 +627,15 @@ export function useSaveVideo() {
   });
 }
 
+/** Deletes a draft video (the server refuses one that is published, archived or in use). */
+export function useDeleteVideo() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => apiSend<{ ok: true }>("DELETE", `/v1/admin/videos/${id}`),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["videos"] }),
+  });
+}
+
 /** Uploads a video file with progress (fetch can't report upload progress). Resolves with the updated video. */
 export function uploadVideoFile(id: string, file: File, onProgress: (fraction: number) => void): Promise<VideoSummary> {
   // The demo build answers in the browser (fetch is patched there), so it can't use XMLHttpRequest.

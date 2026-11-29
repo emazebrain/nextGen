@@ -305,6 +305,46 @@ export function videoRoutes(pool: pg.Pool, files: FileStore) {
 
   // The whole file in one request. Fine on a direct connection; behind a proxy that limits how long or how large one
   // request may be, the app sends the file in parts instead (below).
+  // A draft can be deleted: its record, its texts and regions, and its uploaded files. A video that is or was in
+  // use (in a template, a patient's protocol, or already watched) cannot — archive it instead; nor can one that is
+  // published or archived.
+  r.delete("/admin/videos/:id", async (c) => {
+    const id = c.req.param("id");
+    if (!UUID.test(id)) return notFound(c);
+    let result: "forbidden" | "not_found" | "not_draft" | "in_use" | { keys: string[] };
+    try {
+      result = await run(c, async (db) => {
+        if (!(await isAdmin(db))) return "forbidden" as const;
+        const cur = (await db.query<{ status: string }>(`SELECT status FROM app.video WHERE id = $1 FOR UPDATE`, [id])).rows[0];
+        if (!cur) return "not_found" as const;
+        if (cur.status !== "draft") return "not_draft" as const;
+        const used = await db.query(
+          `SELECT 1 WHERE EXISTS (SELECT 1 FROM app.template_step WHERE video_id = $1)
+                       OR EXISTS (SELECT 1 FROM app.assignment_step WHERE video_id = $1)
+                       OR EXISTS (SELECT 1 FROM app.video_view WHERE video_id = $1)`,
+          [id],
+        );
+        if (used.rows.length) return "in_use" as const;
+        const keys = (await db.query<{ storage_key: string }>(`SELECT storage_key FROM app.file_object WHERE video_id = $1`, [id])).rows.map((r) => r.storage_key);
+        await db.query(`UPDATE app.video SET file_id = NULL WHERE id = $1`, [id]);
+        await db.query(`DELETE FROM app.file_object WHERE video_id = $1`, [id]);
+        await db.query(`DELETE FROM app.video WHERE id = $1`, [id]);
+        await db.query(`SELECT app.record_audit('delete', 'video', $1)`, [id]);
+        return { keys };
+      });
+    } catch (err) {
+      // Used somewhere this user cannot see (another clinic's protocol): the database still refuses.
+      if ((err as { code?: string }).code === "23503") return c.json({ error: "in_use" }, 409);
+      throw err;
+    }
+    if (result === "forbidden") return c.json({ error: "forbidden" }, 403);
+    if (result === "not_found") return notFound(c);
+    if (result === "not_draft" || result === "in_use") return c.json({ error: result }, 409);
+    // The records are gone; the files follow. A file that cannot be removed now is only wasted space.
+    for (const key of result.keys) await files.remove(key).catch(() => undefined);
+    return c.json({ ok: true });
+  });
+
   r.put("/admin/videos/:id/file", async (c) => {
     const id = c.req.param("id");
     const target = await uploadTarget(c, id);

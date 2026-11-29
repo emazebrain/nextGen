@@ -1651,6 +1651,8 @@ a.gamecard:hover {
 .video-editor { display: grid; gap: var(--space-4, 16px); max-inline-size: 60rem; }
 .video-editor__pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: var(--space-3, 12px); }
 .video-editor__actions { display: flex; flex-wrap: wrap; gap: var(--space-2, 8px); }
+/* Deleting sits apart from saving, at the far end of the row. */
+.video-editor__delete { margin-inline-start: auto; }
 .video-editor__progress { display: flex; align-items: center; gap: var(--space-2, 8px); margin-block-start: var(--space-2, 8px); }
 .video-editor__progress progress { inline-size: min(100%, 20rem); }
 .region-picker__tabs { display: flex; gap: var(--space-1, 4px); border-block-end: 1px solid var(--border-decorative); margin-block: var(--space-2, 8px); }
