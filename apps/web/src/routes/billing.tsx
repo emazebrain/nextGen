@@ -30,8 +30,11 @@ function NotShown() {
   );
 }
 
-/** On the home page, for managers: a statement is waiting, or is late. Nothing where billing is not shown. */
-export function BillingNotice() {
+/**
+ * For managers: a statement is waiting (on the home page), or is late (on every page until it is paid).
+ * Nothing where billing is not shown, and nothing to therapists.
+ */
+export function BillingNotice({ show }: { show: "ready" | "overdue" }) {
   const t = useT();
   const money = useMoney();
   const day = useDay();
@@ -41,6 +44,7 @@ export function BillingNotice() {
   const waiting = q.data.statements.filter(open);
   if (waiting.length === 0) return null;
   const late = waiting.filter((s) => s.status === "overdue");
+  if (show === "overdue" ? late.length === 0 : late.length > 0) return null;
   const first = late[0] ?? waiting[0]!;
   return (
     <Alert
@@ -304,6 +308,11 @@ export function ClinicStatementPage() {
         }
       />
       {s.state === "void" && <Alert tone="warning">{t("billing.st.voidNotice", { reason: s.void_reason ?? "" })}</Alert>}
+      {(s.extensions ?? []).slice(-1).map((x) => (
+        <Alert key={x.created_at} tone="info">
+          {t("billing.extend.row", { date: day(x.due_date), reason: x.reason })}
+        </Alert>
+      ))}
       <div className="billing-two">
         <Card as="section" labelledBy="cs-lines">
           <h2 id="cs-lines" className="app-cardtitle">

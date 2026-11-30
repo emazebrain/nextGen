@@ -109,7 +109,7 @@ export function TodayPage() {
           </Alert>
         </div>
       )}
-      <BillingNotice />
+      <BillingNotice show="ready" />
       {reviewCount > 0 && <ReviewQueue clinicId={clinicId} count={reviewCount} />}
       <div className="today-grid">
         <Card as="section" className="today-next" labelledBy="next-up">

@@ -1180,7 +1180,24 @@ async function handle(path: string, method: string, q: URLSearchParams, body: Re
         outstanding_cents: owing.reduce((n, x) => n + x.balance_cents, 0), overdue_cents: owing.filter((x) => x.days_overdue).reduce((n, x) => n + x.balance_cents, 0),
       });
     }
-    if (path === "/v1/admin/billing/settings" && method === "GET") return json({ settings: { first_billed_month: "2027-01", payment_instructions: "Bank transfer to the synthetic account." } });
+    if (path === "/v1/admin/billing/settings" && method === "GET")
+      return json({ settings: { first_billed_month: "2027-01", payment_instructions: "Bank transfer to the synthetic account.", remind_before_days: 3, overdue_after_days: 1, follow_up_days: 7, final_notice_days: 14, restrict_days: 21 } });
+    if (path === "/v1/admin/billing/follow-up" && method === "GET") {
+      const row = (c: (typeof clinics)[number], days: number, last: object | null) => ({
+        clinic_id: c.clinic_id, clinic_name: c.clinic_name, organization_name: c.organization_name, contact_name: "Synthetic Bookkeeper", contact_phone: "+972 50 000 0000",
+        balance_cents: c.total_cents, overdue_cents: c.total_cents, days_overdue: days, repeated: days > 20, last_contact: last,
+      });
+      return json({
+        reminders: [
+          { statement_id: "st-bc-3", clinic_id: "bc-3", clinic_name: clinics[2]!.clinic_name, kind: "reminder", month, balance_cents: clinics[2]!.total_cents, days_overdue: 0 },
+          { statement_id: "st-bc-2", clinic_id: "bc-2", clinic_name: clinics[1]!.clinic_name, kind: "overdue", month, balance_cents: clinics[1]!.total_cents, days_overdue: 9 },
+        ],
+        to_call: [row(clinics[1]!, 9, { contacted_on: new Date().toISOString().slice(0, 10), outcome: "no_answer", promised_date: null })],
+        awaiting_decision: [row(clinics[0]!, 24, null)],
+      });
+    }
+    if (/^\/v1\/admin\/billing\/clinics\/[^/]+\/contacts$/.test(path) && method === "GET")
+      return json({ contacts: [{ id: "k1", contacted_on: new Date().toISOString().slice(0, 10), channel: "call", person: "Synthetic Bookkeeper", outcome: "no_answer", promised_date: null, note: "Left a message", created_at: new Date().toISOString(), created_by: "Yael Bar" }] });
     const oneSt = path.match(/^\/v1\/admin\/billing\/statements\/([^/]+)$/);
     const foundSt = oneSt && all.find((x) => x.id === oneSt[1]);
     if (foundSt && method === "GET") {

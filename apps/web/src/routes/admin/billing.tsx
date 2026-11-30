@@ -29,6 +29,7 @@ import { useTitle } from "../../lib/title.ts";
 import { LoadError } from "../shared.tsx";
 import { BackLink, NoticeBar, useFlash } from "./common.tsx";
 import { DraftsBar, ReceivablesCards, StatementsCard, StatusChip } from "./billing-statements.tsx";
+import { ContactLogCard, FollowUpCard } from "./billing-follow-up.tsx";
 
 export const routerLink = ({ href, className, children }: { href: string; className: string; children: React.ReactNode }) => (
   <Link to={href} className={className}>
@@ -223,6 +224,7 @@ export function BillingOverviewPage() {
               />
             </Card>
           )}
+          <FollowUpCard onNotice={setNotice} />
           <ReceivablesCards />
         </>
       )}
@@ -246,7 +248,7 @@ export function BillingClinicPage() {
   const c = detail.data;
   const [pkg, setPkg] = useState("");
   const [from, setFrom] = useState(thisMonth());
-  const [form, setForm] = useState({ contact_name: "", contact_email: "", contact_phone: "", vat_number: "", billing_start: "", not_billed: false, visible_to_clinic: false });
+  const [form, setForm] = useState({ contact_name: "", contact_email: "", contact_phone: "", vat_number: "", billing_start: "", not_billed: false, visible_to_clinic: false, reminders_paused_until: "" });
   // The fields follow the clinic once it is loaded (and again after a save reads it back).
   useEffect(() => {
     if (!c) return;
@@ -259,6 +261,7 @@ export function BillingClinicPage() {
       billing_start: c.billing_start ?? "",
       not_billed: c.not_billed,
       visible_to_clinic: c.visible_to_clinic,
+      reminders_paused_until: c.reminders_paused_until ?? "",
     });
   }, [c]);
 
@@ -282,7 +285,7 @@ export function BillingClinicPage() {
     e.preventDefault();
     if (form.billing_start && !/^\d{4}-(0[1-9]|1[0-2])$/.test(form.billing_start)) return failed(new ApiError(400, "invalid"));
     save.mutate(
-      { contact_name: form.contact_name, contact_email: form.contact_email, contact_phone: form.contact_phone, vat_number: form.vat_number, billing_start: form.billing_start || null, not_billed: form.not_billed, visible_to_clinic: form.visible_to_clinic },
+      { contact_name: form.contact_name, contact_email: form.contact_email, contact_phone: form.contact_phone, vat_number: form.vat_number, billing_start: form.billing_start || null, not_billed: form.not_billed, visible_to_clinic: form.visible_to_clinic, reminders_paused_until: form.reminders_paused_until || null },
       { onSuccess: () => setNotice({ tone: "success", text: t("billing.saved.details") }), onError: failed },
     );
   };
@@ -334,6 +337,7 @@ export function BillingClinicPage() {
         </Card>
       </div>
       <StatementsCard clinic={id} />
+      <ContactLogCard clinic={id} onNotice={setNotice} />
       {c.days.length > 0 && (
         <Card as="section" labelledBy="billing-days-title">
           <h2 id="billing-days-title" className="app-cardtitle">
@@ -394,6 +398,7 @@ export function BillingClinicPage() {
             <TextField label={t("billing.start")} type="month" value={form.billing_start} onChange={(e) => setForm({ ...form, billing_start: e.target.value })} hint={t("billing.startHint")} />
             <CheckboxField label={t("billing.notBilled")} hint={t("billing.notBilledHint")} checked={form.not_billed} onChange={(e) => setForm({ ...form, not_billed: e.target.checked })} />
             <CheckboxField label={t("billing.visible")} hint={t("billing.visibleHint")} checked={form.visible_to_clinic} onChange={(e) => setForm({ ...form, visible_to_clinic: e.target.checked })} />
+            <TextField label={t("billing.pause")} hint={t("billing.pauseHint")} type="date" value={form.reminders_paused_until} onChange={(e) => setForm({ ...form, reminders_paused_until: e.target.value })} />
             <div className="pform__actions">
               <Button type="submit" loading={save.isPending}>
                 {t("billing.saveDetails")}

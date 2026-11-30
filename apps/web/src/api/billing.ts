@@ -43,6 +43,8 @@ export interface ClinicMonth {
   billing_start: string | null;
   not_billed: boolean;
   visible_to_clinic: boolean;
+  /** No automatic emails to this clinic until this day has passed. "YYYY-MM-DD" */
+  reminders_paused_until?: string | null;
   month: string;
   /** The system bills this clinic for this month (not switched off, and not before the first billed month). */
   billed: boolean;
@@ -98,6 +100,7 @@ export interface ClinicBillingInput {
   billing_start?: string | null;
   not_billed?: boolean;
   visible_to_clinic?: boolean;
+  reminders_paused_until?: string | null;
 }
 
 /** Any change to billing data: everything under the billing key is read again afterwards. */
@@ -189,7 +192,9 @@ export interface Statement {
   vat_number: string | null;
   calculated_at: string;
   issued_at: string | null;
+  /** The due date that counts (moved when more time was given). */
   due_date: string | null;
+  first_due_date?: string | null;
   voided_at: string | null;
   void_reason: string | null;
   clinic_name?: string;
@@ -201,6 +206,8 @@ export interface StatementDetail extends Statement {
   therapists: Array<{ user_id: string; full_name: string; first_day: string }>;
   payments: Payment[];
   credits: Credit[];
+  /** More time given, oldest first. */
+  extensions?: Array<{ due_date: string; reason: string; created_at: string }>;
 }
 export interface AdminStatementDetail extends StatementDetail {
   days: Array<{ day: string; sessions: number; minutes: number }>;
@@ -213,6 +220,15 @@ export interface Receivables {
   overdue_cents: number;
 }
 
+export interface BillingSettings {
+  first_billed_month: string;
+  payment_instructions: string;
+  remind_before_days: number;
+  overdue_after_days: number;
+  follow_up_days: number;
+  final_notice_days: number;
+  restrict_days: number;
+}
 export function useStatements(filter: { month?: string; clinic?: string }) {
   const q = filter.clinic ? `clinic=${filter.clinic}` : `month=${filter.month}`;
   return useQuery({
@@ -234,10 +250,10 @@ export function useReceivables() {
 export function useBillingSettings() {
   return useQuery({
     queryKey: [...key, "settings"],
-    queryFn: ({ signal }) => apiGet<{ settings: { first_billed_month: string; payment_instructions: string } }>("/v1/admin/billing/settings", { signal }).then((r) => r.settings),
+    queryFn: ({ signal }) => apiGet<{ settings: BillingSettings }>("/v1/admin/billing/settings", { signal }).then((r) => r.settings),
   });
 }
-export const useSaveBillingSettings = () => useBillingMutation((body: { first_billed_month?: string; payment_instructions?: string }) => apiSend<{ ok: true }>("PUT", "/v1/admin/billing/settings", body));
+export const useSaveBillingSettings = () => useBillingMutation((body: Partial<BillingSettings>) => apiSend<{ ok: true }>("PUT", "/v1/admin/billing/settings", body));
 export const useCreateDrafts = () => useBillingMutation((body: { month: string; clinic_id?: string }) => apiSend<{ created: number; recalculated: number; skipped: number }>("POST", "/v1/admin/billing/drafts", body));
 export const useIssueStatements = () => useBillingMutation((ids: string[]) => apiSend<{ issued: Array<{ id: string; number: string }>; emailed: number }>("POST", "/v1/admin/billing/statements/issue", { ids }));
 export const useRecalculate = (id: string) => useBillingMutation(() => apiSend<{ ok: true }>("POST", `/v1/admin/billing/statements/${id}/recalculate`, {}));
@@ -250,6 +266,55 @@ export const useRecordPayment = (id: string) =>
   useBillingMutation((body: { paid_on: string; amount_cents: number; method: PaymentMethod; reference?: string; note?: string }) => apiSend<{ id: string }>("POST", `/v1/admin/billing/statements/${id}/payments`, body));
 export const useReversePayment = () => useBillingMutation((payment: string) => apiSend<{ ok: true }>("POST", `/v1/admin/billing/payments/${payment}/reverse`, {}));
 export const useAddCredit = (id: string) => useBillingMutation((body: { amount_cents: number; reason: string }) => apiSend<{ id: string }>("POST", `/v1/admin/billing/statements/${id}/credits`, body));
+
+// ── Follow-up (phase 3) ────────────────────────────────────────────────
+export type ContactOutcome = "no_answer" | "promised" | "disputes" | "plan_requested" | "paid" | "other";
+export type ContactChannel = "call" | "email" | "message" | "other";
+export interface FollowUpClinic {
+  clinic_id: string;
+  clinic_name: string;
+  organization_name: string;
+  contact_name: string | null;
+  contact_phone: string | null;
+  balance_cents: number;
+  overdue_cents: number;
+  days_overdue: number;
+  /** Two or more statements are late. */
+  repeated: boolean;
+  last_contact: { contacted_on: string; outcome: ContactOutcome; promised_date: string | null } | null;
+}
+export interface FollowUp {
+  reminders: Array<{ statement_id: string; clinic_id: string; clinic_name: string; kind: "reminder" | "overdue" | "final"; month: string; balance_cents: number; days_overdue: number }>;
+  to_call: FollowUpClinic[];
+  awaiting_decision: FollowUpClinic[];
+}
+export interface ContactEntry {
+  id: string;
+  contacted_on: string;
+  channel: ContactChannel;
+  person: string | null;
+  outcome: ContactOutcome;
+  promised_date: string | null;
+  note: string | null;
+  created_at: string;
+  created_by: string | null;
+}
+export function useFollowUp() {
+  return useQuery({ queryKey: [...key, "follow-up"], queryFn: ({ signal }) => apiGet<FollowUp>("/v1/admin/billing/follow-up", { signal }) });
+}
+export const useSendReminders = () => useBillingMutation(() => apiSend<{ due: number; sent: number }>("POST", "/v1/admin/billing/follow-up/send", {}));
+export function useContacts(clinic: string) {
+  return useQuery({
+    queryKey: [...key, "contacts", clinic],
+    queryFn: ({ signal }) => apiGet<{ contacts: ContactEntry[] }>(`/v1/admin/billing/clinics/${clinic}/contacts`, { signal }).then((r) => r.contacts),
+    enabled: !!clinic,
+  });
+}
+export const useLogContact = (clinic: string) =>
+  useBillingMutation((body: { contacted_on: string; channel: ContactChannel; person?: string; outcome: ContactOutcome; promised_date?: string; note?: string }) =>
+    apiSend<{ id: string }>("POST", `/v1/admin/billing/clinics/${clinic}/contacts`, body),
+  );
+export const useExtendDue = (id: string) => useBillingMutation((body: { due_date: string; reason: string }) => apiSend<{ ok: true }>("POST", `/v1/admin/billing/statements/${id}/extend`, body));
 
 // ── What a clinic's manager sees of its own billing ────────────────────
 const clinicKey = ["billing"] as const;

@@ -4878,3 +4878,10 @@ a.gamecard:hover {
 .billing-people__row > .emb-btn {
   margin-inline-start: auto;
 }
+.billing-banner {
+  max-inline-size: 1200px;
+  margin-inline: auto;
+}
+.billing-banner:not(:empty) {
+  margin-block-end: var(--space-4);
+}

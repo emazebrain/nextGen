@@ -12,6 +12,7 @@ import {
   parseAmount,
   useAddCredit,
   useAddLine,
+  useExtendDue,
   useBillingSettings,
   useCreateDrafts,
   useDeleteDraft,
@@ -299,6 +300,8 @@ export function BillingStatementPage() {
   const pay = useRecordPayment(id);
   const reverse = useReversePayment();
   const credit = useAddCredit(id);
+  const extend = useExtendDue(id);
+  const [more, setMore] = useState({ due_date: "", reason: "" });
   const [dialog, setDialog] = useState<null | "issue" | "delete" | "void">(null);
   const [reason, setReason] = useState("");
   const [line, setLine] = useState({ kind: "credit" as "credit" | "charge" | "note", description: "", amount: "" });
@@ -348,6 +351,14 @@ export function BillingStatementPage() {
     const cents = parseAmount(cred.amount, 100);
     if (!cents || !cred.reason.trim()) return failed(new ApiError(400, "invalid"));
     credit.mutate({ amount_cents: cents, reason: cred.reason.trim() }, { onSuccess: () => { setCred({ amount: "", reason: "" }); ok(t("billing.credit.added"))(); }, onError: failed });
+  };
+  const submitExtend = (e: FormEvent) => {
+    e.preventDefault();
+    if (!more.due_date || !more.reason.trim()) return failed(new ApiError(400, "invalid"));
+    extend.mutate(
+      { due_date: more.due_date, reason: more.reason.trim() },
+      { onSuccess: () => { setMore({ due_date: "", reason: "" }); ok(t("billing.extend.done"))(); }, onError: (err) => setNotice({ tone: "danger", text: t(err instanceof ApiError && err.code === "not_later" ? "billing.extend.notLater" : "billing.err.save") }) },
+    );
   };
   const change = s.previous_total_cents ? Math.round(((s.total_cents - s.previous_total_cents) / s.previous_total_cents) * 100) : null;
   const section = (idAttr: string, title: ReactNode, children: ReactNode) => (
@@ -489,9 +500,14 @@ export function BillingStatementPage() {
             t("billing.pay.title"),
             <>
               <MoneyList payments={s.payments} credits={s.credits} busy={reverse.isPending} {...(s.state === "issued" ? { onReverse: (p: Payment) => reverse.mutate(p.id, { onSuccess: ok(t("billing.pay.reversed")), onError: failed }) } : {})} />
+              {(s.extensions ?? []).map((x) => (
+                <p key={x.created_at} className="app-muted">
+                  {t("billing.extend.row", { date: day(x.due_date, false), reason: x.reason })}
+                </p>
+              ))}
               {s.notices.map((n) => (
                 <p key={n.created_at} className="app-muted">
-                  {t(n.delivered ? "billing.notice.sent" : "billing.notice.failed", { email: n.to_email, date: day(n.created_at, false) })}
+                  {t(`billing.notice.kind.${n.kind}` as MessageId)}: {t(n.delivered ? "billing.notice.sent" : "billing.notice.failed", { email: n.to_email, date: day(n.created_at, false) })}
                 </p>
               ))}
             </>,
@@ -532,6 +548,20 @@ export function BillingStatementPage() {
                   </Button>
                 </div>
               </form>
+              {s.balance_cents > 0 && (
+                <>
+                  <h3 className="app-cardtitle">{t("billing.extend.title")}</h3>
+                  <form className="pform" onSubmit={submitExtend}>
+                    <TextField label={t("billing.extend.date")} hint={t("billing.extend.dateHint")} type="date" value={more.due_date} min={s.due_date ?? undefined} onChange={(e) => setMore({ ...more, due_date: e.target.value })} required />
+                    <TextField label={t("billing.credit.reason")} hint={t("billing.line.descriptionHint")} value={more.reason} onChange={(e) => setMore({ ...more, reason: e.target.value })} maxLength={500} required />
+                    <div className="pform__actions">
+                      <Button type="submit" variant="secondary" loading={extend.isPending}>
+                        {t("billing.extend.save")}
+                      </Button>
+                    </div>
+                  </form>
+                </>
+              )}
             </Card>
           )}
         </div>
@@ -597,10 +627,10 @@ export function BillingSettingsPage() {
   const q = useBillingSettings();
   const save = useSaveBillingSettings();
   const [notice, setNotice] = useFlash();
-  const [form, setForm] = useState({ first_billed_month: "", payment_instructions: "" });
+  const [form, setForm] = useState({ first_billed_month: "", payment_instructions: "", remind_before_days: 3, overdue_after_days: 1, follow_up_days: 7, final_notice_days: 14, restrict_days: 21 });
   useTitle(t("billing.settings"));
   useEffect(() => {
-    if (q.data) setForm({ first_billed_month: q.data.first_billed_month, payment_instructions: q.data.payment_instructions });
+    if (q.data) setForm(q.data);
   }, [q.data]);
   if (q.isPending) return <MazeLoader label={t("common.loading")} />;
   const submit = (e: FormEvent) => {
@@ -626,6 +656,25 @@ export function BillingSettingsPage() {
               maxLength={2000}
               rows={6}
             />
+            <fieldset className="billing-steps">
+              <legend className="app-cardtitle">{t("billing.settings.stages")}</legend>
+              <p className="app-muted">{t("billing.settings.stagesHint")}</p>
+              <div className="billing-fields">
+                {(["remind_before_days", "overdue_after_days", "follow_up_days", "final_notice_days", "restrict_days"] as const).map((k) => (
+                  <TextField
+                    key={k}
+                    label={t(`billing.settings.${k}` as MessageId)}
+                    type="number"
+                    inputMode="numeric"
+                    min={k === "remind_before_days" ? 0 : 1}
+                    max={180}
+                    value={String(form[k])}
+                    onChange={(e) => setForm({ ...form, [k]: Number(e.target.value) })}
+                    required
+                  />
+                ))}
+              </div>
+            </fieldset>
             <div className="pform__actions">
               <Button type="submit" loading={save.isPending}>
                 {t("billing.settings.save")}
