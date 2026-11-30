@@ -1076,7 +1076,7 @@
   "billing.owed.d15_21": "15–21 ימי איחור",
   "billing.owed.d22": "22 ימי איחור ומעלה",
   "billing.owed.daysLate": "{count, plural, one {יום איחור אחד} other {# ימי איחור}}",
-  "billing.follow.title": "דורש טיפול היום",
+  "billing.follow.title": "מחכה לך היום",
   "billing.follow.due": "{count, plural, one {תזכורת אחת ממתינה} other {# תזכורות ממתינות}} לשליחה.",
   "billing.follow.kind.reminder": "{count, plural, one {אחת לפני מועד התשלום} other {# לפני מועד התשלום}}",
   "billing.follow.kind.overdue": "{count, plural, one {אחת באיחור} other {# באיחור}}",
