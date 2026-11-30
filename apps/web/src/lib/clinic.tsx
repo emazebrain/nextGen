@@ -12,6 +12,8 @@ interface ClinicCtx {
   setClinicId: (id: string) => void;
   /** The user manages the clinic they are working in (clinic manager or org admin). */
   isManager: boolean;
+  /** The user holds the therapist role in this clinic: only therapists start a patient's session. */
+  canRunSessions: boolean;
 }
 
 const Ctx = createContext<ClinicCtx | null>(null);
@@ -39,11 +41,13 @@ export function ClinicProvider({ memberships, children }: { memberships: Members
 
   const roles = clinics.find((c) => c.id === clinicId)?.roles ?? [];
   const isManager = roles.includes("clinic_manager") || roles.includes("org_admin") || memberships.some((m) => m.clinic_id === null && m.role === "org_admin");
+  const canRunSessions = roles.includes("therapist");
   const value = useMemo<ClinicCtx>(
     () => ({
       clinics,
       clinicId,
       isManager,
+      canRunSessions,
       setClinicId: (id) => {
         try {
           localStorage.setItem("emb.clinic", id);
@@ -53,7 +57,7 @@ export function ClinicProvider({ memberships, children }: { memberships: Members
         setChosen(id);
       },
     }),
-    [clinics, clinicId, isManager],
+    [clinics, clinicId, isManager, canRunSessions],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

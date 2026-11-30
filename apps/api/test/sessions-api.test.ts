@@ -74,10 +74,12 @@ describe.skipIf(!ADMIN_URL)("sessions API", () => {
   let dana: Api;
   let patient = "";
   let sessions: { id: string; seq: number }[] = [];
+  let clinicIds: { org: string; clinic: string };
 
   beforeAll(async () => {
     env = await setupApi();
     const ids = await seedClinics(env.db);
+    clinicIds = ids;
     const y = await staffClient(env, "yael@synthetic.test", "Yael Bar");
     const d = await staffClient(env, "dana@synthetic.test", "Dana Kaplan");
     yael = y.api;
@@ -225,4 +227,18 @@ describe.skipIf(!ADMIN_URL)("sessions API", () => {
     expect((await dana(`/v1/patients/${patient}/progression`)).status).toBe(404);
     expect((await yael(`/v1/patients/not-a-uuid/progression`)).status).toBe(404);
   });
+
+  it("only a therapist starts a session: a clinic manager sees the patient but cannot run it, unless they are also a therapist", async () => {
+    const mgr = await staffClient(env, "mira@synthetic.test", "Mira Tal");
+    await addMember(env.db, mgr.userId, clinicIds.org, clinicIds.clinic, "clinic_manager");
+    const open = (await env.db.query<{ id: string }>(`SELECT id FROM app.planned_session WHERE status = 'planned' ORDER BY seq LIMIT 1`)).rows[0]!;
+    expect((await mgr.api(`/v1/patients/${patient}`)).status).toBe(200);
+    const refused = await mgr.api(`/v1/planned-sessions/${open.id}/launch`, { method: "POST", body: {} });
+    expect(refused.status).toBe(403);
+    expect(refused.body.error).toBe("therapists_only");
+    expect((await env.db.query(`SELECT status FROM app.planned_session WHERE id = $1`, [open.id])).rows[0].status).toBe("planned");
+    await addMember(env.db, mgr.userId, clinicIds.org, clinicIds.clinic, "therapist");
+    expect((await mgr.api(`/v1/planned-sessions/${open.id}/launch`, { method: "POST", body: {} })).status).toBe(200);
+  });
+
 });

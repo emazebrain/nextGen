@@ -157,13 +157,14 @@ export type LaunchRows = {
 };
 
 /** What a launch needs for one planned session, checked (care, consent, active, open); changes nothing. */
-export async function loadLaunchRows(db: pg.PoolClient, id: string): Promise<LaunchRows | { error: "not_found" | "forbidden" | "consent_required" | "protocol_not_active" | "session_closed" }> {
+export async function loadLaunchRows(db: pg.PoolClient, id: string): Promise<LaunchRows | { error: "not_found" | "forbidden" | "therapists_only" | "consent_required" | "protocol_not_active" | "session_closed" }> {
   const { rows } = await db.query(
     `SELECT ps.id, ps.seq, ps.week, ps.status, to_char(ps.planned_date, 'YYYY-MM-DD') AS planned_date, a.id AS assignment_id, a.name AS assignment_name, a.status AS assignment_status,
             (SELECT count(*)::int FROM app.planned_session x WHERE x.assignment_id = a.id AND x.status <> 'cancelled') AS total,
             p.id AS patient_id, p.given_name, p.family_name, p.preferred_locale, p.alert, p.colour_vision_deficiency,
             to_char(p.date_of_birth, 'YYYY-MM-DD') AS date_of_birth, p.tone_age_group, p.tones_enabled, p.music_enabled,
-            app.patient_can_play(p.id) AS can_play, app.can_treat_patient(p.id) AS can_treat
+            app.patient_can_play(p.id) AS can_play, app.can_treat_patient(p.id) AS can_treat,
+            app.has_clinic_role(p.clinic_id, ARRAY['therapist']::app.member_role[]) AS is_therapist
        FROM app.planned_session ps
        JOIN app.protocol_assignment a ON a.id = ps.assignment_id
        JOIN app.patient p ON p.id = ps.patient_id
@@ -173,6 +174,10 @@ export async function loadLaunchRows(db: pg.PoolClient, id: string): Promise<Lau
   const row = rows[0];
   if (!row) return { error: "not_found" as const };
   if (!row.can_treat) return { error: "forbidden" as const };
+  // Sessions are run by therapists. A clinic manager or organisation admin sees the patient and the plan but does
+  // not run sessions (they hold no therapist licence, see docs/adr/0024); one who also treats holds the therapist
+  // role in the clinic as well.
+  if (!row.is_therapist) return { error: "therapists_only" as const };
   // Consent for clinic sessions must be in place (§11.3). Checked again here, not only in the app.
   if (!row.can_play) return { error: "consent_required" as const };
   if (row.assignment_status !== "active") return { error: "protocol_not_active" as const };
@@ -267,7 +272,7 @@ export function sessionRoutes(pool: pg.Pool, tickets: TicketSigner) {
       return pkg;
     });
     if ("error" in result) {
-      const status = result.error === "not_found" ? 404 : result.error === "forbidden" ? 403 : 409;
+      const status = result.error === "not_found" ? 404 : result.error === "forbidden" || result.error === "therapists_only" ? 403 : 409;
       return c.json({ error: result.error }, status);
     }
     return c.json({ launch: result });

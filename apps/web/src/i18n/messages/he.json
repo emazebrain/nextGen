@@ -515,6 +515,7 @@
   "run.startSession": "התחלת מפגש {seq}",
   "run.backToday": "חזרה להיום",
   "run.error.consent_required": "אי אפשר להתחיל את המפגש לפני שהורה או אפוטרופוס נתנו הסכמה.",
+  "run.error.therapists_only": "מפגשים מופעלים על ידי מטפלים. התפקיד שלך במרפאה אינו כולל הפעלת מפגשים.",
   "run.error.session_closed": "המפגש הזה כבר הושלם או נסגר.",
   "run.error.protocol_not_active": "התוכנית מושהית או הופסקה, ולכן אי אפשר להתחיל את המפגש.",
   "run.error.not_found": "לא מצאנו את המפגש.",

@@ -337,6 +337,7 @@ function MonthView({ events, date, isManager, onDayClick }: { events: CalendarEv
 // ---- Shared event components
 
 function EventCard({ event: ev, showTherapist, onEdit }: { event: CalendarEvent; showTherapist: boolean; onEdit: () => void }) {
+  const { canRunSessions } = useClinic();
   const t = useT();
   const isAppt = ev.kind === "appointment";
   const timeRange = ev.start_time && ev.end_time
@@ -355,7 +356,7 @@ function EventCard({ event: ev, showTherapist, onEdit }: { event: CalendarEvent;
         {isAppt ? (ev.title || t("calendar.appointment")) : `${ev.assignment_name} · ${t("calendar.sessionLabel", { seq: ev.seq, week: ev.week })}`}
         {showTherapist && ev.therapist_name && <> · <bdi>{ev.therapist_name}</bdi></>}
       </div>
-      {!isAppt && ev.status === "planned" && (
+      {!isAppt && ev.status === "planned" && canRunSessions && (
         <Link to={`/session/${ev.id}`} className="cal-event__start" onClick={(e) => e.stopPropagation()}>
           <Play size={12} /> {t("calendar.start")}
         </Link>
@@ -460,6 +461,7 @@ function NewAppointmentDialog({ clinicId, date, hour, onClose }: { clinicId: str
 
 function RescheduleDialog({ event, onClose }: { event: CalendarEvent; onClose: () => void }) {
   const t = useT();
+  const { canRunSessions } = useClinic();
   const reschedule = useReschedule();
   const [newDate, setNewDate] = useState(event.date);
   const [newTime, setNewTime] = useState(event.start_time?.slice(0, 5) ?? "");
@@ -501,10 +503,12 @@ function RescheduleDialog({ event, onClose }: { event: CalendarEvent; onClose: (
           <div className="calendar-dialog__session">
             <SessionItems items={event.items ?? []} label={t("calendar.inSession")} />
             {event.location === "home" && <p className="app-muted">{t("calendar.homeSession")}</p>}
-            <Link to={`/session/${event.id}`} className="calendar-dialog__start">
-              <Play size={18} aria-hidden="true" />
-              {t("calendar.startSession")}
-            </Link>
+            {canRunSessions && (
+              <Link to={`/session/${event.id}`} className="calendar-dialog__start">
+                <Play size={18} aria-hidden="true" />
+                {t("calendar.startSession")}
+              </Link>
+            )}
           </div>
         )}
         {event.kind === "session" && <h4 className="calendar-dialog__subtitle">{t("calendar.changeTime")}</h4>}

@@ -362,6 +362,8 @@ function ReviewQueue({ clinicId, count }: { clinicId: string | null; count: numb
 /** Today's sessions (and any missed in the last week), one per patient (design doc §4.1, journey T1). */
 function NextUp({ therapist }: { therapist: string | null }) {
   const t = useT();
+  // Only therapists start sessions; a manager sees the day without Start buttons.
+  const { canRunSessions } = useClinic();
   const intl = useIntl();
   const { locale } = usePrefs();
   const { clinicId } = useClinic();
@@ -434,7 +436,7 @@ function NextUp({ therapist }: { therapist: string | null }) {
               {overdue && <p className="nextup__late">{t("today.planned", { date: intl.formatDate(calendarDate(it.planned_date), { weekday: "long", day: "numeric", month: "short" }) })}</p>}
               {!it.patient.can_play && <Chip tone="warning">{t("patient.pending.title")}</Chip>}
             </div>
-            {it.patient.can_play && (
+            {it.patient.can_play && canRunSessions && (
               <Link to={`/session/${it.planned_session_id}`} className="emb-btn emb-btn--primary nextup__start" aria-label={t("run.startFor", { name: fullName(it.patient) })}>
                 <Play size={18} aria-hidden="true" />
                 <span aria-hidden="true">{t("run.startShort")}</span>

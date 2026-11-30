@@ -119,7 +119,7 @@ describe.skipIf(!ADMIN_URL)("reports: caseload, adherence, overview", () => {
       week: { done: 2, planned: 3 },
       difficulty: 2,
       last_change: "up",
-      reasons: [],
+      reasons: [{ kind: "jumped" }], // far above her own baseline: a big jump is worth a look too
     });
     expect(byId(rows, p.rising).scores).toEqual([100, 100, 110, 120, 130, 140]);
     expect(typeof byId(rows, p.rising).last_session_at).toBe("string");

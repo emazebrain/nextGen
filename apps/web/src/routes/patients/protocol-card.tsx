@@ -13,8 +13,11 @@ import { calendarDate } from "../../lib/format.ts";
 import { LoadError } from "../shared.tsx";
 import { NoProtocolCard } from "../protocols/pages.tsx";
 import { useStepSummary } from "../protocols/steps.tsx";
+import { useClinic } from "../../lib/clinic.tsx";
 
 export function ProtocolCard({ patientId, archived, canPlay }: { patientId: string; archived: boolean; canPlay: boolean }) {
+  // Only therapists start sessions (a manager manages the plan but does not run it).
+  const { canRunSessions } = useClinic();
   const t = useT();
   const intl = useIntl();
   const { locale } = usePrefs();
@@ -86,7 +89,7 @@ export function ProtocolCard({ patientId, archived, canPlay }: { patientId: stri
       )}
       {!archived && (
         <div className="pform__actions">
-          {a.status === "active" && next && canPlay && (
+          {a.status === "active" && next && canPlay && canRunSessions && (
             <Link to={`/session/${next.id}`} className="emb-btn emb-btn--primary">
               <Play size={18} aria-hidden="true" />
               <span>{t("run.startSession", { seq: next.seq })}</span>

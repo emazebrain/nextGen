@@ -515,6 +515,7 @@
   "run.startSession": "Start session {seq}",
   "run.backToday": "Back to Today",
   "run.error.consent_required": "This session can't start until a guardian has given consent.",
+  "run.error.therapists_only": "Sessions are run by therapists. Your role in this clinic does not include running sessions.",
   "run.error.session_closed": "This session has already been played or closed.",
   "run.error.protocol_not_active": "The protocol is paused or stopped, so this session can't start.",
   "run.error.not_found": "We couldn't find this session.",
