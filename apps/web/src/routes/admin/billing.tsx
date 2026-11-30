@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useIntl } from "react-intl";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
-import { ChevronLeft, ChevronRight, Plus, ReceiptText, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus, ReceiptText, Settings, Trash2 } from "lucide-react";
 import { minuteLines, priceListErrors, statement, type PriceList, type StatementLine } from "@emb/billing";
 import { Alert, Button, Card, CheckboxField, Chip, DataList, EmptyState, MazeLoader, PageHeader, SelectField, TextField, type Column } from "@emb/ui";
 import {
@@ -28,14 +28,15 @@ import { useT } from "../../i18n/index.tsx";
 import { useTitle } from "../../lib/title.ts";
 import { LoadError } from "../shared.tsx";
 import { BackLink, NoticeBar, useFlash } from "./common.tsx";
+import { DraftsBar, ReceivablesCards, StatementsCard, StatusChip } from "./billing-statements.tsx";
 
-const routerLink = ({ href, className, children }: { href: string; className: string; children: React.ReactNode }) => (
+export const routerLink = ({ href, className, children }: { href: string; className: string; children: React.ReactNode }) => (
   <Link to={href} className={className}>
     {children}
   </Link>
 );
 
-function useMoney() {
+export function useMoney() {
   const intl = useIntl();
   return useMemo(
     () => ({
@@ -49,14 +50,14 @@ function useMoney() {
 }
 
 /** The month in the address (?month=2026-12), with the buttons that move it. */
-function useMonth(): [string, (m: string) => void] {
+export function useMonth(): [string, (m: string) => void] {
   const [params, setParams] = useSearchParams();
   const raw = params.get("month");
   const month = raw && /^\d{4}-(0[1-9]|1[0-2])$/.test(raw) ? raw : thisMonth();
   return [month, (m) => setParams(m === thisMonth() ? {} : { month: m }, { replace: true })];
 }
 
-function MonthSwitch({ month, onChange }: { month: string; onChange: (m: string) => void }) {
+export function MonthSwitch({ month, onChange }: { month: string; onChange: (m: string) => void }) {
   const t = useT();
   const money = useMoney();
   return (
@@ -73,10 +74,17 @@ function MonthSwitch({ month, onChange }: { month: string; onChange: (m: string)
 }
 
 /** One statement line in words: "4 therapists × $99.00", "Minutes 601–1,200 · 600 × $0.24". */
-function LineLabel({ line }: { line: StatementLine }) {
+export type AnyLine = Pick<StatementLine, "amount_cents"> & { kind: StatementLine["kind"] | "credit" | "charge" | "note"; quantity?: number | null; unit?: number | null | undefined; from_minute?: number | null | undefined; to_minute?: number | null | undefined; description?: string | null };
+
+function LineLabel({ line: raw }: { line: AnyLine }) {
   const t = useT();
   const money = useMoney();
+  const line = { ...raw, quantity: raw.quantity ?? 0 };
   switch (line.kind) {
+    case "credit":
+    case "charge":
+    case "note":
+      return <bdi>{line.description}</bdi>;
     case "licence":
       return <>{t("billing.line.licence", { count: line.quantity, price: money.cents(line.unit ?? 0) })}</>;
     case "minutes":
@@ -90,7 +98,7 @@ function LineLabel({ line }: { line: StatementLine }) {
   }
 }
 
-function Lines({ lines, total }: { lines: StatementLine[]; total: number }) {
+export function Lines({ lines, total }: { lines: AnyLine[]; total: number }) {
   const t = useT();
   const money = useMoney();
   if (lines.length === 0) return <p className="app-muted">{t("billing.nothingUsed")}</p>;
@@ -124,6 +132,7 @@ export function BillingOverviewPage() {
   const money = useMoney();
   const [month, setMonth] = useMonth();
   const list = useBillingClinics(month);
+  const [notice, setNotice] = useFlash();
   useTitle(t("billing.title"));
 
   const columns: Column<ClinicMonth>[] = [
@@ -145,7 +154,7 @@ export function BillingOverviewPage() {
     { id: "minutes", header: t("billing.col.minutes"), numeric: true, cell: (c) => money.int(c.usage.minutes) },
     { id: "home", header: t("billing.col.home"), numeric: true, cell: (c) => money.int(c.usage.home_accounts) },
     { id: "amount", header: t("billing.col.amount"), numeric: true, cell: (c) => <strong>{money.cents(c.total_cents)}</strong> },
-    { id: "state", header: t("billing.col.state"), cell: (c) => <BilledChip clinic={c} /> },
+    { id: "state", header: t("billing.col.state"), cell: (c) => (c.statement ? <StatusChip status={c.statement.status} /> : <BilledChip clinic={c} />) },
   ];
   const billedTotal = (list.data?.clinics ?? []).filter((c) => c.billed).reduce((s, c) => s + c.total_cents, 0);
   const allTotal = (list.data?.clinics ?? []).filter((c) => !c.not_billed).reduce((s, c) => s + c.total_cents, 0);
@@ -164,6 +173,10 @@ export function BillingOverviewPage() {
               <ReceiptText size={18} aria-hidden="true" />
               <span>{t("billing.packages")}</span>
             </Link>
+            <Link to="/admin/billing/settings" className="emb-btn emb-btn--secondary">
+              <Settings size={18} aria-hidden="true" />
+              <span>{t("billing.settings")}</span>
+            </Link>
           </>
         }
       />
@@ -174,7 +187,9 @@ export function BillingOverviewPage() {
       ) : (
         <>
           {comparison && <Alert tone="info">{t("billing.comparisonNotice", { month: money.month(list.data.first_billed_month) })}</Alert>}
+          <NoticeBar notice={notice} />
           {month === thisMonth() && <Alert tone="info">{t("billing.estimateNotice")}</Alert>}
+          {list.data.closed && !comparison && <DraftsBar month={month} clinics={list.data.clinics} onNotice={setNotice} />}
           <div className="billing-stats">
             <Card className="billing-stat">
               <span className="app-muted">{comparison ? t("billing.stat.calculated") : t("billing.stat.billed")}</span>
@@ -208,6 +223,7 @@ export function BillingOverviewPage() {
               />
             </Card>
           )}
+          <ReceivablesCards />
         </>
       )}
     </div>
@@ -317,6 +333,7 @@ export function BillingClinicPage() {
           <p className="app-muted">{t("billing.managersFree")}</p>
         </Card>
       </div>
+      <StatementsCard clinic={id} />
       {c.days.length > 0 && (
         <Card as="section" labelledBy="billing-days-title">
           <h2 id="billing-days-title" className="app-cardtitle">

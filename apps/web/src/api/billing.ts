@@ -51,6 +51,8 @@ export interface ClinicMonth {
   lines: StatementLine[];
   total_cents: number;
   step: { mills_per_minute: number; next_at: number | null; minutes_to_next: number | null; next_mills: number | null } | null;
+  /** The month's statement, once drafts have been made. */
+  statement?: { id: string; status: StatementStatus; number: string | null; total_cents: number; balance_cents: number; due_date: string | null } | null;
 }
 export interface ClinicMonthDetail extends ClinicMonth {
   first_billed_month: string;
@@ -67,7 +69,7 @@ export function useBillingPackages() {
 export function useBillingClinics(month: string) {
   return useQuery({
     queryKey: [...key, "clinics", month],
-    queryFn: ({ signal }) => apiGet<{ month: string; first_billed_month: string; clinics: ClinicMonth[] }>(`/v1/admin/billing/clinics?month=${month}`, { signal }),
+    queryFn: ({ signal }) => apiGet<{ month: string; first_billed_month: string; closed?: boolean; clinics: ClinicMonth[] }>(`/v1/admin/billing/clinics?month=${month}`, { signal }),
   });
 }
 export function useBillingClinic(id: string, month: string) {
@@ -128,3 +130,195 @@ export function addMonths(month: string, n: number): string {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
 }
 export const thisMonth = (): string => new Date().toLocaleDateString("en-CA").slice(0, 7);
+
+// ── Statements, payments and credits (phase 2) ─────────────────────────
+export type StatementStatus = "draft" | "issued" | "partly_paid" | "overdue" | "paid" | "void";
+export type StoredLineKind = StatementLine["kind"] | "credit" | "charge" | "note";
+export interface StoredLine {
+  id: string;
+  kind: StoredLineKind;
+  description: string | null;
+  quantity: number | null;
+  unit: number | null;
+  from_minute: number | null;
+  to_minute: number | null;
+  amount_cents: number;
+}
+export type PaymentMethod = "bank_transfer" | "card" | "cheque" | "cash" | "other";
+export interface Payment {
+  id: string;
+  statement_id: string;
+  paid_on: string;
+  amount_cents: number;
+  method: PaymentMethod;
+  reference: string | null;
+  note: string | null;
+  /** The payment this entry takes back. */
+  reverses: string | null;
+  /** Taken back by a later entry. */
+  reversed: boolean;
+  created_at: string;
+  recorded_by?: string | null;
+  number?: string | null;
+}
+export interface Credit {
+  id: string;
+  statement_id: string;
+  amount_cents: number;
+  reason: string;
+  created_at: string;
+  created_by?: string | null;
+  number?: string | null;
+}
+export interface Statement {
+  id: string;
+  clinic_id: string;
+  month: string;
+  state: "draft" | "issued" | "void";
+  status: StatementStatus;
+  number: string | null;
+  package_name: string;
+  price: PriceList;
+  terms_days: number;
+  counts: Partial<MonthUsage>;
+  total_cents: number;
+  paid_cents: number;
+  credit_cents: number;
+  balance_cents: number;
+  days_overdue: number;
+  vat_number: string | null;
+  calculated_at: string;
+  issued_at: string | null;
+  due_date: string | null;
+  voided_at: string | null;
+  void_reason: string | null;
+  clinic_name?: string;
+  organization_name?: string;
+  previous_total_cents?: number | null;
+}
+export interface StatementDetail extends Statement {
+  lines: StoredLine[];
+  therapists: Array<{ user_id: string; full_name: string; first_day: string }>;
+  payments: Payment[];
+  credits: Credit[];
+}
+export interface AdminStatementDetail extends StatementDetail {
+  days: Array<{ day: string; sessions: number; minutes: number }>;
+  notices: Array<{ kind: string; to_email: string; delivered: boolean; created_at: string }>;
+}
+export interface Receivables {
+  clinics: Array<{ clinic_id: string; clinic_name: string; organization_name: string; balance_cents: number; overdue_cents: number; days_overdue: number; statements: number }>;
+  buckets: { not_due: number; d1_7: number; d8_14: number; d15_21: number; d22: number };
+  outstanding_cents: number;
+  overdue_cents: number;
+}
+
+export function useStatements(filter: { month?: string; clinic?: string }) {
+  const q = filter.clinic ? `clinic=${filter.clinic}` : `month=${filter.month}`;
+  return useQuery({
+    queryKey: [...key, "statements", q],
+    queryFn: ({ signal }) => apiGet<{ statements: Statement[] }>(`/v1/admin/billing/statements?${q}`, { signal }).then((r) => r.statements),
+    enabled: !!(filter.clinic || filter.month),
+  });
+}
+export function useStatement(id: string) {
+  return useQuery({
+    queryKey: [...key, "statement", id],
+    queryFn: ({ signal }) => apiGet<{ statement: AdminStatementDetail }>(`/v1/admin/billing/statements/${id}`, { signal }).then((r) => r.statement),
+    enabled: !!id,
+  });
+}
+export function useReceivables() {
+  return useQuery({ queryKey: [...key, "receivables"], queryFn: ({ signal }) => apiGet<Receivables>("/v1/admin/billing/receivables", { signal }) });
+}
+export function useBillingSettings() {
+  return useQuery({
+    queryKey: [...key, "settings"],
+    queryFn: ({ signal }) => apiGet<{ settings: { first_billed_month: string; payment_instructions: string } }>("/v1/admin/billing/settings", { signal }).then((r) => r.settings),
+  });
+}
+export const useSaveBillingSettings = () => useBillingMutation((body: { first_billed_month?: string; payment_instructions?: string }) => apiSend<{ ok: true }>("PUT", "/v1/admin/billing/settings", body));
+export const useCreateDrafts = () => useBillingMutation((body: { month: string; clinic_id?: string }) => apiSend<{ created: number; recalculated: number; skipped: number }>("POST", "/v1/admin/billing/drafts", body));
+export const useIssueStatements = () => useBillingMutation((ids: string[]) => apiSend<{ issued: Array<{ id: string; number: string }>; emailed: number }>("POST", "/v1/admin/billing/statements/issue", { ids }));
+export const useRecalculate = (id: string) => useBillingMutation(() => apiSend<{ ok: true }>("POST", `/v1/admin/billing/statements/${id}/recalculate`, {}));
+export const useDeleteDraft = (id: string) => useBillingMutation(() => apiSend<{ ok: true }>("DELETE", `/v1/admin/billing/statements/${id}`));
+export const useVoidStatement = (id: string) => useBillingMutation((reason: string) => apiSend<{ ok: true }>("POST", `/v1/admin/billing/statements/${id}/void`, { reason }));
+export const useAddLine = (id: string) =>
+  useBillingMutation((body: { kind: "credit" | "charge" | "note"; description: string; amount_cents?: number }) => apiSend<{ id: string }>("POST", `/v1/admin/billing/statements/${id}/lines`, body));
+export const useRemoveLine = (id: string) => useBillingMutation((line: string) => apiSend<{ ok: true }>("DELETE", `/v1/admin/billing/statements/${id}/lines/${line}`));
+export const useRecordPayment = (id: string) =>
+  useBillingMutation((body: { paid_on: string; amount_cents: number; method: PaymentMethod; reference?: string; note?: string }) => apiSend<{ id: string }>("POST", `/v1/admin/billing/statements/${id}/payments`, body));
+export const useReversePayment = () => useBillingMutation((payment: string) => apiSend<{ ok: true }>("POST", `/v1/admin/billing/payments/${payment}/reverse`, {}));
+export const useAddCredit = (id: string) => useBillingMutation((body: { amount_cents: number; reason: string }) => apiSend<{ id: string }>("POST", `/v1/admin/billing/statements/${id}/credits`, body));
+
+// ── What a clinic's manager sees of its own billing ────────────────────
+const clinicKey = ["billing"] as const;
+export interface ClinicBilling {
+  visible: true;
+  clinic_name: string;
+  not_billed: boolean;
+  vat_number: string | null;
+  contact: { name: string | null; email: string | null; phone: string | null };
+  month: Pick<ClinicMonth, "month" | "package" | "usage" | "lines" | "total_cents" | "step">;
+  statements: Statement[];
+  payments: Payment[];
+  credits: Credit[];
+  payment_instructions: string;
+}
+export interface ClinicStatementDetail extends StatementDetail {
+  clinic_name: string;
+  sessions: Array<{ id: string; patient_id: string | null; given_name: string | null; family_name: string | null; day: string; play_seconds: number; minutes: number }>;
+  home: HomeAccount[];
+  payment_instructions: string;
+}
+export interface HomeAccount {
+  id?: string;
+  patient_id: string | null;
+  given_name: string | null;
+  family_name: string | null;
+  therapists: string[];
+  protocol_name: string | null;
+  setting: "clinic" | "home" | "mixed" | null;
+  from_day: string;
+  to_day: string | null;
+  active?: boolean;
+}
+/** Nothing is asked for a clinic the signed-in user does not manage. */
+export function useClinicBilling(clinic: string | null, enabled = true) {
+  return useQuery({
+    queryKey: [...clinicKey, "summary", clinic],
+    queryFn: ({ signal }) => apiGet<ClinicBilling | { visible: false }>(`/v1/billing?clinic=${clinic}`, { signal }),
+    enabled: !!clinic && enabled,
+    staleTime: 60_000,
+  });
+}
+export function useClinicStatement(id: string) {
+  return useQuery({
+    queryKey: [...clinicKey, "statement", id],
+    queryFn: ({ signal }) => apiGet<{ statement: ClinicStatementDetail }>(`/v1/billing/statements/${id}`, { signal }).then((r) => r.statement),
+    enabled: !!id,
+  });
+}
+export function useHomeAccounts(clinic: string | null, month: string) {
+  return useQuery({
+    queryKey: [...clinicKey, "home", clinic, month],
+    queryFn: ({ signal }) => apiGet<{ month: string; fee_cents: number | null; accounts: HomeAccount[] }>(`/v1/billing/home-accounts?clinic=${clinic}&month=${month}`, { signal }),
+    enabled: !!clinic,
+  });
+}
+export function useSaveBillingContact(clinic: string | null) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { contact_name: string; contact_email: string; contact_phone: string }) => apiSend<{ ok: true }>("PUT", `/v1/billing/contact?clinic=${clinic}`, body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: clinicKey }),
+  });
+}
+/** For the protocol form: would home use add an at-home account to this month's bill? Always false where billing is not shown. */
+export function useHomeNotice(patient: string | null, enabled: boolean) {
+  return useQuery({
+    queryKey: [...clinicKey, "home-notice", patient],
+    queryFn: ({ signal }) => apiGet<{ adds: boolean }>(`/v1/billing/home-notice?patient=${patient}`, { signal }).then((r) => r.adds),
+    enabled: !!patient && enabled,
+    staleTime: 60_000,
+  });
+}

@@ -38,6 +38,8 @@ import { ClinicDetailPage } from "./routes/admin/clinic-detail.tsx";
 import { UserFormPage } from "./routes/admin/user-form.tsx";
 import { AppearancePage } from "./routes/admin/appearance.tsx";
 import { BillingClinicPage, BillingOverviewPage, BillingPackageEditorPage, BillingPackagesPage } from "./routes/admin/billing.tsx";
+import { BillingSettingsPage, BillingStatementPage } from "./routes/admin/billing-statements.tsx";
+import { ClinicBillingPage, ClinicHomeAccountsPage, ClinicStatementPage } from "./routes/billing.tsx";
 import { AppBackground } from "./shell/AppBackground.tsx";
 import { ReportsPage } from "./routes/reports.tsx";
 import { ManageArea } from "./routes/manage/common.tsx";
@@ -272,6 +274,9 @@ export const routes: RouteObject[] = [
       { path: "/library/:gameId", element: <GamePage /> },
       { path: "/messages", element: <MessagesPage /> },
       { path: "/reports", element: <ReportsPage /> },
+      { path: "/billing", element: <ClinicBillingPage /> },
+      { path: "/billing/statements/:id", element: <ClinicStatementPage /> },
+      { path: "/billing/home-accounts", element: <ClinicHomeAccountsPage /> },
       { path: "/admin/videos", element: <VideosAdminPage /> },
       { path: "/admin/videos/:id", element: <VideoEditorPage /> },
       {
@@ -301,6 +306,8 @@ export const routes: RouteObject[] = [
           { path: "/admin/appearance", element: <AppearancePage /> },
           { path: "/admin/billing", element: <BillingOverviewPage /> },
           { path: "/admin/billing/clinics/:id", element: <BillingClinicPage /> },
+          { path: "/admin/billing/statements/:id", element: <BillingStatementPage /> },
+          { path: "/admin/billing/settings", element: <BillingSettingsPage /> },
           { path: "/admin/billing/packages", element: <BillingPackagesPage /> },
           { path: "/admin/billing/packages/new", element: <BillingPackageEditorPage /> },
           { path: "/admin/billing/packages/:id", element: <BillingPackageEditorPage /> },

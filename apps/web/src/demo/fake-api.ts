@@ -1106,7 +1106,8 @@ async function handle(path: string, method: string, q: URLSearchParams, body: Re
 
   // Billing (platform admin): read-only demo figures, all invented.
   if (path.startsWith("/v1/admin/billing/")) {
-    const month = (q.get("month") ?? new Date().toISOString().slice(0, 7)).slice(0, 7);
+    // A statement's id ends with its month.
+    const month = (q.get("month") ?? path.match(/-(\d{4}-\d{2})$/)?.[1] ?? new Date().toISOString().slice(0, 7)).slice(0, 7);
     const pk = (id: string, name: string, description: string, price: PriceList, isDefault: boolean, clinics: number) => {
       const v = { id: `${id}-v1`, effective_month: "2026-12", terms_days: 14, price };
       return { id, name, description, state: "active" as const, is_default: isDefault, clinics, current: v, versions: [v] };
@@ -1129,7 +1130,6 @@ async function handle(path: string, method: string, q: URLSearchParams, body: Re
       clinic("bc-4", "Demo clinic", "Synthetic Group", packages[0]!, 1, 45, 0, true),
     ];
     if (path === "/v1/admin/billing/packages" && method === "GET") return json({ packages });
-    if (path === "/v1/admin/billing/clinics" && method === "GET") return json({ month, first_billed_month: "2027-01", clinics });
     const one = path.match(/^\/v1\/admin\/billing\/clinics\/([^/]+)$/);
     const found = one && clinics.find((c) => c.clinic_id === one[1]);
     if (found && method === "GET") {
@@ -1137,6 +1137,93 @@ async function handle(path: string, method: string, q: URLSearchParams, body: Re
       const therapists = Array.from({ length: found.usage.therapists }, (_, i) => ({ user_id: `bt-${i}`, full_name: `Synthetic Therapist ${i + 1}`, first_day: `${month}-0${(i % 5) + 1}` }));
       return json({ clinic: { ...found, first_billed_month: "2027-01", therapists, days, package_history: [{ effective_month: "2026-12", package_id: found.package.id, package_name: found.package.name }] } });
     }
+    // Statements (read-only in the demo): last month is sent, the month before is paid.
+    const st = (c: (typeof clinics)[number], m: string, status: string, n: number) => {
+      const paid = status === "paid" ? c.total_cents : status === "partly_paid" ? 20000 : 0;
+      return {
+        id: `st-${c.clinic_id}-${m}`, clinic_id: c.clinic_id, clinic_name: c.clinic_name, organization_name: c.organization_name, month: m,
+        state: status === "draft" ? "draft" : "issued", status, number: status === "draft" ? null : `EMB-2027-${String(n).padStart(5, "0")}`,
+        package_name: c.package.name, price: c.package.price, terms_days: 14, counts: c.usage, total_cents: c.total_cents, paid_cents: paid, credit_cents: 0,
+        balance_cents: c.total_cents - paid, days_overdue: status === "overdue" ? 9 : 0, vat_number: "IL-000000000", calculated_at: `${m}-28T08:00:00Z`,
+        issued_at: status === "draft" ? null : `${m}-28T09:00:00Z`, due_date: status === "draft" ? null : `${m}-${status === "overdue" ? "12" : "28"}`, voided_at: null, void_reason: null, previous_total_cents: c.total_cents,
+      };
+    };
+    const statuses = ["partly_paid", "overdue", "issued", "draft"];
+    const all = clinics.filter((c) => !c.not_billed).map((c, i) => st(c, month, statuses[i % statuses.length]!, i + 12));
+    if (path === "/v1/admin/billing/clinics" && method === "GET") {
+      // A month that is over shows its statements; the current month is only an estimate.
+      const closed = month < new Date().toISOString().slice(0, 7);
+      const first = closed ? "2026-01" : "2027-01";
+      return json({
+        month, first_billed_month: first, closed,
+        clinics: clinics.map((c) => {
+          const x = closed ? all.find((k) => k.clinic_id === c.clinic_id) : undefined;
+          return { ...c, billed: !c.not_billed && month >= first, statement: x ? { id: x.id, status: x.status, number: x.number, total_cents: x.total_cents, balance_cents: x.balance_cents, due_date: x.due_date } : null };
+        }),
+      });
+    }
+    const parts = (x: (typeof all)[number]) => {
+      const c = clinics.find((k) => k.clinic_id === x.clinic_id)!;
+      return {
+        lines: c.lines.map((l, i) => ({ id: `l${i}`, description: null, unit: null, from_minute: null, to_minute: null, ...l })),
+        therapists: Array.from({ length: c.usage.therapists }, (_, i) => ({ user_id: `bt-${i}`, full_name: `Synthetic Therapist ${i + 1}`, first_day: `${month}-0${(i % 5) + 1}` })),
+        payments: x.paid_cents ? [{ id: "p1", statement_id: x.id, paid_on: `${month}-20`, amount_cents: x.paid_cents, method: "bank_transfer", reference: "TX-1042", note: null, reverses: null, reversed: false, created_at: `${month}-20T10:00:00Z`, number: x.number }] : [],
+        credits: [],
+      };
+    };
+    if (path === "/v1/admin/billing/statements" && method === "GET") return json({ statements: q.get("clinic") ? all.filter((x) => x.clinic_id === q.get("clinic")) : all });
+    if (path === "/v1/admin/billing/receivables") {
+      const owing = all.filter((x) => x.state === "issued" && x.balance_cents > 0);
+      return json({
+        clinics: owing.map((x) => ({ clinic_id: x.clinic_id, clinic_name: x.clinic_name, organization_name: x.organization_name, balance_cents: x.balance_cents, overdue_cents: x.days_overdue ? x.balance_cents : 0, days_overdue: x.days_overdue, statements: 1 })),
+        buckets: { not_due: owing.filter((x) => !x.days_overdue).reduce((n, x) => n + x.balance_cents, 0), d1_7: 0, d8_14: owing.filter((x) => x.days_overdue).reduce((n, x) => n + x.balance_cents, 0), d15_21: 0, d22: 0 },
+        outstanding_cents: owing.reduce((n, x) => n + x.balance_cents, 0), overdue_cents: owing.filter((x) => x.days_overdue).reduce((n, x) => n + x.balance_cents, 0),
+      });
+    }
+    if (path === "/v1/admin/billing/settings" && method === "GET") return json({ settings: { first_billed_month: "2027-01", payment_instructions: "Bank transfer to the synthetic account." } });
+    const oneSt = path.match(/^\/v1\/admin\/billing\/statements\/([^/]+)$/);
+    const foundSt = oneSt && all.find((x) => x.id === oneSt[1]);
+    if (foundSt && method === "GET") {
+      const days = Array.from({ length: 8 }, (_, i) => ({ day: `${month}-${String(i * 3 + 2).padStart(2, "0")}`, sessions: 3 + (i % 4), minutes: Math.round((foundSt.counts.minutes ?? 0) / 8) }));
+      return json({ statement: { ...foundSt, ...parts(foundSt), days, notices: foundSt.state === "issued" ? [{ kind: "issued", to_email: "books@synthetic.test", delivered: true, created_at: `${month}-28T09:00:00Z` }] : [] } });
+    }
+    if (method !== "GET") return json({ ok: true });
+  }
+
+  // The clinic's own Billing section, shown as if billing were switched on for the demo clinic. All invented.
+  if (path.startsWith("/v1/billing")) {
+    const month = new Date().toISOString().slice(0, 7);
+    const usage = { therapists: 4, sessions: 88, minutes: 1840, play_seconds: 104_880, home_accounts: 2 };
+    const now = statement(BASIC, usage);
+    const prev = `${new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() - 1, 1)).toISOString().slice(0, 7)}`;
+    const people = db.patients.slice(0, 2);
+    const base = {
+      id: "cst-1", clinic_id: "demo", month: prev, state: "issued", status: "partly_paid", number: "EMB-2027-00012", package_name: "Basic", price: BASIC, terms_days: 14, counts: usage,
+      total_cents: now.total_cents, paid_cents: 40000, credit_cents: 0, balance_cents: now.total_cents - 40000, days_overdue: 0, vat_number: "IL-000000000", calculated_at: `${month}-01T08:00:00Z`,
+      issued_at: `${month}-02T09:00:00Z`, due_date: `${month}-16`, voided_at: null, void_reason: null,
+    };
+    const payments = [{ id: "p1", statement_id: "cst-1", paid_on: `${month}-05`, amount_cents: 40000, method: "bank_transfer", reference: "TX-1042", note: null, reverses: null, reversed: false, created_at: `${month}-05T10:00:00Z`, number: base.number }];
+    const home = people.map((p, i) => ({ id: `h${i}`, patient_id: p.id, given_name: p.given_name, family_name: p.family_name, therapists: ["Yael Bar"], protocol_name: "Attention and balance", setting: i ? "home" : "mixed", from_day: `${prev}-0${i + 3}`, to_day: null, active: true }));
+    if (path === "/v1/billing" || path === "/v1/billing/") {
+      return json({
+        visible: true, clinic_name: "Tel Aviv Child Development Center", not_billed: false, vat_number: "IL-000000000", contact: { name: "Dana Books", email: "books@synthetic.test", phone: null },
+        month: { month, package: { id: "pk-basic", name: "Basic", terms_days: 14, price: BASIC }, usage, lines: now.lines, total_cents: now.total_cents, step: stepProgress(BASIC, usage.minutes) },
+        statements: [base], payments, credits: [], payment_instructions: "Bank transfer to the synthetic account.",
+      });
+    }
+    if (path === "/v1/billing/statements/cst-1") {
+      return json({
+        statement: {
+          ...base, clinic_name: "Tel Aviv Child Development Center",
+          lines: now.lines.map((l, i) => ({ id: `l${i}`, description: null, unit: null, from_minute: null, to_minute: null, ...l })),
+          therapists: Array.from({ length: 4 }, (_, i) => ({ user_id: `bt-${i}`, full_name: `Synthetic Therapist ${i + 1}`, first_day: `${prev}-0${i + 1}` })),
+          sessions: Array.from({ length: 6 }, (_, i) => ({ id: `s${i}`, patient_id: people[i % people.length]?.id ?? null, given_name: people[i % people.length]?.given_name ?? null, family_name: people[i % people.length]?.family_name ?? null, day: `${prev}-${String(i * 4 + 2).padStart(2, "0")}`, play_seconds: 1130 + i * 47, minutes: Math.ceil((1130 + i * 47) / 60) })),
+          home, payments, credits: [], payment_instructions: "Bank transfer to the synthetic account.",
+        },
+      });
+    }
+    if (path === "/v1/billing/home-accounts") return json({ month: q.get("month") ?? month, fee_cents: 3500, accounts: home });
+    if (path === "/v1/billing/home-notice") return json({ adds: false });
     if (method !== "GET") return json({ ok: true });
   }
 

@@ -4702,6 +4702,7 @@ a.gamecard:hover {
 }
 .billing-clinicname {
   display: grid;
+  justify-items: start;
 }
 .billing-clinicname__org {
   font-size: var(--text-14);
@@ -4836,4 +4837,44 @@ a.gamecard:hover {
 .billing-page > * {
   min-inline-size: 0;
   margin-block: 0;
+}
+.billing-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.billing-actions__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.billing-cardhead {
+  margin: 0;
+  padding: var(--space-4) var(--space-6) var(--space-2);
+}
+.billing-pre {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.billing-step {
+  display: grid;
+  gap: var(--space-2);
+}
+.billing-step__bar {
+  block-size: 10px;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  overflow: hidden;
+}
+.billing-step__fill {
+  display: block;
+  block-size: 100%;
+  border-radius: 999px;
+  background: var(--brand-primary);
+}
+.billing-people__row > .emb-btn {
+  margin-inline-start: auto;
 }

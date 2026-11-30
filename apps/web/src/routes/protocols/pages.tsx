@@ -20,6 +20,7 @@ import { useTitle } from "../../lib/title.ts";
 import { fullName, LoadError } from "../shared.tsx";
 import { StepList, stepProblems } from "./steps.tsx";
 import { NeedsConnection, useNeedsConnection } from "../../device/OfflineBanner.tsx";
+import { HomeAccountNotice } from "../billing.tsx";
 
 type Plan = { name: string; description: string; weeks: number; sessions_per_week: number; setting: "clinic" | "home" | "mixed" };
 
@@ -594,6 +595,7 @@ function AssignForm({ patientId, patientName, template, onBack }: { patientId: s
         <div className="pform">
           <TextField label={t("assign.start")} type="date" value={start} onChange={(e) => setStart(e.target.value)} />
           <PlanFields plan={plan} onChange={setPlan} />
+          <HomeAccountNotice patientId={patientId} setting={plan.setting} />
         </div>
       </Card>
       <Card as="section" labelledBy="a-steps">

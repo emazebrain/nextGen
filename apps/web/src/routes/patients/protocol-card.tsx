@@ -14,6 +14,7 @@ import { LoadError } from "../shared.tsx";
 import { NoProtocolCard } from "../protocols/pages.tsx";
 import { useStepSummary } from "../protocols/steps.tsx";
 import { useClinic } from "../../lib/clinic.tsx";
+import { HomeAccountNotice } from "../billing.tsx";
 
 export function ProtocolCard({ patientId, archived, canPlay }: { patientId: string; archived: boolean; canPlay: boolean }) {
   // Only therapists start sessions (a manager manages the plan but does not run it).
@@ -85,6 +86,7 @@ export function ProtocolCard({ patientId, archived, canPlay }: { patientId: stri
             ))}
           </SelectField>
           <p className="app-muted protocol-where__hint">{t("protocol.whereHint")}</p>
+          {a.setting === "clinic" && <HomeAccountNotice patientId={patientId} setting="mixed" before />}
         </div>
       )}
       {!archived && (

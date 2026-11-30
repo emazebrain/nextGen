@@ -45,6 +45,7 @@ import { useSignOut } from "../shell/ClinicShell.tsx";
 import { SetPinForm } from "../session/SessionPage.tsx";
 import { hasPin } from "../session/kidmode.ts";
 import { useTherapistView } from "../lib/therapistView.ts";
+import { BillingNotice } from "./billing.tsx";
 
 
 // ------------------------------------------------------------------ Today
@@ -108,6 +109,7 @@ export function TodayPage() {
           </Alert>
         </div>
       )}
+      <BillingNotice />
       {reviewCount > 0 && <ReviewQueue clinicId={clinicId} count={reviewCount} />}
       <div className="today-grid">
         <Card as="section" className="today-next" labelledBy="next-up">

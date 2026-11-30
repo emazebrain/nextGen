@@ -30,6 +30,7 @@ import { AppShell, Avatar, Disclosure, Logo, SelectField, type ShellNavItem } fr
 import { apiGet } from "../api/http.ts";
 import { authClient } from "../api/auth.ts";
 import type { Me } from "../api/queries.ts";
+import { useClinicBilling } from "../api/billing.ts";
 import { useT, type MessageId } from "../i18n/index.tsx";
 import { useClinic } from "../lib/clinic.tsx";
 import { useIdleTimeout } from "../lib/idle.ts";
@@ -75,6 +76,7 @@ export function ClinicShell({ me }: { me: Me }) {
   const location = useLocation();
   const signOut = useSignOut();
   const { clinics, clinicId, setClinicId, isManager } = useClinic();
+  const clinicBilling = useClinicBilling(clinicId, isManager);
   const [collapsed, setCollapsed] = useState(() => {
     try {
       return localStorage.getItem("emb.rail") === "collapsed";
@@ -108,6 +110,10 @@ export function ClinicShell({ me }: { me: Me }) {
     items.push({ id: "videos", href: "/admin/videos", label: t("nav.videos"), icon: Film });
     items.push({ id: "billing", href: "/admin/billing", label: t("admin.nav.billing"), icon: ReceiptText });
     items.push({ id: "appearance", href: "/admin/appearance", label: t("admin.nav.appearance"), icon: Palette });
+  }
+  // The clinic's own bill: for its managers, once the platform admin has switched billing on for the clinic.
+  if (clinicBilling.data?.visible && !me.is_platform_admin) {
+    items.push({ id: "clinic-billing", href: "/billing", label: t("cbilling.title"), icon: ReceiptText });
   }
   if (me.memberships.some((m) => m.role === "org_admin")) {
     items.push({ id: "manage", href: "/manage", label: t("manage.nav"), icon: Building2 });
