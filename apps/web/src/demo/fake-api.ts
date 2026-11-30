@@ -39,6 +39,7 @@ import type {
 } from "@emb/contracts";
 import { GAMES, findGame } from "../games/registry.ts";
 import { caseloadSummary, type PlannedInput } from "@emb/metrics";
+import { BASIC, MELILLO, statement, stepProgress, type PriceList } from "@emb/billing";
 
 const KEY = "emb.demo.v3";
 const DAY = 86_400_000;
@@ -1101,6 +1102,42 @@ async function handle(path: string, method: string, q: URLSearchParams, body: Re
     const allIn = asg.steps.every((s) => stepDone(db, ps.id, s));
     ps.status = allIn ? "done" : "in_progress";
     return done(json({ outcome: "accepted", session_id: sid, progression, planned_session_status: ps.status }, 201));
+  }
+
+  // Billing (platform admin): read-only demo figures, all invented.
+  if (path.startsWith("/v1/admin/billing/")) {
+    const month = (q.get("month") ?? new Date().toISOString().slice(0, 7)).slice(0, 7);
+    const pk = (id: string, name: string, description: string, price: PriceList, isDefault: boolean, clinics: number) => {
+      const v = { id: `${id}-v1`, effective_month: "2026-12", terms_days: 14, price };
+      return { id, name, description, state: "active" as const, is_default: isDefault, clinics, current: v, versions: [v] };
+    };
+    const packages = [pk("pk-basic", "Basic", "Standard price list", BASIC, true, 2), pk("pk-melillo", "Melillo Centers", "Price list for Melillo centres", MELILLO, false, 1)];
+    const clinic = (id: string, name: string, org: string, pkg: (typeof packages)[number], therapists: number, minutes: number, home: number, notBilled = false) => {
+      const st = statement(pkg.current.price, { therapists, minutes, home_accounts: home });
+      return {
+        clinic_id: id, clinic_name: name, organization_name: org, contact_name: null, contact_email: null, contact_phone: null, vat_number: null,
+        billing_start: null, not_billed: notBilled, visible_to_clinic: false, month, billed: !notBilled && month >= "2027-01",
+        package: { id: pkg.id, name: pkg.name, terms_days: 14, price: pkg.current.price },
+        usage: { therapists, sessions: Math.round(minutes / 21), minutes, play_seconds: minutes * 57, home_accounts: home },
+        lines: st.lines, total_cents: st.total_cents, step: stepProgress(pkg.current.price, minutes),
+      };
+    };
+    const clinics = [
+      clinic("bc-1", "Synthetic Clinic North", "Synthetic Group", packages[0]!, 4, 1840, 6),
+      clinic("bc-2", "Synthetic Clinic South", "Synthetic Group", packages[0]!, 2, 520, 3),
+      clinic("bc-3", "Synthetic Centre East", "Synthetic Centres", packages[1]!, 7, 7000, 12),
+      clinic("bc-4", "Demo clinic", "Synthetic Group", packages[0]!, 1, 45, 0, true),
+    ];
+    if (path === "/v1/admin/billing/packages" && method === "GET") return json({ packages });
+    if (path === "/v1/admin/billing/clinics" && method === "GET") return json({ month, first_billed_month: "2027-01", clinics });
+    const one = path.match(/^\/v1\/admin\/billing\/clinics\/([^/]+)$/);
+    const found = one && clinics.find((c) => c.clinic_id === one[1]);
+    if (found && method === "GET") {
+      const days = Array.from({ length: 12 }, (_, i) => ({ day: `${month}-${String(i * 2 + 2).padStart(2, "0")}`, sessions: 3 + (i % 4), minutes: Math.round(found.usage.minutes / 12) }));
+      const therapists = Array.from({ length: found.usage.therapists }, (_, i) => ({ user_id: `bt-${i}`, full_name: `Synthetic Therapist ${i + 1}`, first_day: `${month}-0${(i % 5) + 1}` }));
+      return json({ clinic: { ...found, first_billed_month: "2027-01", therapists, days, package_history: [{ effective_month: "2026-12", package_id: found.package.id, package_name: found.package.name }] } });
+    }
+    if (method !== "GET") return json({ ok: true });
   }
 
   return notFound();

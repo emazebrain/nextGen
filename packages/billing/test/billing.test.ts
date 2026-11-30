@@ -1,0 +1,109 @@
+/** The agreed billing rules, as examples (billing design document). */
+import { describe, expect, it } from "vitest";
+import { BASIC, MELILLO, billableMinutes, minuteLines, priceListErrors, statement, stepProgress, type PriceList } from "../src/index.ts";
+
+const sum = (lines: { amount_cents: number }[]) => lines.reduce((s, l) => s + l.amount_cents, 0);
+
+describe("steps", () => {
+  it("each step prices only the minutes inside it: the owner's example, 17 minutes = $15.25", () => {
+    const p: PriceList = { licence_cents: 0, home_cents: 0, step_logic: "graduated", steps: [{ from_minute: 1, mills_per_minute: 1000 }, { from_minute: 11, mills_per_minute: 750 }] };
+    const lines = minuteLines(p, 17);
+    expect(lines.map((l) => [l.from_minute, l.to_minute, l.quantity, l.amount_cents])).toEqual([[1, 10, 10, 1000], [11, 17, 7, 525]]);
+    expect(sum(lines)).toBe(1525);
+  });
+
+  it("Basic: 2,500 minutes cost $586.00 and 7,000 cost $1,526.00", () => {
+    expect(minuteLines(BASIC, 2500).map((l) => [l.quantity, l.unit, l.amount_cents])).toEqual([[600, 250, 15000], [600, 240, 14400], [600, 230, 13800], [700, 220, 15400]]);
+    expect(sum(minuteLines(BASIC, 2500))).toBe(58600);
+    expect(sum(minuteLines(BASIC, 7000))).toBe(152600);
+  });
+
+  it("Melillo: $0.20 below 3,000 minutes, then $0.13, $0.12, $0.10; 7,000 minutes cost $1,110.00", () => {
+    expect(sum(minuteLines(MELILLO, 3000))).toBe(60000);
+    expect(sum(minuteLines(MELILLO, 7000))).toBe(111000);
+    expect(minuteLines(MELILLO, 12000).at(-1)).toMatchObject({ from_minute: 10001, to_minute: 12000, unit: 100, amount_cents: 20000 });
+  });
+
+  it("the last step has no end, and exactly on a boundary the next step is not entered", () => {
+    expect(minuteLines(BASIC, 600)).toHaveLength(1);
+    expect(minuteLines(BASIC, 601).map((l) => l.quantity)).toEqual([600, 1]);
+    expect(minuteLines(BASIC, 20000).at(-1)).toMatchObject({ from_minute: 6001, to_minute: 20000, unit: 200 });
+    expect(minuteLines(BASIC, 0)).toEqual([]);
+  });
+
+  it("the other logic prices every minute at the step reached", () => {
+    const volume = { ...BASIC, step_logic: "volume" as const };
+    expect(minuteLines(volume, 1500)).toEqual([{ kind: "minutes", quantity: 1500, unit: 230, from_minute: 1, to_minute: 1500, amount_cents: 34500 }]);
+  });
+
+  it("a price with a fraction of a cent is exact, rounded to the cent once per line", () => {
+    const p: PriceList = { licence_cents: 0, home_cents: 0, step_logic: "graduated", steps: [{ from_minute: 1, mills_per_minute: 125 }] };
+    expect(sum(minuteLines(p, 3))).toBe(38); // 37.5 cents, half up
+    expect(sum(minuteLines(p, 4))).toBe(50);
+  });
+});
+
+describe("statement", () => {
+  it("the worked example: 4 therapists, 2,500 minutes, 6 at-home accounts on Basic = $1,192.00", () => {
+    const s = statement(BASIC, { therapists: 4, minutes: 2500, home_accounts: 6 });
+    expect(s.lines.map((l) => [l.kind, l.quantity, l.amount_cents])).toEqual([
+      ["licence", 4, 39600],
+      ["minutes", 600, 15000],
+      ["minutes", 600, 14400],
+      ["minutes", 600, 13800],
+      ["minutes", 700, 15400],
+      ["home", 6, 21000],
+    ]);
+    expect(s.total_cents).toBe(119200);
+  });
+
+  it("the demo clinic: 3 therapists, 1,120 minutes, 4 accounts = $711.80; nothing used, nothing owed", () => {
+    expect(statement(BASIC, { therapists: 3, minutes: 1120, home_accounts: 4 }).total_cents).toBe(71180);
+    expect(statement(BASIC, { therapists: 0, minutes: 0, home_accounts: 0 })).toEqual({ lines: [], total_cents: 0 });
+  });
+
+  it("Melillo charges $28 per at-home account", () => {
+    expect(statement(MELILLO, { therapists: 1, minutes: 0, home_accounts: 2 }).total_cents).toBe(9900 + 5600);
+  });
+
+  it("optional settings: free minutes come off the front, then a discount, then a minimum", () => {
+    const free = { ...BASIC, included_minutes: 300 };
+    expect(sum(minuteLines(free, 1000))).toBe(15000 + 2400); // 700 charged: 600 × $0.25 + 100 × $0.24
+    expect(sum(minuteLines(free, 200))).toBe(0);
+    const off = statement({ ...BASIC, discount_percent: 10 }, { therapists: 1, minutes: 0, home_accounts: 0 });
+    expect(off.lines.at(-1)).toEqual({ kind: "discount", quantity: 10, amount_cents: -990 });
+    expect(off.total_cents).toBe(8910);
+    const min = statement({ ...BASIC, minimum_cents: 20000 }, { therapists: 1, minutes: 0, home_accounts: 0 });
+    expect(min.lines.at(-1)).toEqual({ kind: "minimum", quantity: 1, amount_cents: 10100 });
+    expect(min.total_cents).toBe(20000);
+  });
+});
+
+describe("minutes actually played", () => {
+  it("each session is rounded up to the next whole minute; nothing played costs nothing", () => {
+    expect(billableMinutes(12 * 60 + 10)).toBe(13);
+    expect(billableMinutes(12 * 60)).toBe(12);
+    expect(billableMinutes(1)).toBe(1);
+    expect(billableMinutes(0)).toBe(0);
+    expect(billableMinutes(-5)).toBe(0);
+  });
+});
+
+describe("where the month stands", () => {
+  it("says the current price and how far the next, cheaper step is", () => {
+    expect(stepProgress(BASIC, 212)).toEqual({ mills_per_minute: 250, next_at: 601, minutes_to_next: 388, next_mills: 240 });
+    expect(stepProgress(BASIC, 600)).toMatchObject({ mills_per_minute: 240, next_at: 1201 });
+    expect(stepProgress(BASIC, 9000)).toEqual({ mills_per_minute: 200, next_at: null, minutes_to_next: null, next_mills: null });
+  });
+});
+
+describe("a price list must make sense", () => {
+  it("accepts the two packages in use and names what is wrong with a bad one", () => {
+    expect(priceListErrors(BASIC)).toEqual([]);
+    expect(priceListErrors(MELILLO)).toEqual([]);
+    expect(priceListErrors({ ...BASIC, steps: [] })).toEqual(["steps_missing"]);
+    expect(priceListErrors({ ...BASIC, steps: [{ from_minute: 5, mills_per_minute: 250 }] })).toEqual(["first_step_not_1"]);
+    expect(priceListErrors({ ...BASIC, steps: [{ from_minute: 1, mills_per_minute: 250 }, { from_minute: 1, mills_per_minute: 240 }] })).toEqual(["steps_not_ascending"]);
+    expect(priceListErrors({ ...BASIC, licence_cents: -1, discount_percent: 120 })).toEqual(["licence_invalid", "discount_invalid"]);
+  });
+});

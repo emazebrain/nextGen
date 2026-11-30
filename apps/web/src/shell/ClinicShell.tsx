@@ -20,7 +20,7 @@ import {
   Users,
   UsersRound,
   Film,
-  Palette,
+  Palette, ReceiptText,
   Building2,
   Search,
   UserRoundCog,
@@ -106,6 +106,7 @@ export function ClinicShell({ me }: { me: Me }) {
   if (me.is_platform_admin) {
     items.push({ id: "organizations", href: "/admin/organizations", label: t("admin.nav.organizations"), icon: Building2 });
     items.push({ id: "videos", href: "/admin/videos", label: t("nav.videos"), icon: Film });
+    items.push({ id: "billing", href: "/admin/billing", label: t("admin.nav.billing"), icon: ReceiptText });
     items.push({ id: "appearance", href: "/admin/appearance", label: t("admin.nav.appearance"), icon: Palette });
   }
   if (me.memberships.some((m) => m.role === "org_admin")) {

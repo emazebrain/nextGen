@@ -37,6 +37,7 @@ import { ClinicFormPage } from "./routes/admin/clinic-form.tsx";
 import { ClinicDetailPage } from "./routes/admin/clinic-detail.tsx";
 import { UserFormPage } from "./routes/admin/user-form.tsx";
 import { AppearancePage } from "./routes/admin/appearance.tsx";
+import { BillingClinicPage, BillingOverviewPage, BillingPackageEditorPage, BillingPackagesPage } from "./routes/admin/billing.tsx";
 import { AppBackground } from "./shell/AppBackground.tsx";
 import { ReportsPage } from "./routes/reports.tsx";
 import { ManageArea } from "./routes/manage/common.tsx";
@@ -298,6 +299,11 @@ export const routes: RouteObject[] = [
           { path: "/admin/clinics/:id/edit", element: <ClinicFormPage /> },
           { path: "/admin/users/new", element: <UserFormPage /> },
           { path: "/admin/appearance", element: <AppearancePage /> },
+          { path: "/admin/billing", element: <BillingOverviewPage /> },
+          { path: "/admin/billing/clinics/:id", element: <BillingClinicPage /> },
+          { path: "/admin/billing/packages", element: <BillingPackagesPage /> },
+          { path: "/admin/billing/packages/new", element: <BillingPackageEditorPage /> },
+          { path: "/admin/billing/packages/:id", element: <BillingPackageEditorPage /> },
         ],
       },
       { path: "/settings", element: <SettingsPage /> },

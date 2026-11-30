@@ -16,6 +16,9 @@ export function meRoutes(pool: pg.Pool, auth?: Auth) {
           WHERE m.user_id = app.current_user_id() AND m.status = 'active'
           ORDER BY c.name NULLS FIRST`,
       );
+      // The app asks for this once when it loads: note that this person used the system today (billing counts the
+      // therapists who were active in a month).
+      await db.query(`SELECT app.note_activity()`);
       const admin = await db.query<{ a: boolean }>(`SELECT app.is_platform_admin() AS a`);
       const status = await db.query<{ status: string }>(
         `SELECT status FROM app.app_user WHERE id = app.current_user_id()`,

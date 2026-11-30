@@ -1,0 +1,179 @@
+/**
+ * Billing maths. Pure: no clock, no I/O, deterministic.
+ *
+ * A clinic's monthly statement has three charges (billing design document, "What is billed"):
+ *   - a licence for each therapist who was active in the month,
+ *   - the minutes actually played in clinic sessions, priced in steps that get cheaper with volume,
+ *   - a flat fee for each at-home account.
+ * The prices come from the clinic's package. This module turns prices + counts into statement lines; the package
+ * editor's calculator, the running estimate and the monthly close all use it, so they cannot disagree.
+ *
+ * Money: whole cents. Per-minute prices are kept in mills (thousandths of a dollar, $0.25 = 250) so a price such as
+ * $0.125 is exact; each line is rounded to the cent once, half up. No floating-point money.
+ */
+
+export interface PriceStep {
+  /** The first minute of the month this price applies to; the first step starts at 1. */
+  from_minute: number;
+  /** Price per minute in mills ($0.001). */
+  mills_per_minute: number;
+}
+
+export type StepLogic =
+  /** Each step prices only the minutes inside it (the agreed rule). */
+  | "graduated"
+  /** Every minute is priced at the step the month's total reached. */
+  | "volume";
+
+export interface PriceList {
+  /** Per therapist per month, in cents. */
+  licence_cents: number;
+  /** Per at-home account per month, in cents. */
+  home_cents: number;
+  steps: PriceStep[];
+  step_logic: StepLogic;
+  /** Minutes each month that cost nothing; the steps start counting after them. */
+  included_minutes?: number;
+  /** The statement is never below this many cents. */
+  minimum_cents?: number;
+  /** A percentage off the total, 0–100, shown as its own line. */
+  discount_percent?: number;
+}
+
+export interface MonthCounts {
+  therapists: number;
+  /** Billable minutes: each clinic session's play time already rounded up to a whole minute. */
+  minutes: number;
+  home_accounts: number;
+}
+
+export type LineKind = "licence" | "minutes" | "home" | "discount" | "minimum";
+
+export interface StatementLine {
+  kind: LineKind;
+  quantity: number;
+  /** Unit price: cents for licence/home, mills for minutes; absent for discount/minimum. */
+  unit?: number;
+  /** minutes lines: the range of the month's minutes this line covers (inclusive). */
+  from_minute?: number;
+  to_minute?: number;
+  amount_cents: number;
+}
+
+export interface Statement {
+  lines: StatementLine[];
+  total_cents: number;
+}
+
+/** A session's billable minutes: its seconds of actual play rounded up to the next whole minute; nothing played, nothing billed. */
+export function billableMinutes(playSeconds: number): number {
+  if (!Number.isFinite(playSeconds) || playSeconds <= 0) return 0;
+  return Math.ceil(playSeconds / 60);
+}
+
+/** Why a price list cannot be used; empty when it is fine. Codes, so the UI can word them. */
+export function priceListErrors(p: PriceList): string[] {
+  const errs: string[] = [];
+  const whole = (n: unknown): n is number => typeof n === "number" && Number.isInteger(n);
+  if (!whole(p.licence_cents) || p.licence_cents < 0) errs.push("licence_invalid");
+  if (!whole(p.home_cents) || p.home_cents < 0) errs.push("home_invalid");
+  if (p.step_logic !== "graduated" && p.step_logic !== "volume") errs.push("logic_invalid");
+  if (!Array.isArray(p.steps) || p.steps.length === 0) errs.push("steps_missing");
+  else {
+    if (p.steps[0]!.from_minute !== 1) errs.push("first_step_not_1");
+    for (let i = 0; i < p.steps.length; i++) {
+      const s = p.steps[i]!;
+      if (!whole(s.from_minute) || s.from_minute < 1 || !whole(s.mills_per_minute) || s.mills_per_minute < 0) errs.push("step_invalid");
+      else if (i > 0 && s.from_minute <= p.steps[i - 1]!.from_minute) errs.push("steps_not_ascending");
+    }
+  }
+  if (p.included_minutes !== undefined && (!whole(p.included_minutes) || p.included_minutes < 0)) errs.push("included_invalid");
+  if (p.minimum_cents !== undefined && (!whole(p.minimum_cents) || p.minimum_cents < 0)) errs.push("minimum_invalid");
+  if (p.discount_percent !== undefined && (typeof p.discount_percent !== "number" || p.discount_percent < 0 || p.discount_percent > 100)) errs.push("discount_invalid");
+  return [...new Set(errs)];
+}
+
+/** Mills to cents, rounded half up (never negative here). */
+const centsOf = (mills: number): number => Math.floor((mills + 5) / 10);
+
+/** The minute lines for a month's billable minutes. */
+export function minuteLines(p: Pick<PriceList, "steps" | "step_logic" | "included_minutes">, minutes: number): StatementLine[] {
+  const charged = Math.max(0, Math.floor(minutes) - (p.included_minutes ?? 0));
+  if (charged === 0 || p.steps.length === 0) return [];
+  if (p.step_logic === "volume") {
+    const reached = [...p.steps].reverse().find((s) => s.from_minute <= charged) ?? p.steps[0]!;
+    return [{ kind: "minutes", quantity: charged, unit: reached.mills_per_minute, from_minute: 1, to_minute: charged, amount_cents: centsOf(charged * reached.mills_per_minute) }];
+  }
+  const lines: StatementLine[] = [];
+  for (let i = 0; i < p.steps.length; i++) {
+    const s = p.steps[i]!;
+    if (s.from_minute > charged) break;
+    const end = Math.min(charged, (p.steps[i + 1]?.from_minute ?? Infinity) - 1);
+    const qty = end - s.from_minute + 1;
+    lines.push({ kind: "minutes", quantity: qty, unit: s.mills_per_minute, from_minute: s.from_minute, to_minute: end, amount_cents: centsOf(qty * s.mills_per_minute) });
+  }
+  return lines;
+}
+
+/** The whole statement: licence, minute steps, at-home accounts, then the optional discount and minimum. */
+export function statement(p: PriceList, c: MonthCounts): Statement {
+  const lines: StatementLine[] = [];
+  const therapists = Math.max(0, Math.floor(c.therapists));
+  const home = Math.max(0, Math.floor(c.home_accounts));
+  if (therapists > 0) lines.push({ kind: "licence", quantity: therapists, unit: p.licence_cents, amount_cents: therapists * p.licence_cents });
+  lines.push(...minuteLines(p, c.minutes));
+  if (home > 0) lines.push({ kind: "home", quantity: home, unit: p.home_cents, amount_cents: home * p.home_cents });
+  let total = lines.reduce((sum, l) => sum + l.amount_cents, 0);
+  if (p.discount_percent && total > 0) {
+    const off = Math.round((total * p.discount_percent) / 100);
+    if (off > 0) {
+      lines.push({ kind: "discount", quantity: p.discount_percent, amount_cents: -off });
+      total -= off;
+    }
+  }
+  if (p.minimum_cents !== undefined && total < p.minimum_cents) {
+    lines.push({ kind: "minimum", quantity: 1, amount_cents: p.minimum_cents - total });
+    total = p.minimum_cents;
+  }
+  return { lines, total_cents: total };
+}
+
+/** Where the month stands in the steps: the current price and how many minutes remain until the next, cheaper step. */
+export function stepProgress(p: Pick<PriceList, "steps" | "included_minutes">, minutes: number): { mills_per_minute: number; next_at: number | null; minutes_to_next: number | null; next_mills: number | null } {
+  const charged = Math.max(0, Math.floor(minutes) - (p.included_minutes ?? 0));
+  let i = 0;
+  while (i + 1 < p.steps.length && p.steps[i + 1]!.from_minute <= Math.max(1, charged + 1)) i++;
+  const next = p.steps[i + 1] ?? null;
+  return {
+    mills_per_minute: p.steps[i]?.mills_per_minute ?? 0,
+    next_at: next ? next.from_minute : null,
+    minutes_to_next: next ? next.from_minute - 1 - charged : null,
+    next_mills: next ? next.mills_per_minute : null,
+  };
+}
+
+/** The two packages in use on 30 Nov 2026 (billing design document, "Packages"). Seeded by migration 0053. */
+export const BASIC: PriceList = {
+  licence_cents: 9900,
+  home_cents: 3500,
+  step_logic: "graduated",
+  steps: [
+    { from_minute: 1, mills_per_minute: 250 },
+    { from_minute: 601, mills_per_minute: 240 },
+    { from_minute: 1201, mills_per_minute: 230 },
+    { from_minute: 1801, mills_per_minute: 220 },
+    { from_minute: 3001, mills_per_minute: 210 },
+    { from_minute: 6001, mills_per_minute: 200 },
+  ],
+};
+export const MELILLO: PriceList = {
+  licence_cents: 9900,
+  home_cents: 2800,
+  step_logic: "graduated",
+  steps: [
+    { from_minute: 1, mills_per_minute: 200 },
+    { from_minute: 3001, mills_per_minute: 130 },
+    { from_minute: 6001, mills_per_minute: 120 },
+    { from_minute: 10001, mills_per_minute: 100 },
+  ],
+};

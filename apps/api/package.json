@@ -12,6 +12,7 @@
     "seed:dev": "node --experimental-strip-types scripts/seed-dev.ts"
   },
   "dependencies": {
+    "@emb/billing": "workspace:*",
     "@emb/db": "workspace:*",
     "@emb/game-sdk": "workspace:*",
     "@emb/session-rules": "workspace:*",

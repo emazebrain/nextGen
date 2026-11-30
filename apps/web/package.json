@@ -14,6 +14,7 @@
     "e2e": "playwright test"
   },
   "dependencies": {
+    "@emb/billing": "workspace:*",
     "@emb/contracts": "workspace:*",
     "@emb/db": "workspace:*",
     "@emb/game-beep-beep": "workspace:*",

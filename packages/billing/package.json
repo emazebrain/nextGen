@@ -1,0 +1,16 @@
+{
+  "name": "@emb/billing",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Billing maths (billing design document): a clinic's monthly statement from its package's prices and the month's counts. Pure: no clock, no I/O.",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.0",
+    "vitest": "^3.2.0"
+  }
+}

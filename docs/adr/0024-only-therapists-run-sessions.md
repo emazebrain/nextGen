@@ -10,7 +10,7 @@ also treats patients is given the therapist role in the clinic as well (a user m
 
 The check is on the server (`loadLaunchRows` answers `therapists_only`, 403), so it also covers sessions prepared
 for offline devices. The web app hides the Start buttons for users without the role. Guardians starting home
-sessions are unaffected (their own door, ADR 0021).
+sessions are unaffected.
 
 ## Why
 

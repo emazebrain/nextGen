@@ -1,0 +1,130 @@
+/**
+ * Billing for the platform admin (billing design document, phase 1): packages and prices, which package each clinic
+ * has, and the month's counts and amount. The amounts come from the server, calculated by @emb/billing; the package
+ * editor's calculator uses the same package in the browser.
+ */
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { PriceList, StatementLine } from "@emb/billing";
+import { apiGet, apiSend } from "./http.ts";
+
+export interface PackageVersion {
+  id: string;
+  /** "YYYY-MM": the month these prices start. */
+  effective_month: string;
+  terms_days: number;
+  price: PriceList;
+}
+export interface BillingPackage {
+  id: string;
+  name: string;
+  description: string;
+  state: "active" | "retired";
+  is_default: boolean;
+  /** Clinics on this package this month. */
+  clinics: number;
+  current: PackageVersion | null;
+  versions: PackageVersion[];
+}
+export interface MonthUsage {
+  therapists: number;
+  sessions: number;
+  minutes: number;
+  play_seconds: number;
+  home_accounts: number;
+}
+export interface ClinicMonth {
+  clinic_id: string;
+  clinic_name: string;
+  organization_name: string;
+  contact_name: string | null;
+  contact_email: string | null;
+  contact_phone: string | null;
+  vat_number: string | null;
+  billing_start: string | null;
+  not_billed: boolean;
+  visible_to_clinic: boolean;
+  month: string;
+  /** The system bills this clinic for this month (not switched off, and not before the first billed month). */
+  billed: boolean;
+  package: { id: string; name: string; terms_days: number; price: PriceList } | null;
+  usage: MonthUsage;
+  lines: StatementLine[];
+  total_cents: number;
+  step: { mills_per_minute: number; next_at: number | null; minutes_to_next: number | null; next_mills: number | null } | null;
+}
+export interface ClinicMonthDetail extends ClinicMonth {
+  first_billed_month: string;
+  therapists: Array<{ user_id: string; full_name: string; first_day: string }>;
+  days: Array<{ day: string; sessions: number; minutes: number }>;
+  package_history: Array<{ effective_month: string; package_id: string; package_name: string }>;
+}
+
+const key = ["admin", "billing"] as const;
+
+export function useBillingPackages() {
+  return useQuery({ queryKey: [...key, "packages"], queryFn: ({ signal }) => apiGet<{ packages: BillingPackage[] }>("/v1/admin/billing/packages", { signal }).then((r) => r.packages) });
+}
+export function useBillingClinics(month: string) {
+  return useQuery({
+    queryKey: [...key, "clinics", month],
+    queryFn: ({ signal }) => apiGet<{ month: string; first_billed_month: string; clinics: ClinicMonth[] }>(`/v1/admin/billing/clinics?month=${month}`, { signal }),
+  });
+}
+export function useBillingClinic(id: string, month: string) {
+  return useQuery({
+    queryKey: [...key, "clinic", id, month],
+    queryFn: ({ signal }) => apiGet<{ clinic: ClinicMonthDetail }>(`/v1/admin/billing/clinics/${id}?month=${month}`, { signal }).then((r) => r.clinic),
+    enabled: !!id,
+  });
+}
+
+export interface PackageInput {
+  name?: string;
+  description?: string;
+  state?: "active" | "retired";
+  is_default?: true;
+  price?: PriceList & { terms_days: number };
+  effective_month?: string;
+}
+export interface ClinicBillingInput {
+  package_id?: string;
+  effective_month?: string;
+  contact_name?: string | null;
+  contact_email?: string | null;
+  contact_phone?: string | null;
+  vat_number?: string | null;
+  billing_start?: string | null;
+  not_billed?: boolean;
+  visible_to_clinic?: boolean;
+}
+
+/** Any change to billing data: everything under the billing key is read again afterwards. */
+function useBillingMutation<In, Out>(fn: (input: In) => Promise<Out>) {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: fn, onSuccess: () => qc.invalidateQueries({ queryKey: key }) });
+}
+export const useCreatePackage = () => useBillingMutation((body: PackageInput) => apiSend<{ id: string }>("POST", "/v1/admin/billing/packages", body));
+export const useUpdatePackage = (id: string) => useBillingMutation((body: PackageInput) => apiSend<{ ok: true }>("PUT", `/v1/admin/billing/packages/${id}`, body));
+export const useUpdateClinicBilling = (id: string) => useBillingMutation((body: ClinicBillingInput) => apiSend<{ ok: true }>("PUT", `/v1/admin/billing/clinics/${id}`, body));
+
+/** "12.50" → 1250 with scale 100 (cents), "0.25" → 250 with scale 1000 (mills). Null when it is not a plain amount. */
+export function parseAmount(text: string, scale: 100 | 1000): number | null {
+  const m = /^\s*\$?\s*(\d{1,7})(?:\.(\d{1,3}))?\s*$/.exec(text);
+  if (!m) return null;
+  const digits = scale === 100 ? 2 : 3;
+  const frac = (m[2] ?? "").padEnd(digits, "0");
+  if (frac.length > digits) return null;
+  return Number(m[1]) * scale + Number(frac);
+}
+/** 1250 cents → "12.50"; 250 mills → "0.25", 125 mills → "0.125". For an editable field. */
+export function amountText(value: number, scale: 100 | 1000): string {
+  const fixed = (value / scale).toFixed(scale === 100 ? 2 : 3);
+  return scale === 1000 ? fixed.replace(/0$/, "") : fixed;
+}
+/** "2026-12" plus a number of months. */
+export function addMonths(month: string, n: number): string {
+  const [y, m] = month.split("-").map(Number) as [number, number];
+  const d = new Date(Date.UTC(y, m - 1 + n, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+export const thisMonth = (): string => new Date().toLocaleDateString("en-CA").slice(0, 7);
