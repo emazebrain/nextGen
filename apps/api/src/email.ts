@@ -87,6 +87,14 @@ export interface StatementEmail {
   dueDate: string;
   url: string;
   locale: string;
+  /** Which message: the statement is ready (default), a reminder before the due date, overdue, the final notice, or a receipt. */
+  kind?: "issued" | "reminder" | "overdue" | "final" | "receipt";
+  /** What is left to pay (reminder, overdue, final, receipt). */
+  balanceCents?: number;
+  /** receipt: the payment received. */
+  paidCents?: number;
+  /** final: the day from which new patients and protocols may be blocked. "2027-03-08" */
+  restrictDate?: string;
 }
 
 const RESEND_API_URL = "https://api.resend.com/emails";
@@ -433,16 +441,38 @@ function portalInviteHtml(portalUrl: string): string {
 export function statementMessage(info: StatementEmail): { subject: string; text: string; html: string } {
   const he = info.locale === "he";
   const lang = he ? "he-IL" : "en-US";
+  const kind = info.kind ?? "issued";
   const [y, mo] = info.month.split("-").map(Number);
   const monthName = new Intl.DateTimeFormat(lang, { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(y!, mo! - 1, 1)));
-  const due = new Intl.DateTimeFormat(lang, { dateStyle: "long", timeZone: "UTC" }).format(new Date(`${info.dueDate}T00:00:00Z`));
-  const amount = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(info.totalCents / 100);
-  const subject = he ? `החשבון של ${info.clinicName} לחודש ${monthName} מוכן` : `Your eMazeBrain statement for ${monthName} is ready`;
-  const lines = he
-    ? [`שלום,`, ``, `החשבון של ${info.clinicName} לחודש ${monthName} מוכן.`, ``, `מספר חשבון: ${info.number}`, `סכום: ${amount}`, `לתשלום עד: ${due}`, ``, `לצפייה בפירוט המלא (נדרשת כניסה למערכת):`, info.url, ``, `eMazeBrain`]
-    : [`Hello,`, ``, `The statement for ${info.clinicName} for ${monthName} is ready.`, ``, `Statement: ${info.number}`, `Amount: ${amount}`, `Due by: ${due}`, ``, `See the full breakdown (sign-in required):`, info.url, ``, `eMazeBrain`];
+  const date = (iso: string) => new Intl.DateTimeFormat(lang, { dateStyle: "long", timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`));
+  const money = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(cents / 100);
+  const due = date(info.dueDate);
+  const left = money(info.balanceCents ?? info.totalCents);
+  const name = info.clinicName;
+  const en: Record<typeof kind, { subject: string; body: string[] }> = {
+    issued: { subject: `Your eMazeBrain statement for ${monthName} is ready`, body: [`The statement for ${name} for ${monthName} is ready.`, ``, `Statement: ${info.number}`, `Amount: ${money(info.totalCents)}`, `Due by: ${due}`] },
+    reminder: { subject: `Reminder: your eMazeBrain statement for ${monthName} is due ${due}`, body: [`A reminder that the statement for ${name} for ${monthName} is due soon.`, ``, `Statement: ${info.number}`, `Left to pay: ${left}`, `Due by: ${due}`] },
+    overdue: { subject: `Payment is overdue: eMazeBrain statement for ${monthName}`, body: [`The statement for ${name} for ${monthName} was due on ${due} and has not been paid in full.`, ``, `Statement: ${info.number}`, `Left to pay: ${left}`, ``, `If you have already paid, thank you: please reply so we can match the payment.`] },
+    final: {
+      subject: `Final notice: eMazeBrain statement for ${monthName}`,
+      body: [`The statement for ${name} for ${monthName} was due on ${due} and is still unpaid.`, ``, `Statement: ${info.number}`, `Left to pay: ${left}`, ``, ...(info.restrictDate ? [`If it is not settled by ${date(info.restrictDate)}, adding new patients and protocols at the clinic may be paused. Sessions of existing patients continue as usual.`, ``] : []), `Please contact us if there is a problem with the statement or you need more time.`],
+    },
+    receipt: { subject: `Payment received: eMazeBrain statement for ${monthName}`, body: [`Thank you. We received ${money(info.paidCents ?? 0)} for ${name}, statement ${info.number} (${monthName}).`, ``, `Left to pay: ${left}`] },
+  };
+  const heb: Record<typeof kind, { subject: string; body: string[] }> = {
+    issued: { subject: `החשבון של ${name} לחודש ${monthName} מוכן`, body: [`החשבון של ${name} לחודש ${monthName} מוכן.`, ``, `מספר חשבון: ${info.number}`, `סכום: ${money(info.totalCents)}`, `לתשלום עד: ${due}`] },
+    reminder: { subject: `תזכורת: החשבון לחודש ${monthName} לתשלום עד ${due}`, body: [`תזכורת: מועד התשלום של החשבון של ${name} לחודש ${monthName} מתקרב.`, ``, `מספר חשבון: ${info.number}`, `נותר לתשלום: ${left}`, `לתשלום עד: ${due}`] },
+    overdue: { subject: `התשלום באיחור: החשבון לחודש ${monthName}`, body: [`מועד התשלום של החשבון של ${name} לחודש ${monthName} היה ${due}, והוא לא שולם במלואו.`, ``, `מספר חשבון: ${info.number}`, `נותר לתשלום: ${left}`, ``, `אם כבר שילמתם, תודה: נא להשיב להודעה כדי שנוכל לשייך את התשלום.`] },
+    final: {
+      subject: `הודעה אחרונה: החשבון לחודש ${monthName}`,
+      body: [`מועד התשלום של החשבון של ${name} לחודש ${monthName} היה ${due}, והוא עדיין לא שולם.`, ``, `מספר חשבון: ${info.number}`, `נותר לתשלום: ${left}`, ``, ...(info.restrictDate ? [`אם החשבון לא יוסדר עד ${date(info.restrictDate)}, ייתכן שהוספת מטופלים ופרוטוקולים חדשים במרפאה תושהה. מפגשים של מטופלים קיימים ימשיכו כרגיל.`, ``] : []), `נא לפנות אלינו אם יש בעיה בחשבון או אם דרוש זמן נוסף.`],
+    },
+    receipt: { subject: `התשלום התקבל: החשבון לחודש ${monthName}`, body: [`תודה. קיבלנו ${money(info.paidCents ?? 0)} עבור ${name}, חשבון ${info.number} (${monthName}).`, ``, `נותר לתשלום: ${left}`] },
+  };
+  const m = (he ? heb : en)[kind];
+  const lines = [he ? `שלום,` : `Hello,`, ``, ...m.body, ``, he ? `לצפייה בפירוט המלא (נדרשת כניסה למערכת):` : `See the full breakdown (sign-in required):`, info.url, ``, `eMazeBrain`];
   const html = `<div dir="${he ? "rtl" : "ltr"}" style="font-family:system-ui,sans-serif;font-size:15px;line-height:1.6;color:#111827">${lines
     .map((l) => (l === info.url ? `<p><a href="${escapeHtml(l)}">${escapeHtml(l)}</a></p>` : l === "" ? "" : `<p style="margin:0 0 4px">${escapeHtml(l)}</p>`))
     .join("")}</div>`;
-  return { subject, text: lines.join("\n"), html };
+  return { subject: m.subject, text: lines.join("\n"), html };
 }

@@ -211,6 +211,8 @@ describe.skipIf(!ADMIN_URL)("billing statements API", () => {
     expect(seen.statements[0].status).toBe("paid");
     expect(seen.credits).toEqual([expect.objectContaining({ reason: "Two sessions counted twice", amount_cents: 725 })]);
     expect(seen.payments).toHaveLength(3);
+    // Each payment was acknowledged with a receipt; taking one back sends nothing.
+    expect(outbox.filter((m) => m.info.kind === "receipt").map((m) => m.info.paidCents)).toEqual([5000, 12000]);
     // Money is held on it, so it cannot be voided.
     expect((await admin(`/v1/admin/billing/statements/${statement}/void`, { method: "POST", body: { reason: "Wrong" } })).status).toBe(409);
   });
@@ -219,8 +221,8 @@ describe.skipIf(!ADMIN_URL)("billing statements API", () => {
     const other = (await admin(`/v1/admin/billing/statements?month=${last}`)).body.statements.find((s: { clinic_id: string; state: string }) => s.clinic_id !== ids.clinic && s.state === "draft");
     expect(other).toBeDefined();
     expect((await admin("/v1/admin/billing/statements/issue", { method: "POST", body: { ids: [other.id] } })).body.issued).toHaveLength(1);
-    // Billing is not shown to that clinic: no email went out.
-    expect(outbox).toHaveLength(1);
+    // Billing is not shown to that clinic: no "statement ready" email went out for it.
+    expect(outbox.filter((m) => m.info.kind === "issued")).toHaveLength(1);
     expect((await admin(`/v1/admin/billing/statements/${other.id}/void`, { method: "POST", body: { reason: "Issued to the wrong clinic" } })).status).toBe(200);
     expect((await admin(`/v1/admin/billing/statements/${other.id}`)).body.statement).toMatchObject({ state: "void", status: "void", void_reason: "Issued to the wrong clinic" });
     await expect(env.db.query(`UPDATE app.billing_statement SET void_reason = 'x' WHERE id = $1`, [other.id])).rejects.toThrow(/cannot change/);

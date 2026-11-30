@@ -54,9 +54,22 @@ const editClinic = z
     billing_start: z.union([month, z.null()]).optional(),
     not_billed: z.boolean().optional(),
     visible_to_clinic: z.boolean().optional(),
+    reminders_paused_until: z.union([z.string().regex(/^\d{4}-\d{2}-\d{2}$/), z.null()]).optional(),
   })
   .strict();
-const editSettings = z.object({ first_billed_month: month.optional(), payment_instructions: z.string().max(2000).optional() }).strict();
+const DAY_FIELDS = ["remind_before_days", "overdue_after_days", "follow_up_days", "final_notice_days", "restrict_days"] as const;
+const days = (min: number, max: number) => z.number().int().min(min).max(max).optional();
+const editSettings = z
+  .object({
+    first_billed_month: month.optional(),
+    payment_instructions: z.string().max(2000).optional(),
+    remind_before_days: days(0, 60),
+    overdue_after_days: days(1, 60),
+    follow_up_days: days(1, 120),
+    final_notice_days: days(1, 120),
+    restrict_days: days(1, 180),
+  })
+  .strict();
 
 export interface VersionRow {
   id: string;
@@ -99,10 +112,11 @@ export interface ClinicRow {
   billing_start: string | null;
   not_billed: boolean;
   visible_to_clinic: boolean;
+  reminders_paused_until: string | null;
 }
 export const CLINIC_SQL = `SELECT c.id AS clinic_id, c.name AS clinic_name, o.name AS organization_name,
           b.contact_name, b.contact_email, b.contact_phone, b.vat_number, to_char(b.billing_start, 'YYYY-MM') AS billing_start,
-          COALESCE(b.not_billed, false) AS not_billed, COALESCE(b.visible_to_clinic, false) AS visible_to_clinic
+          COALESCE(b.not_billed, false) AS not_billed, COALESCE(b.visible_to_clinic, false) AS visible_to_clinic, to_char(b.reminders_paused_until, 'YYYY-MM-DD') AS reminders_paused_until
      FROM app.clinic c JOIN app.organization o ON o.id = c.organization_id
      LEFT JOIN app.clinic_billing b ON b.clinic_id = c.id`;
 
@@ -302,7 +316,7 @@ export function billingAdminRoutes(pool: pg.Pool, mailer?: Mailer, publicAppUrl?
         );
       }
       const fields: Record<string, unknown> = {};
-      for (const k of ["contact_name", "contact_email", "contact_phone", "vat_number", "not_billed", "visible_to_clinic"] as const) if (body[k] !== undefined) fields[k] = body[k];
+      for (const k of ["contact_name", "contact_email", "contact_phone", "vat_number", "not_billed", "visible_to_clinic", "reminders_paused_until"] as const) if (body[k] !== undefined) fields[k] = body[k];
       if (body.billing_start !== undefined) fields.billing_start = body.billing_start === null ? null : `${body.billing_start}-01`;
       const keys = Object.keys(fields);
       if (keys.length) {
@@ -319,7 +333,7 @@ export function billingAdminRoutes(pool: pg.Pool, mailer?: Mailer, publicAppUrl?
 
   // ── Settings ─────────────────────────────────────────────────────────
   r.get("/settings", async (c) => {
-    const settings = await run(c, async (db) => (await db.query(`SELECT to_char(first_billed_month, 'YYYY-MM') AS first_billed_month, payment_instructions FROM app.billing_settings`)).rows[0]);
+    const settings = await run(c, async (db) => (await db.query(`SELECT to_char(first_billed_month, 'YYYY-MM') AS first_billed_month, payment_instructions, remind_before_days, overdue_after_days, follow_up_days, final_notice_days, restrict_days FROM app.billing_settings`)).rows[0]);
     return c.json({ settings });
   });
 
@@ -330,6 +344,7 @@ export function billingAdminRoutes(pool: pg.Pool, mailer?: Mailer, publicAppUrl?
     await run(c, async (db) => {
       if (body.first_billed_month !== undefined) await db.query(`UPDATE app.billing_settings SET first_billed_month = $1::date, updated_at = now()`, [`${body.first_billed_month}-01`]);
       if (body.payment_instructions !== undefined) await db.query(`UPDATE app.billing_settings SET payment_instructions = $1, updated_at = now()`, [body.payment_instructions]);
+      for (const k of DAY_FIELDS) if (body[k] !== undefined) await db.query(`UPDATE app.billing_settings SET ${k} = $1, updated_at = now()`, [body[k]]);
     });
     return c.json({ ok: true });
   });

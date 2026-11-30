@@ -96,7 +96,9 @@ export function billingClinicRoutes(pool: pg.Pool) {
       const payments = (await db.query(`SELECT ${PAYMENT_COLS} FROM app.billing_payment p WHERE p.statement_id = $1 ORDER BY p.created_at`, [id])).rows;
       const credits = (await db.query(`SELECT ${CREDIT_COLS} FROM app.billing_credit k WHERE k.statement_id = $1 ORDER BY k.created_at`, [id])).rows;
       const instructions = (await db.query<{ t: string | null }>(`SELECT app.billing_payment_instructions($1) AS t`, [st.clinic_id])).rows[0]?.t ?? "";
-      return { ...st, lines, therapists, sessions, home, payments, credits, payment_instructions: instructions };
+      // More time given on this statement, with the reason.
+      const extensions = (await db.query(`SELECT to_char(e.due_date, 'YYYY-MM-DD') AS due_date, e.reason, e.created_at FROM app.billing_due_extension e WHERE e.statement_id = $1 ORDER BY e.created_at`, [id])).rows;
+      return { ...st, lines, therapists, sessions, home, payments, credits, extensions, payment_instructions: instructions };
     });
     return out ? c.json({ statement: out }) : c.json({ error: "not_found" }, 404);
   });

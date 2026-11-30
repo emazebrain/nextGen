@@ -14,6 +14,7 @@ import { z } from "zod";
 import type { Env } from "../../context.ts";
 import type { Mailer } from "../../email.ts";
 import { CLINIC_SQL, firstBilledMonth, monthFor, monthStart, type ClinicRow } from "./routes.ts";
+import { followUpRoutes, sendStatementEmail } from "./follow-up.ts";
 
 // Not imported from routes.ts: that module imports this one, and the schemas below are built as this module loads.
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -23,20 +24,22 @@ type Run = <T>(c: C, fn: (db: pg.PoolClient) => Promise<T>) => Promise<T>;
 
 /**
  * A statement with what has been paid and credited and where it stands. `s` is app.billing_statement.
- * status: draft · issued · partly_paid · overdue · paid · void.
+ * status: draft · issued · partly_paid · overdue · paid · void. Always used together with STATEMENT_MONEY (alias m).
  */
 export const STATEMENT_COLS = `s.id, s.clinic_id, to_char(s.month, 'YYYY-MM') AS month, s.state, s.number, s.package_name, s.price, s.terms_days, s.counts, s.total_cents,
-       s.vat_number, s.calculated_at, s.issued_at, to_char(s.due_date, 'YYYY-MM-DD') AS due_date, s.voided_at, s.void_reason,
+       s.vat_number, s.calculated_at, s.issued_at, to_char(m.due, 'YYYY-MM-DD') AS due_date, to_char(s.due_date, 'YYYY-MM-DD') AS first_due_date, s.voided_at, s.void_reason,
        m.paid_cents, m.credit_cents, (s.total_cents - m.paid_cents - m.credit_cents) AS balance_cents,
        CASE WHEN s.state <> 'issued' THEN s.state
             WHEN s.total_cents - m.paid_cents - m.credit_cents <= 0 THEN 'paid'
-            WHEN s.due_date < current_date THEN 'overdue'
+            WHEN m.due < current_date THEN 'overdue'
             WHEN m.paid_cents + m.credit_cents > 0 THEN 'partly_paid'
             ELSE 'issued' END AS status,
-       CASE WHEN s.state = 'issued' AND s.total_cents - m.paid_cents - m.credit_cents > 0 AND s.due_date < current_date THEN current_date - s.due_date ELSE 0 END AS days_overdue`;
+       CASE WHEN s.state = 'issued' AND s.total_cents - m.paid_cents - m.credit_cents > 0 AND m.due < current_date THEN current_date - m.due ELSE 0 END AS days_overdue`;
 export const STATEMENT_MONEY = `CROSS JOIN LATERAL (
          SELECT COALESCE((SELECT sum(p.amount_cents) FROM app.billing_payment p WHERE p.statement_id = s.id), 0)::int AS paid_cents,
-                COALESCE((SELECT sum(k.amount_cents) FROM app.billing_credit k WHERE k.statement_id = s.id), 0)::int AS credit_cents) m`;
+                COALESCE((SELECT sum(k.amount_cents) FROM app.billing_credit k WHERE k.statement_id = s.id), 0)::int AS credit_cents,
+                -- The due date that counts: the newest "more time" given, else the statement's own.
+                COALESCE((SELECT e.due_date FROM app.billing_due_extension e WHERE e.statement_id = s.id ORDER BY e.created_at DESC LIMIT 1), s.due_date) AS due) m`;
 
 export const LINE_COLS = `id, kind, description, quantity, unit, from_minute, to_minute, amount_cents`;
 export const PAYMENT_COLS = `p.id, p.statement_id, to_char(p.paid_on, 'YYYY-MM-DD') AS paid_on, p.amount_cents, p.method, p.reference, p.note, p.reverses, p.created_at,
@@ -226,7 +229,8 @@ export function statementAdminRoutes(r: Hono<Env>, run: Run, mailer: Mailer | un
     const payments = (await db.query(`SELECT ${PAYMENT_COLS}, u.full_name AS recorded_by FROM app.billing_payment p LEFT JOIN app.app_user u ON u.id = p.recorded_by WHERE p.statement_id = $1 ORDER BY p.created_at`, [id])).rows;
     const credits = (await db.query(`SELECT ${CREDIT_COLS}, u.full_name AS created_by FROM app.billing_credit k LEFT JOIN app.app_user u ON u.id = k.created_by WHERE k.statement_id = $1 ORDER BY k.created_at`, [id])).rows;
     const notices = (await db.query(`SELECT kind, to_email, delivered, created_at FROM app.billing_notice WHERE statement_id = $1 ORDER BY created_at`, [id])).rows;
-    return { ...st, lines, therapists, days, payments, credits, notices };
+    const extensions = (await db.query(`SELECT to_char(e.due_date, 'YYYY-MM-DD') AS due_date, e.reason, e.created_at FROM app.billing_due_extension e WHERE e.statement_id = $1 ORDER BY e.created_at`, [id])).rows;
+    return { ...st, lines, therapists, days, payments, credits, notices, extensions };
   }
 
   r.get("/statements/:id", async (c) => {
@@ -349,14 +353,9 @@ export function statementAdminRoutes(r: Hono<Env>, run: Run, mailer: Mailer | un
     // Email after the statements are safely issued; a failed email never undoes an issue.
     let emailed = 0;
     for (const s of issued) {
-      if (!s.email || !mailer?.sendStatementReady) continue;
-      const delivered = await mailer
-        .sendStatementReady(s.email, { clinicName: s.clinic_name, month: s.month, number: s.number, totalCents: s.total_cents, dueDate: s.due_date, url: `${appUrl}/billing/statements/${s.id}`, locale: s.locale })
-        .catch(() => false);
-      if (delivered) emailed++;
-      await run(c, (db) =>
-        db.query(`INSERT INTO app.billing_notice (clinic_id, statement_id, kind, to_email, delivered) VALUES ($1, $2, 'issued', $3, $4) ON CONFLICT DO NOTHING`, [s.clinic_id, s.id, s.email, delivered]),
-      );
+      if (!s.email) continue;
+      const sent = await sendStatementEmail(c, run, mailer, appUrl, { kind: "issued", ref: "", statementId: s.id, clinicId: s.clinic_id, to: s.email, clinicName: s.clinic_name, month: s.month, number: s.number, totalCents: s.total_cents, dueDate: s.due_date, locale: s.locale });
+      if (sent) emailed++;
     }
     return c.json({ issued: issued.map((s) => ({ id: s.id, number: s.number })), emailed });
   });
@@ -390,10 +389,25 @@ export function statementAdminRoutes(r: Hono<Env>, run: Run, mailer: Mailer | un
         )
       ).rows[0]!.id;
       await db.query(`SELECT app.record_audit('create', 'billing_payment', $1, NULL, $2)`, [id, s.clinic_id]);
-      return { id };
+      // For the receipt: who gets the clinic's billing emails (only where billing is shown), and what is left.
+      const r = (
+        await db.query<{ email: string | null; clinic_name: string; month: string; number: string; total_cents: number; balance_cents: number; due_date: string; locale: string }>(
+          `SELECT (SELECT b.contact_email FROM app.clinic_billing b WHERE b.clinic_id = s.clinic_id AND b.visible_to_clinic) AS email, cl.name AS clinic_name,
+                  to_char(s.month, 'YYYY-MM') AS month, s.number, s.total_cents, (s.total_cents - m.paid_cents - m.credit_cents) AS balance_cents, to_char(m.due, 'YYYY-MM-DD') AS due_date, o.default_locale::text AS locale
+             FROM app.billing_statement s ${STATEMENT_MONEY} JOIN app.clinic cl ON cl.id = s.clinic_id JOIN app.organization o ON o.id = cl.organization_id WHERE s.id = $1`,
+          [s.id],
+        )
+      ).rows[0]!;
+      return { id, receipt: { ...r, clinic_id: s.clinic_id, statement_id: s.id } };
     });
     if (refused(out)) return refuse(c, out);
-    return c.json(out, 201);
+    const { receipt } = out;
+    if (receipt.email)
+      await sendStatementEmail(c, run, mailer, appUrl, {
+        kind: "receipt", ref: out.id, statementId: receipt.statement_id, clinicId: receipt.clinic_id, to: receipt.email, clinicName: receipt.clinic_name, month: receipt.month, number: receipt.number,
+        totalCents: receipt.total_cents, dueDate: receipt.due_date, locale: receipt.locale, paidCents: b.amount_cents, balanceCents: receipt.balance_cents,
+      });
+    return c.json({ id: out.id }, 201);
   });
 
   // A payment recorded by mistake is never edited or removed: an opposite entry takes it back.
@@ -442,4 +456,6 @@ export function statementAdminRoutes(r: Hono<Env>, run: Run, mailer: Mailer | un
     if (refused(out)) return refuse(c, out);
     return c.json(out, 201);
   });
+
+  followUpRoutes(r, run, mailer, appUrl);
 }
