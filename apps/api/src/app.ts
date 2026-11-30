@@ -30,6 +30,7 @@ const STARTED_AT = new Date().toISOString();
 import { createMailer, type Mailer } from "./email.ts";
 import { ticketSigner, type TicketSigner } from "./tickets.ts";
 import { billingAdminRoutes } from "./modules/billing/routes.ts";
+import { billingClinicRoutes } from "./modules/billing/clinic.ts";
 
 export interface AppInfo {
   cell: string;
@@ -175,7 +176,8 @@ export function createApp(info: AppInfo, deps?: AppDeps) {
     v1.route("/", offlineRoutes(deps.pool, deps.tickets ?? ticketSigner()));
     // Before the general admin router, so its own gate answers for these paths.
     v1.route("/admin/appearance", adminAppearanceRoutes(deps.pool));
-    v1.route("/admin/billing", billingAdminRoutes(deps.pool));
+    v1.route("/admin/billing", billingAdminRoutes(deps.pool, mailer, deps.publicAppUrl));
+    v1.route("/billing", billingClinicRoutes(deps.pool));
     v1.route("/admin", adminRoutes(deps.pool, deps.auth, mailer, deps.publicAppUrl));
     v1.route("/org", orgAdminRoutes(deps.pool, deps.auth, mailer, deps.publicAppUrl));
     v1.route("/messages", messagingRoutes(deps.pool));

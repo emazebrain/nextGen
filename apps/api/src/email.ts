@@ -72,6 +72,21 @@ export interface Mailer {
     portalUrl: string,
     locale: string,
   ): Promise<boolean>;
+  /** "Your statement is ready" to a clinic's billing contact: the clinic's name, the month, the amount and the due date only. */
+  sendStatementReady?(to: string, info: StatementEmail): Promise<boolean>;
+}
+
+export interface StatementEmail {
+  clinicName: string;
+  /** "2027-01" */
+  month: string;
+  /** "EMB-2027-00012" */
+  number: string;
+  totalCents: number;
+  /** "2027-02-15" */
+  dueDate: string;
+  url: string;
+  locale: string;
 }
 
 const RESEND_API_URL = "https://api.resend.com/emails";
@@ -95,6 +110,10 @@ export function createMailer(env: MailerConfig): Mailer {
       },
       async sendPortalInvite() {
         console.warn("[email] RESEND_API_KEY not configured — portal invite email not sent");
+        return false;
+      },
+      async sendStatementReady() {
+        console.warn("[email] RESEND_API_KEY not configured — statement email not sent");
         return false;
       },
     };
@@ -220,6 +239,25 @@ export function createMailer(env: MailerConfig): Mailer {
         return true;
       } catch (err) {
         console.error("[email] Failed to send portal invite:", err);
+        return false;
+      }
+    },
+
+    async sendStatementReady(to, info) {
+      try {
+        const m = statementMessage(info);
+        const res = await fetch(RESEND_API_URL, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ from, to: [to], subject: m.subject, text: m.text, html: m.html }),
+        });
+        if (!res.ok) {
+          console.error(`[email] Resend API error (${res.status}):`, await res.text());
+          return false;
+        }
+        return true;
+      } catch (err) {
+        console.error("[email] Failed to send statement email:", err);
         return false;
       }
     },
@@ -385,4 +423,26 @@ function portalInviteHtml(portalUrl: string): string {
 </table>
 </body>
 </html>`;
+}
+
+// ---------------------------------------------------------------------------
+// Billing: "your statement is ready". Carries the clinic's name, the month, the amount and the due date; never a
+// patient's or a therapist's name. The detail is behind sign-in, at the link.
+// ---------------------------------------------------------------------------
+
+export function statementMessage(info: StatementEmail): { subject: string; text: string; html: string } {
+  const he = info.locale === "he";
+  const lang = he ? "he-IL" : "en-US";
+  const [y, mo] = info.month.split("-").map(Number);
+  const monthName = new Intl.DateTimeFormat(lang, { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(y!, mo! - 1, 1)));
+  const due = new Intl.DateTimeFormat(lang, { dateStyle: "long", timeZone: "UTC" }).format(new Date(`${info.dueDate}T00:00:00Z`));
+  const amount = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(info.totalCents / 100);
+  const subject = he ? `החשבון של ${info.clinicName} לחודש ${monthName} מוכן` : `Your eMazeBrain statement for ${monthName} is ready`;
+  const lines = he
+    ? [`שלום,`, ``, `החשבון של ${info.clinicName} לחודש ${monthName} מוכן.`, ``, `מספר חשבון: ${info.number}`, `סכום: ${amount}`, `לתשלום עד: ${due}`, ``, `לצפייה בפירוט המלא (נדרשת כניסה למערכת):`, info.url, ``, `eMazeBrain`]
+    : [`Hello,`, ``, `The statement for ${info.clinicName} for ${monthName} is ready.`, ``, `Statement: ${info.number}`, `Amount: ${amount}`, `Due by: ${due}`, ``, `See the full breakdown (sign-in required):`, info.url, ``, `eMazeBrain`];
+  const html = `<div dir="${he ? "rtl" : "ltr"}" style="font-family:system-ui,sans-serif;font-size:15px;line-height:1.6;color:#111827">${lines
+    .map((l) => (l === info.url ? `<p><a href="${escapeHtml(l)}">${escapeHtml(l)}</a></p>` : l === "" ? "" : `<p style="margin:0 0 4px">${escapeHtml(l)}</p>`))
+    .join("")}</div>`;
+  return { subject, text: lines.join("\n"), html };
 }

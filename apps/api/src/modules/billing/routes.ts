@@ -11,14 +11,16 @@ import type pg from "pg";
 import { z } from "zod";
 import { priceListErrors, statement, stepProgress, type PriceList } from "@emb/billing";
 import { withUser, type Env } from "../../context.ts";
+import type { Mailer } from "../../email.ts";
+import { STATEMENT_COLS, STATEMENT_MONEY, statementAdminRoutes } from "./statements.ts";
 
 type C = Context<Env>;
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
+export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 const isUnique = (err: unknown) => (err as { code?: string }).code === "23505";
 
 /** "2026-12" → "2026-12-01"; absent → the current month (UTC). Null when malformed. */
-function monthStart(raw: string | undefined): string | null {
+export function monthStart(raw: string | undefined): string | null {
   if (raw === undefined) return `${new Date().toISOString().slice(0, 7)}-01`;
   return MONTH.test(raw) ? `${raw}-01` : null;
 }
@@ -56,7 +58,7 @@ const editClinic = z
   .strict();
 const editSettings = z.object({ first_billed_month: month.optional(), payment_instructions: z.string().max(2000).optional() }).strict();
 
-interface VersionRow {
+export interface VersionRow {
   id: string;
   package_id: string;
   effective_month: string;
@@ -72,7 +74,7 @@ interface VersionRow {
 const VERSION_COLS = `id, package_id, to_char(effective_month, 'YYYY-MM') AS effective_month, licence_cents, home_cents, steps, step_logic, included_minutes, minimum_cents, discount_percent, terms_days`;
 
 /** A stored price row as the calculation's price list (optional settings left out when unset). */
-function priceList(v: Pick<VersionRow, "licence_cents" | "home_cents" | "steps" | "step_logic" | "included_minutes" | "minimum_cents" | "discount_percent">): PriceList {
+export function priceList(v: Pick<VersionRow, "licence_cents" | "home_cents" | "steps" | "step_logic" | "included_minutes" | "minimum_cents" | "discount_percent">): PriceList {
   return {
     licence_cents: v.licence_cents,
     home_cents: v.home_cents,
@@ -85,7 +87,49 @@ function priceList(v: Pick<VersionRow, "licence_cents" | "home_cents" | "steps" 
 }
 const versionView = (v: VersionRow) => ({ id: v.id, effective_month: v.effective_month, terms_days: v.terms_days, price: priceList(v) });
 
-export function billingAdminRoutes(pool: pg.Pool) {
+// ── Clinics: the month's counts and amount ───────────────────────────
+export interface ClinicRow {
+  clinic_id: string;
+  clinic_name: string;
+  organization_name: string;
+  contact_name: string | null;
+  contact_email: string | null;
+  contact_phone: string | null;
+  vat_number: string | null;
+  billing_start: string | null;
+  not_billed: boolean;
+  visible_to_clinic: boolean;
+}
+export const CLINIC_SQL = `SELECT c.id AS clinic_id, c.name AS clinic_name, o.name AS organization_name,
+          b.contact_name, b.contact_email, b.contact_phone, b.vat_number, to_char(b.billing_start, 'YYYY-MM') AS billing_start,
+          COALESCE(b.not_billed, false) AS not_billed, COALESCE(b.visible_to_clinic, false) AS visible_to_clinic
+     FROM app.clinic c JOIN app.organization o ON o.id = c.organization_id
+     LEFT JOIN app.clinic_billing b ON b.clinic_id = c.id`;
+
+export async function monthFor(db: pg.PoolClient, clinic: ClinicRow, monthIso: string, firstBilled: string) {
+  const price = (await db.query<VersionRow & { package_name: string; version_id: string }>(
+    `SELECT package_id, package_name, version_id, version_id AS id, to_char(effective_month, 'YYYY-MM') AS effective_month, licence_cents, home_cents, steps, step_logic,
+            included_minutes, minimum_cents, discount_percent, terms_days
+       FROM app.billing_price_for($1, $2::date)`,
+    [clinic.clinic_id, monthIso],
+  )).rows[0];
+  const counts = (await db.query<{ therapists: number; sessions: number; minutes: number; play_seconds: string; home_accounts: number }>(
+    `SELECT therapists, sessions, minutes, play_seconds, home_accounts FROM app.billing_month_counts($1, $2::date)`,
+    [clinic.clinic_id, monthIso],
+  )).rows[0] ?? { therapists: 0, sessions: 0, minutes: 0, play_seconds: "0", home_accounts: 0 };
+  const usage = { therapists: counts.therapists, sessions: counts.sessions, minutes: counts.minutes, play_seconds: Number(counts.play_seconds), home_accounts: counts.home_accounts };
+  const ym = monthIso.slice(0, 7);
+  // Billed by the system: not switched off, from the platform's first billed month and the clinic's own start.
+  const billed = !clinic.not_billed && ym >= firstBilled && (!clinic.billing_start || ym >= clinic.billing_start);
+  if (!price) return { ...clinic, month: ym, billed, package: null, usage, lines: [], total_cents: 0, step: null };
+  const list = priceList(price);
+  const s = statement(list, usage);
+  return { ...clinic, month: ym, billed, package: { id: price.package_id, name: price.package_name, terms_days: price.terms_days, price: list }, usage, lines: s.lines, total_cents: s.total_cents, step: stepProgress(list, usage.minutes) };
+}
+export const firstBilledMonth = async (db: pg.PoolClient) => (await db.query<{ m: string }>(`SELECT to_char(first_billed_month, 'YYYY-MM') AS m FROM app.billing_settings`)).rows[0]?.m ?? "2027-01";
+
+
+export function billingAdminRoutes(pool: pg.Pool, mailer?: Mailer, publicAppUrl?: string) {
   const r = new Hono<Env>();
   const run = <T>(c: C, fn: (db: pg.PoolClient) => Promise<T>) => withUser(pool, c.get("user").id, c.get("requestId"), fn);
 
@@ -188,47 +232,6 @@ export function billingAdminRoutes(pool: pg.Pool) {
     }
   });
 
-  // ── Clinics: the month's counts and amount ───────────────────────────
-  interface ClinicRow {
-    clinic_id: string;
-    clinic_name: string;
-    organization_name: string;
-    contact_name: string | null;
-    contact_email: string | null;
-    contact_phone: string | null;
-    vat_number: string | null;
-    billing_start: string | null;
-    not_billed: boolean;
-    visible_to_clinic: boolean;
-  }
-  const CLINIC_SQL = `SELECT c.id AS clinic_id, c.name AS clinic_name, o.name AS organization_name,
-            b.contact_name, b.contact_email, b.contact_phone, b.vat_number, to_char(b.billing_start, 'YYYY-MM') AS billing_start,
-            COALESCE(b.not_billed, false) AS not_billed, COALESCE(b.visible_to_clinic, false) AS visible_to_clinic
-       FROM app.clinic c JOIN app.organization o ON o.id = c.organization_id
-       LEFT JOIN app.clinic_billing b ON b.clinic_id = c.id`;
-
-  async function monthFor(db: pg.PoolClient, clinic: ClinicRow, monthIso: string, firstBilled: string) {
-    const price = (await db.query<VersionRow & { package_name: string; version_id: string }>(
-      `SELECT package_id, package_name, version_id, version_id AS id, to_char(effective_month, 'YYYY-MM') AS effective_month, licence_cents, home_cents, steps, step_logic,
-              included_minutes, minimum_cents, discount_percent, terms_days
-         FROM app.billing_price_for($1, $2::date)`,
-      [clinic.clinic_id, monthIso],
-    )).rows[0];
-    const counts = (await db.query<{ therapists: number; sessions: number; minutes: number; play_seconds: string; home_accounts: number }>(
-      `SELECT therapists, sessions, minutes, play_seconds, home_accounts FROM app.billing_month_counts($1, $2::date)`,
-      [clinic.clinic_id, monthIso],
-    )).rows[0] ?? { therapists: 0, sessions: 0, minutes: 0, play_seconds: "0", home_accounts: 0 };
-    const usage = { therapists: counts.therapists, sessions: counts.sessions, minutes: counts.minutes, play_seconds: Number(counts.play_seconds), home_accounts: counts.home_accounts };
-    const ym = monthIso.slice(0, 7);
-    // Billed by the system: not switched off, from the platform's first billed month and the clinic's own start.
-    const billed = !clinic.not_billed && ym >= firstBilled && (!clinic.billing_start || ym >= clinic.billing_start);
-    if (!price) return { ...clinic, month: ym, billed, package: null, usage, lines: [], total_cents: 0, step: null };
-    const list = priceList(price);
-    const s = statement(list, usage);
-    return { ...clinic, month: ym, billed, package: { id: price.package_id, name: price.package_name, terms_days: price.terms_days, price: list }, usage, lines: s.lines, total_cents: s.total_cents, step: stepProgress(list, usage.minutes) };
-  }
-  const firstBilledMonth = async (db: pg.PoolClient) => (await db.query<{ m: string }>(`SELECT to_char(first_billed_month, 'YYYY-MM') AS m FROM app.billing_settings`)).rows[0]?.m ?? "2027-01";
-
   r.get("/clinics", async (c) => {
     const m = monthStart(c.req.query("month"));
     if (!m) return c.json({ error: "invalid_month" }, 400);
@@ -236,8 +239,23 @@ export function billingAdminRoutes(pool: pg.Pool) {
       const first = await firstBilledMonth(db);
       const { rows } = await db.query<ClinicRow>(`${CLINIC_SQL} WHERE c.status = 'active' AND c.deleted_at IS NULL ORDER BY lower(o.name), lower(c.name)`);
       const clinics = [];
-      for (const row of rows) clinics.push(await monthFor(db, row, m, first));
-      return { month: m.slice(0, 7), first_billed_month: first, clinics };
+      // The month's statement of each clinic, if one has been made.
+      const st = (
+        await db.query<{ id: string; clinic_id: string; status: string; number: string | null; total_cents: number; balance_cents: number; due_date: string | null }>(
+          `SELECT ${STATEMENT_COLS} FROM app.billing_statement s ${STATEMENT_MONEY} WHERE s.month = $1::date AND s.state <> 'void'`,
+          [m],
+        )
+      ).rows;
+      for (const row of rows) {
+        const found = st.find((x) => x.clinic_id === row.clinic_id);
+        clinics.push({
+          ...(await monthFor(db, row, m, first)),
+          statement: found ? { id: found.id, status: found.status, number: found.number, total_cents: found.total_cents, balance_cents: found.balance_cents, due_date: found.due_date } : null,
+        });
+      }
+      // Drafts can be made once the month is over everywhere.
+      const closed = (await db.query<{ closed: boolean }>(`SELECT ($1::date + interval '1 month') <= (now() - interval '14 hours') AS closed`, [m])).rows[0]!.closed;
+      return { month: m.slice(0, 7), first_billed_month: first, closed, clinics };
     });
     return c.json(out);
   });
@@ -315,6 +333,8 @@ export function billingAdminRoutes(pool: pg.Pool) {
     });
     return c.json({ ok: true });
   });
+
+  statementAdminRoutes(r, run, mailer, publicAppUrl);
 
   return r;
 }
