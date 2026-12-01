@@ -24,7 +24,7 @@ import {
   type PackageInput,
 } from "../../api/billing.ts";
 import { ApiError } from "../../api/http.ts";
-import { useT } from "../../i18n/index.tsx";
+import { useT, type MessageId } from "../../i18n/index.tsx";
 import { useTitle } from "../../lib/title.ts";
 import { LoadError } from "../shared.tsx";
 import { BackLink, NoticeBar, useFlash } from "./common.tsx";
@@ -255,7 +255,7 @@ export function BillingClinicPage() {
   const c = detail.data;
   const [pkg, setPkg] = useState("");
   const [from, setFrom] = useState(thisMonth());
-  const [form, setForm] = useState({ contact_name: "", contact_email: "", contact_phone: "", vat_number: "", billing_start: "", not_billed: false, visible_to_clinic: false, reminders_paused_until: "" });
+  const [form, setForm] = useState({ contact_name: "", contact_email: "", contact_phone: "", vat_number: "", billing_start: "", not_billed: false, visible_to_clinic: false, reminders_paused_until: "", remind_before_days: "", overdue_after_days: "", follow_up_days: "", final_notice_days: "", restrict_days: "" });
   // The fields follow the clinic once it is loaded (and again after a save reads it back).
   useEffect(() => {
     if (!c) return;
@@ -269,6 +269,11 @@ export function BillingClinicPage() {
       not_billed: c.not_billed,
       visible_to_clinic: c.visible_to_clinic,
       reminders_paused_until: c.reminders_paused_until ?? "",
+      remind_before_days: c.remind_before_days == null ? "" : String(c.remind_before_days),
+      overdue_after_days: c.overdue_after_days == null ? "" : String(c.overdue_after_days),
+      follow_up_days: c.follow_up_days == null ? "" : String(c.follow_up_days),
+      final_notice_days: c.final_notice_days == null ? "" : String(c.final_notice_days),
+      restrict_days: c.restrict_days == null ? "" : String(c.restrict_days),
     });
   }, [c]);
 
@@ -292,7 +297,7 @@ export function BillingClinicPage() {
     e.preventDefault();
     if (form.billing_start && !/^\d{4}-(0[1-9]|1[0-2])$/.test(form.billing_start)) return failed(new ApiError(400, "invalid"));
     save.mutate(
-      { contact_name: form.contact_name, contact_email: form.contact_email, contact_phone: form.contact_phone, vat_number: form.vat_number, billing_start: form.billing_start || null, not_billed: form.not_billed, visible_to_clinic: form.visible_to_clinic, reminders_paused_until: form.reminders_paused_until || null },
+      { contact_name: form.contact_name, contact_email: form.contact_email, contact_phone: form.contact_phone, vat_number: form.vat_number, billing_start: form.billing_start || null, not_billed: form.not_billed, visible_to_clinic: form.visible_to_clinic, reminders_paused_until: form.reminders_paused_until || null, remind_before_days: form.remind_before_days === "" ? null : Number(form.remind_before_days), overdue_after_days: form.overdue_after_days === "" ? null : Number(form.overdue_after_days), follow_up_days: form.follow_up_days === "" ? null : Number(form.follow_up_days), final_notice_days: form.final_notice_days === "" ? null : Number(form.final_notice_days), restrict_days: form.restrict_days === "" ? null : Number(form.restrict_days) },
       { onSuccess: () => setNotice({ tone: "success", text: t("billing.saved.details") }), onError: failed },
     );
   };
@@ -401,12 +406,21 @@ export function BillingClinicPage() {
           <form className="pform" onSubmit={saveDetails}>
             <TextField label={t("billing.vat")} value={form.vat_number} onChange={(e) => setForm({ ...form, vat_number: e.target.value })} maxLength={40} />
             <TextField label={t("billing.contactName")} value={form.contact_name} onChange={(e) => setForm({ ...form, contact_name: e.target.value })} maxLength={120} />
-            <TextField label={t("billing.contactEmail")} type="email" value={form.contact_email} onChange={(e) => setForm({ ...form, contact_email: e.target.value })} />
+            <TextField label={t("billing.contactEmail")} hint={t("billing.contactEmailHint")} type="email" value={form.contact_email} onChange={(e) => setForm({ ...form, contact_email: e.target.value })} />
             <TextField label={t("billing.contactPhone")} type="tel" value={form.contact_phone} onChange={(e) => setForm({ ...form, contact_phone: e.target.value })} maxLength={40} />
             <TextField label={t("billing.start")} type="month" value={form.billing_start} onChange={(e) => setForm({ ...form, billing_start: e.target.value })} hint={t("billing.startHint")} />
             <CheckboxField label={t("billing.notBilled")} hint={t("billing.notBilledHint")} checked={form.not_billed} onChange={(e) => setForm({ ...form, not_billed: e.target.checked })} />
             <CheckboxField label={t("billing.visible")} hint={t("billing.visibleHint")} checked={form.visible_to_clinic} onChange={(e) => setForm({ ...form, visible_to_clinic: e.target.checked })} />
             <TextField label={t("billing.pause")} hint={t("billing.pauseHint")} type="date" value={form.reminders_paused_until} onChange={(e) => setForm({ ...form, reminders_paused_until: e.target.value })} />
+            <fieldset className="billing-steps">
+              <legend className="app-cardtitle">{t("billing.ownDays")}</legend>
+              <p className="app-muted">{t("billing.ownDaysHint")}</p>
+              <div className="billing-fields">
+                {(["remind_before_days", "overdue_after_days", "follow_up_days", "final_notice_days", "restrict_days"] as const).map((k) => (
+                  <TextField key={k} label={t(`billing.settings.${k}` as MessageId)} type="number" inputMode="numeric" min={k === "remind_before_days" ? 0 : 1} max={180} value={form[k]} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />
+                ))}
+              </div>
+            </fieldset>
             <div className="pform__actions">
               <Button type="submit" loading={save.isPending}>
                 {t("billing.saveDetails")}

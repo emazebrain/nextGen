@@ -143,10 +143,9 @@ export function ReceivablesCards() {
   const b = owed.data.buckets;
   const late: Array<[MessageId, number]> = [
     ["billing.owed.notDue", b.not_due],
-    ["billing.owed.d1_7", b.d1_7],
-    ["billing.owed.d8_14", b.d8_14],
-    ["billing.owed.d15_21", b.d15_21],
-    ["billing.owed.d22", b.d22],
+    ["billing.owed.d1_30", b.d1_30],
+    ["billing.owed.d31_60", b.d31_60],
+    ["billing.owed.d61", b.d61],
   ];
   return (
     <Card as="section" labelledBy="billing-owed-title">
@@ -253,6 +252,27 @@ export function DraftsBar({ month, clinics, onNotice }: { month: string; clinics
   );
 }
 
+/** The last twelve months at a glance, one mark per month by where its statement stands: a pattern of late payment shows. */
+function YearStrip({ statements }: { statements: Statement[] }) {
+  const t = useT();
+  const money = useMoney();
+  const now = new Date();
+  const months = Array.from({ length: 12 }, (_, i) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 11 + i, 1)).toISOString().slice(0, 7));
+  return (
+    <ol className="plainlist billing-year" aria-label={t("billing.st.year")}>
+      {months.map((m) => {
+        const s = statements.find((x) => x.month === m && x.state !== "void");
+        return (
+          <li key={m} className={`billing-year__month billing-year__month--${s ? s.status : "none"}`} title={`${money.month(m)}: ${s ? t(`billing.status.${s.status}` as MessageId) : t("billing.st.noStatement")}`}>
+            <span aria-hidden="true">{m.slice(5)}</span>
+            <span className="emb-vh">{`${money.month(m)}: ${s ? t(`billing.status.${s.status}` as MessageId) : t("billing.st.noStatement")}`}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 // ── On the clinic page: all of its statements ──────────────────────────
 export function StatementsCard({ clinic }: { clinic: string }) {
   const t = useT();
@@ -272,6 +292,7 @@ export function StatementsCard({ clinic }: { clinic: string }) {
       <h2 id="billing-statements-title" className="app-cardtitle billing-cardhead">
         {t("billing.st.title")}
       </h2>
+      {list.data && list.data.length > 0 && <YearStrip statements={list.data} />}
       {list.isPending ? (
         <MazeLoader label={t("common.loading")} />
       ) : !list.data || list.data.length === 0 ? (

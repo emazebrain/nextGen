@@ -74,6 +74,8 @@ export interface Mailer {
   ): Promise<boolean>;
   /** "Your statement is ready" to a clinic's billing contact: the clinic's name, the month, the amount and the due date only. */
   sendStatementReady?(to: string, info: StatementEmail): Promise<boolean>;
+  /** Any other billing message to a clinic's billing contact (account state, new prices). Composed by billingNote. */
+  sendBillingNote?(to: string, message: { subject: string; text: string; html: string }): Promise<boolean>;
 }
 
 export interface StatementEmail {
@@ -122,6 +124,10 @@ export function createMailer(env: MailerConfig): Mailer {
       },
       async sendStatementReady() {
         console.warn("[email] RESEND_API_KEY not configured — statement email not sent");
+        return false;
+      },
+      async sendBillingNote() {
+        console.warn("[email] RESEND_API_KEY not configured — billing email not sent");
         return false;
       },
     };
@@ -247,6 +253,24 @@ export function createMailer(env: MailerConfig): Mailer {
         return true;
       } catch (err) {
         console.error("[email] Failed to send portal invite:", err);
+        return false;
+      }
+    },
+
+    async sendBillingNote(to, m) {
+      try {
+        const res = await fetch(RESEND_API_URL, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ from, to: [to], subject: m.subject, text: m.text, html: m.html }),
+        });
+        if (!res.ok) {
+          console.error(`[email] Resend API error (${res.status}):`, await res.text());
+          return false;
+        }
+        return true;
+      } catch (err) {
+        console.error("[email] Failed to send billing email:", err);
         return false;
       }
     },
@@ -475,4 +499,50 @@ export function statementMessage(info: StatementEmail): { subject: string; text:
     .map((l) => (l === info.url ? `<p><a href="${escapeHtml(l)}">${escapeHtml(l)}</a></p>` : l === "" ? "" : `<p style="margin:0 0 4px">${escapeHtml(l)}</p>`))
     .join("")}</div>`;
   return { subject: m.subject, text: lines.join("\n"), html };
+}
+
+/** A billing message that is not about one statement. Carries the clinic's name, prices and dates only. */
+export type BillingNote =
+  | { kind: "account"; clinicName: string; state: "active" | "restricted" | "suspended"; url: string; locale: string }
+  | { kind: "prices"; clinicName: string; packageName: string; month: string; licenceCents: number; homeCents: number; steps: Array<{ from_minute: number; mills_per_minute: number }>; url: string; locale: string };
+
+export function billingNote(n: BillingNote): { subject: string; text: string; html: string } {
+  const he = n.locale === "he";
+  const money = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(cents / 100);
+  const perMinute = (mills: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 3 }).format(mills / 1000);
+  let subject: string;
+  let body: string[];
+  if (n.kind === "account") {
+    const en = {
+      restricted: [`Adding new patients and protocols at ${n.clinicName} is paused because of an unpaid statement.`, `Sessions of existing patients continue as usual, in the clinic and at home.`, ``, `To lift this, settle the open statement or contact us.`],
+      suspended: [`Sessions at ${n.clinicName} are paused because of an unpaid statement. New patients and protocols cannot be added.`, `Your records are kept and can still be read.`, ``, `To lift this, settle the open statement or contact us.`],
+      active: [`${n.clinicName} is fully active again. Thank you.`],
+    }[n.state];
+    const heb = {
+      restricted: [`הוספת מטופלים ופרוטוקולים חדשים ב${n.clinicName} מושהית בגלל חשבון שלא שולם.`, `מפגשים של מטופלים קיימים ממשיכים כרגיל, במרפאה ובבית.`, ``, `כדי להסיר את ההגבלה יש להסדיר את החשבון הפתוח או לפנות אלינו.`],
+      suspended: [`המפגשים ב${n.clinicName} מושהים בגלל חשבון שלא שולם. אי אפשר להוסיף מטופלים ופרוטוקולים חדשים.`, `הרשומות שלכם נשמרות ואפשר להמשיך לקרוא אותן.`, ``, `כדי להסיר את ההשהיה יש להסדיר את החשבון הפתוח או לפנות אלינו.`],
+      active: [`${n.clinicName} שוב פעילה במלואה. תודה.`],
+    }[n.state];
+    subject = he
+      ? { restricted: `${n.clinicName}: הוספת מטופלים חדשים מושהית`, suspended: `${n.clinicName}: המפגשים מושהים`, active: `${n.clinicName}: המרפאה פעילה שוב` }[n.state]
+      : { restricted: `${n.clinicName}: adding new patients is paused`, suspended: `${n.clinicName}: sessions are paused`, active: `${n.clinicName}: your clinic is active again` }[n.state];
+    body = he ? heb : en;
+  } else {
+    const [y, mo] = n.month.split("-").map(Number);
+    const monthName = new Intl.DateTimeFormat(he ? "he-IL" : "en-US", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(y!, mo! - 1, 1)));
+    const steps = n.steps.map((s, i) => {
+      const next = n.steps[i + 1];
+      const range = next ? `${s.from_minute.toLocaleString("en-US")}–${(next.from_minute - 1).toLocaleString("en-US")}` : `${s.from_minute.toLocaleString("en-US")}+`;
+      return he ? `דקות ${range}: ${perMinute(s.mills_per_minute)} לדקה` : `Minutes ${range}: ${perMinute(s.mills_per_minute)} a minute`;
+    });
+    subject = he ? `${n.clinicName}: המחירים החל מ${monthName}` : `${n.clinicName}: your prices from ${monthName}`;
+    body = he
+      ? [`החל מ${monthName} המחירים של ${n.clinicName} הם לפי חבילת ${n.packageName}:`, ``, `רישיון מטפל/ת לחודש: ${money(n.licenceCents)}`, `חשבון ביתי לחודש: ${money(n.homeCents)}`, ...steps, ``, `חודשים קודמים נשארים במחירים שלהם.`]
+      : [`From ${monthName}, the prices for ${n.clinicName} follow the ${n.packageName} package:`, ``, `Therapist licence, per month: ${money(n.licenceCents)}`, `At-home account, per month: ${money(n.homeCents)}`, ...steps, ``, `Earlier months keep their prices.`];
+  }
+  const lines = [he ? `שלום,` : `Hello,`, ``, ...body, ``, he ? `פרטים נוספים במסך החיוב (נדרשת כניסה למערכת):` : `More in your Billing section (sign-in required):`, n.url, ``, `eMazeBrain`];
+  const html = `<div dir="${he ? "rtl" : "ltr"}" style="font-family:system-ui,sans-serif;font-size:15px;line-height:1.6;color:#111827">${lines
+    .map((l) => (l === n.url ? `<p><a href="${escapeHtml(l)}">${escapeHtml(l)}</a></p>` : l === "" ? "" : `<p style="margin:0 0 4px">${escapeHtml(l)}</p>`))
+    .join("")}</div>`;
+  return { subject, text: lines.join("\n"), html };
 }

@@ -48,7 +48,16 @@ export function billingClinicRoutes(pool: pg.Pool) {
       const payments = (await db.query(`SELECT ${PAYMENT_COLS}, s.number FROM app.billing_payment p JOIN app.billing_statement s ON s.id = p.statement_id WHERE p.clinic_id = $1 ORDER BY p.created_at DESC`, [clinic])).rows;
       const credits = (await db.query(`SELECT ${CREDIT_COLS}, s.number FROM app.billing_credit k JOIN app.billing_statement s ON s.id = k.statement_id WHERE k.clinic_id = $1 ORDER BY k.created_at DESC`, [clinic])).rows;
       const instructions = (await db.query<{ t: string | null }>(`SELECT app.billing_payment_instructions($1) AS t`, [clinic])).rows[0]?.t ?? "";
+      // New prices that are already set for one of the next six months (a new package, or new prices in this one).
+      let upcoming: { month: string; package: NonNullable<typeof month.package> } | null = null;
+      const nowKey = JSON.stringify(month.package && [month.package.name, month.package.price, month.package.terms_days]);
+      for (let i = 1; i <= 6 && !upcoming; i++) {
+        const at = (await db.query<{ m: string }>(`SELECT to_char($1::date + make_interval(months => $2), 'YYYY-MM-DD') AS m`, [today, i])).rows[0]!.m;
+        const then = (await monthFor(db, row, at, "0000-00")).package;
+        if (then && JSON.stringify([then.name, then.price, then.terms_days]) !== nowKey) upcoming = { month: at.slice(0, 7), package: then };
+      }
       return {
+        upcoming_prices: upcoming,
         clinic_name: row.clinic_name,
         not_billed: row.not_billed,
         vat_number: row.vat_number,

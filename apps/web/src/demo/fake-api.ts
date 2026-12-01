@@ -1176,7 +1176,7 @@ async function handle(path: string, method: string, q: URLSearchParams, body: Re
       const owing = all.filter((x) => x.state === "issued" && x.balance_cents > 0);
       return json({
         clinics: owing.map((x) => ({ clinic_id: x.clinic_id, clinic_name: x.clinic_name, organization_name: x.organization_name, balance_cents: x.balance_cents, overdue_cents: x.days_overdue ? x.balance_cents : 0, days_overdue: x.days_overdue, statements: 1 })),
-        buckets: { not_due: owing.filter((x) => !x.days_overdue).reduce((n, x) => n + x.balance_cents, 0), d1_7: 0, d8_14: owing.filter((x) => x.days_overdue).reduce((n, x) => n + x.balance_cents, 0), d15_21: 0, d22: 0 },
+        buckets: { not_due: owing.filter((x) => !x.days_overdue).reduce((n, x) => n + x.balance_cents, 0), d1_30: owing.filter((x) => x.days_overdue).reduce((n, x) => n + x.balance_cents, 0), d31_60: 0, d61: 0 },
         outstanding_cents: owing.reduce((n, x) => n + x.balance_cents, 0), overdue_cents: owing.filter((x) => x.days_overdue).reduce((n, x) => n + x.balance_cents, 0),
       });
     }

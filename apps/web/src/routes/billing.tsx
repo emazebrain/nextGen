@@ -173,6 +173,17 @@ export function ClinicBillingPage() {
       />
       <NoticeBar notice={notice} />
       {b.not_billed && <Alert tone="info">{t("cbilling.notBilled")}</Alert>}
+      {b.upcoming_prices && (
+        <Alert tone="info">
+          {t("cbilling.upcoming", {
+            month: money.month(b.upcoming_prices.month),
+            name: b.upcoming_prices.package.name,
+            licence: money.cents(b.upcoming_prices.package.price.licence_cents),
+            home: money.cents(b.upcoming_prices.package.price.home_cents),
+            minute: money.perMinute(b.upcoming_prices.package.price.steps[0]?.mills_per_minute ?? 0),
+          })}
+        </Alert>
+      )}
       <div className="billing-two">
         <Card as="section" labelledBy="cb-month">
           <h2 id="cb-month" className="app-cardtitle">
@@ -249,7 +260,7 @@ export function ClinicBillingPage() {
           <p className="app-muted">{t("cbilling.contact.hint")}</p>
           <form className="pform" onSubmit={submit}>
             <TextField label={t("cbilling.contact.name")} value={contact.contact_name} onChange={(e) => setContact({ ...contact, contact_name: e.target.value })} maxLength={120} />
-            <TextField label={t("billing.contactEmail")} type="email" value={contact.contact_email} onChange={(e) => setContact({ ...contact, contact_email: e.target.value })} />
+            <TextField label={t("billing.contactEmail")} hint={t("billing.contactEmailHint")} type="email" value={contact.contact_email} onChange={(e) => setContact({ ...contact, contact_email: e.target.value })} />
             <TextField label={t("billing.contactPhone")} type="tel" value={contact.contact_phone} onChange={(e) => setContact({ ...contact, contact_phone: e.target.value })} maxLength={40} />
             <div className="pform__actions">
               <Button type="submit" loading={saveContact.isPending}>

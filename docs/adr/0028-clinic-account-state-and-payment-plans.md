@@ -39,4 +39,8 @@ organisation could be suspended.
 
 - A suspended clinic can still edit records; "read-only" from the design document is not enforced beyond the blocks
   above.
-- No email is sent when a clinic is restricted, suspended or reactivated; staff are told in the app.
+- When a clinic is restricted, suspended or reactivated, its billing contact is emailed what changed and how to
+  resolve it (only where billing is shown to the clinic). The reason the admin typed is not sent.
+- A clinic is emailed its new prices when its package, or the prices of its package, change for a month.
+- A package assigned "from a month" applies from that month, not before (migration 0058 corrects
+  `app.billing_price_for`, which used a clinic's first assignment for earlier months too).

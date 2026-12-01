@@ -46,6 +46,12 @@ export interface ClinicMonth {
   /** No automatic emails to this clinic until this day has passed. "YYYY-MM-DD" */
   reminders_paused_until?: string | null;
   account_state?: AccountState;
+  /** This clinic's own day counts for the stages; null = the platform's. */
+  remind_before_days?: number | null;
+  overdue_after_days?: number | null;
+  follow_up_days?: number | null;
+  final_notice_days?: number | null;
+  restrict_days?: number | null;
   month: string;
   /** The system bills this clinic for this month (not switched off, and not before the first billed month). */
   billed: boolean;
@@ -102,6 +108,11 @@ export interface ClinicBillingInput {
   not_billed?: boolean;
   visible_to_clinic?: boolean;
   reminders_paused_until?: string | null;
+  remind_before_days?: number | null;
+  overdue_after_days?: number | null;
+  follow_up_days?: number | null;
+  final_notice_days?: number | null;
+  restrict_days?: number | null;
 }
 
 /** Any change to billing data: everything under the billing key is read again afterwards. */
@@ -219,7 +230,7 @@ export interface AdminStatementDetail extends StatementDetail {
 }
 export interface Receivables {
   clinics: Array<{ clinic_id: string; clinic_name: string; organization_name: string; balance_cents: number; overdue_cents: number; days_overdue: number; statements: number }>;
-  buckets: { not_due: number; d1_7: number; d8_14: number; d15_21: number; d22: number };
+  buckets: { not_due: number; d1_30: number; d31_60: number; d61: number };
   outstanding_cents: number;
   overdue_cents: number;
 }
@@ -360,6 +371,8 @@ export interface ClinicBilling {
   payments: Payment[];
   credits: Credit[];
   payment_instructions: string;
+  /** New prices already set for one of the coming months. */
+  upcoming_prices?: { month: string; package: NonNullable<ClinicMonth["package"]> } | null;
 }
 export interface ClinicStatementDetail extends StatementDetail {
   clinic_name: string;

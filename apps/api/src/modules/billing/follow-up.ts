@@ -10,7 +10,7 @@ import type { Context, Hono } from "hono";
 import type pg from "pg";
 import { z } from "zod";
 import type { Env } from "../../context.ts";
-import type { Mailer, StatementEmail } from "../../email.ts";
+import { billingNote, type Mailer, type StatementEmail } from "../../email.ts";
 import { STATEMENT_COLS, STATEMENT_MONEY } from "./statements.ts";
 
 type C = Context<Env>;
@@ -78,22 +78,28 @@ interface DueNotice {
 async function dueNotices(db: pg.PoolClient): Promise<DueNotice[]> {
   const { rows } = await db.query<DueNotice>(
     `WITH q AS (
-       SELECT ${STATEMENT_COLS}, m.due AS due_on, cl.name AS clinic_name, o.default_locale::text AS locale, b.contact_email
+       SELECT ${STATEMENT_COLS}, m.due AS due_on, cl.name AS clinic_name, o.default_locale::text AS locale,
+              -- The billing contact, or the clinic's manager when none is set (migration 0058).
+              app.billing_contact_email(s.clinic_id) AS contact_email,
+              -- The clinic's own day counts where it has them, else the platform's.
+              COALESCE(b.remind_before_days, g.remind_before_days) AS remind_before_days, COALESCE(b.overdue_after_days, g.overdue_after_days) AS overdue_after_days,
+              COALESCE(b.final_notice_days, g.final_notice_days) AS final_notice_days, COALESCE(b.restrict_days, g.restrict_days) AS restrict_days
          FROM app.billing_statement s ${STATEMENT_MONEY}
          JOIN app.clinic cl ON cl.id = s.clinic_id JOIN app.organization o ON o.id = cl.organization_id
-         JOIN app.clinic_billing b ON b.clinic_id = s.clinic_id AND b.visible_to_clinic AND b.contact_email IS NOT NULL
+         JOIN app.clinic_billing b ON b.clinic_id = s.clinic_id AND b.visible_to_clinic
+         CROSS JOIN app.billing_settings g
         WHERE s.state = 'issued'
           AND (b.reminders_paused_until IS NULL OR b.reminders_paused_until < current_date)
           -- A promised payment date still ahead pauses the reminders.
           AND NOT COALESCE((SELECT k.outcome = 'promised' AND k.promised_date >= current_date FROM app.billing_contact_log k WHERE k.clinic_id = s.clinic_id ORDER BY k.created_at DESC LIMIT 1), false)
      ), staged AS (
        SELECT q.id AS statement_id, q.clinic_id, q.clinic_name, q.number, q.month, q.total_cents, q.balance_cents, q.due_date, q.days_overdue, q.contact_email, q.locale,
-              to_char(q.due_on + g.restrict_days, 'YYYY-MM-DD') AS restrict_date,
-              CASE WHEN q.days_overdue >= g.final_notice_days THEN 'final'
-                   WHEN q.days_overdue >= g.overdue_after_days THEN 'overdue'
-                   WHEN q.days_overdue = 0 AND current_date >= q.due_on - g.remind_before_days THEN 'reminder' END AS kind
-         FROM q CROSS JOIN app.billing_settings g
-        WHERE q.balance_cents > 0
+              to_char(q.due_on + q.restrict_days, 'YYYY-MM-DD') AS restrict_date,
+              CASE WHEN q.days_overdue >= q.final_notice_days THEN 'final'
+                   WHEN q.days_overdue >= q.overdue_after_days THEN 'overdue'
+                   WHEN q.days_overdue = 0 AND current_date >= q.due_on - q.remind_before_days THEN 'reminder' END AS kind
+         FROM q
+        WHERE q.balance_cents > 0 AND q.contact_email IS NOT NULL
      )
      SELECT * FROM staged t
       WHERE t.kind IS NOT NULL
@@ -108,28 +114,30 @@ export function followUpRoutes(r: Hono<Env>, run: Run, mailer: Mailer | undefine
   r.get("/follow-up", async (c) => {
     const out = await run(c, async (db) => {
       const reminders = (await dueNotices(db)).map((n) => ({ statement_id: n.statement_id, clinic_id: n.clinic_id, clinic_name: n.clinic_name, kind: n.kind, month: n.month, balance_cents: n.balance_cents, days_overdue: n.days_overdue }));
-      const cfg = (await db.query<{ follow_up_days: number; restrict_days: number }>(`SELECT follow_up_days, restrict_days FROM app.billing_settings`)).rows[0]!;
       const { rows } = await db.query<{
         clinic_id: string; clinic_name: string; organization_name: string; contact_name: string | null; contact_phone: string | null;
         balance_cents: number; overdue_cents: number; days_overdue: number; overdue_statements: number; oldest_due: string;
-        last_on: string | null; last_outcome: string | null; last_promised: string | null; promise_ahead: boolean; settled: boolean; account_state: string;
+        last_on: string | null; last_outcome: string | null; last_promised: string | null; promise_ahead: boolean; settled: boolean; account_state: string; follow_days: number; restrict_days: number;
       }>(
         `SELECT cl.id AS clinic_id, cl.name AS clinic_name, o.name AS organization_name, b.contact_name, b.contact_phone, COALESCE(b.account_state, 'active') AS account_state,
                 a.balance_cents, a.overdue_cents, a.days_overdue, a.overdue_statements, to_char(a.oldest_due, 'YYYY-MM-DD') AS oldest_due,
                 to_char(k.contacted_on, 'YYYY-MM-DD') AS last_on, k.outcome AS last_outcome, to_char(k.promised_date, 'YYYY-MM-DD') AS last_promised,
                 COALESCE(k.outcome = 'promised' AND k.promised_date >= current_date, false) AS promise_ahead,
                 -- Dealt with for now: someone was reached after the follow-up day, and no promised date has passed.
-                COALESCE(k.outcome <> 'no_answer' AND k.contacted_on >= a.oldest_due + $1::int AND (k.outcome <> 'promised' OR k.promised_date >= current_date), false) AS settled
+                d.follow_days, d.restrict_days,
+                COALESCE(k.outcome <> 'no_answer' AND k.contacted_on >= a.oldest_due + d.follow_days AND (k.outcome <> 'promised' OR k.promised_date >= current_date), false) AS settled
            FROM (SELECT q.clinic_id, sum(q.balance_cents)::int AS balance_cents, sum(q.balance_cents) FILTER (WHERE q.days_overdue > 0)::int AS overdue_cents,
                         max(q.days_overdue)::int AS days_overdue, count(*) FILTER (WHERE q.days_overdue > 0)::int AS overdue_statements, min(q.due_on) FILTER (WHERE q.days_overdue > 0) AS oldest_due
                    FROM (SELECT ${STATEMENT_COLS}, m.due AS due_on FROM app.billing_statement s ${STATEMENT_MONEY} WHERE s.state = 'issued') q
                   WHERE q.balance_cents > 0 GROUP BY q.clinic_id) a
            JOIN app.clinic cl ON cl.id = a.clinic_id JOIN app.organization o ON o.id = cl.organization_id
            LEFT JOIN app.clinic_billing b ON b.clinic_id = a.clinic_id
+           CROSS JOIN app.billing_settings g
+           -- The clinic's own day counts where it has them, else the platform's.
+           CROSS JOIN LATERAL (SELECT COALESCE(b.follow_up_days, g.follow_up_days) AS follow_days, COALESCE(b.restrict_days, g.restrict_days) AS restrict_days) d
            LEFT JOIN LATERAL (SELECT x.contacted_on, x.outcome, x.promised_date FROM app.billing_contact_log x WHERE x.clinic_id = a.clinic_id ORDER BY x.created_at DESC LIMIT 1) k ON true
-          WHERE a.days_overdue >= $1::int
+          WHERE a.days_overdue >= LEAST(d.follow_days, d.restrict_days)
           ORDER BY (a.overdue_statements >= 2) DESC, a.days_overdue DESC, a.overdue_cents DESC`,
-        [cfg.follow_up_days],
       );
       const view = (x: (typeof rows)[number]) => ({
         clinic_id: x.clinic_id, clinic_name: x.clinic_name, organization_name: x.organization_name, contact_name: x.contact_name, contact_phone: x.contact_phone,
@@ -149,9 +157,9 @@ export function followUpRoutes(r: Hono<Env>, run: Run, mailer: Mailer | undefine
       return {
         reminders,
         can_reactivate: clear,
-        to_call: rows.filter((x) => !x.settled && x.days_overdue < cfg.restrict_days).map(view),
+        to_call: rows.filter((x) => !x.settled && x.days_overdue >= x.follow_days && x.days_overdue < x.restrict_days).map(view),
         // Past the last stage: restrict, give more time, or agree a plan. Never automatic.
-        awaiting_decision: rows.filter((x) => x.days_overdue >= cfg.restrict_days && !x.promise_ahead).map(view),
+        awaiting_decision: rows.filter((x) => x.days_overdue >= x.restrict_days && !x.promise_ahead).map(view),
       };
     });
     return c.json(out);
@@ -223,11 +231,19 @@ export function followUpRoutes(r: Hono<Env>, run: Run, mailer: Mailer | undefine
       );
       await db.query(`INSERT INTO app.billing_account_event (clinic_id, state, reason, created_by) VALUES ($1, $2, $3, app.current_user_id())`, [id, parsed.data.state, parsed.data.reason]);
       await db.query(`SELECT app.record_audit('update', 'clinic_account', $1, NULL, $1)`, [id]);
-      return "ok" as const;
+      // Who to tell: the billing contact (or the manager), only where billing is shown to the clinic.
+      return (await db.query<{ email: string | null; clinic_name: string; locale: string }>(
+        `SELECT app.billing_contact_email(cl.id) AS email, cl.name AS clinic_name, o.default_locale::text AS locale FROM app.clinic cl JOIN app.organization o ON o.id = cl.organization_id WHERE cl.id = $1`,
+        [id],
+      )).rows[0]!;
     });
     if (out === "not_found") return c.json({ error: "not_found" }, 404);
     if (out === "unchanged") return c.json({ error: "unchanged" }, 409);
-    return c.json({ ok: true });
+    // What changed and how to resolve it. The reason typed by the admin is not sent.
+    const emailed = out.email && mailer?.sendBillingNote
+      ? await mailer.sendBillingNote(out.email, billingNote({ kind: "account", clinicName: out.clinic_name, state: parsed.data.state, url: `${appUrl}/billing`, locale: out.locale })).catch(() => false)
+      : false;
+    return c.json({ ok: true, emailed });
   });
 
   r.get("/clinics/:id/account", async (c) => {

@@ -27,4 +27,6 @@ no system identity, and adding one is a security decision of its own.
 
 - Reminders are late if nobody opens Billing that day. Drafts are likewise made by a button once a month is over.
 - To send them by the clock, a later decision must give a scheduled job its own narrowly scoped database identity.
-- Per-clinic day counts (in the design document) are not built; the day counts apply to every clinic.
+- A clinic can have its own day counts (migration 0058); empty means the platform's.
+- With no billing contact set, billing emails go to the clinic's longest-standing active manager
+  (`app.billing_contact_email`), and only where billing is shown to the clinic.

@@ -239,7 +239,7 @@ describe.skipIf(!ADMIN_URL)("billing statements API", () => {
     expect((await admin(`/v1/admin/billing/statements/${old}`)).body.statement).toMatchObject({ status: "overdue", days_overdue: 10, balance_cents: 5000 });
     const owed = (await admin("/v1/admin/billing/receivables")).body;
     expect(owed.clinics[0]).toMatchObject({ clinic_id: other.clinic_id, overdue_cents: 5000, days_overdue: 10 });
-    expect(owed.buckets.d8_14).toBe(5000);
+    expect(owed.buckets).toMatchObject({ d1_30: 5000, d31_60: 0, d61: 0 });
     expect(owed.overdue_cents).toBe(5000);
   });
 

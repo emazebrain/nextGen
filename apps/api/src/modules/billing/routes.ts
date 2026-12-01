@@ -9,9 +9,9 @@
 import { Hono, type Context } from "hono";
 import type pg from "pg";
 import { z } from "zod";
-import { priceListErrors, statement, stepProgress, type PriceList } from "@emb/billing";
+import { priceListErrors, statement, stepProgress, type PriceList, type PriceStep } from "@emb/billing";
 import { withUser, type Env } from "../../context.ts";
-import type { Mailer } from "../../email.ts";
+import { billingNote, type Mailer } from "../../email.ts";
 import { STATEMENT_COLS, STATEMENT_MONEY, statementAdminRoutes } from "./statements.ts";
 
 type C = Context<Env>;
@@ -55,6 +55,12 @@ const editClinic = z
     not_billed: z.boolean().optional(),
     visible_to_clinic: z.boolean().optional(),
     reminders_paused_until: z.union([z.string().regex(/^\d{4}-\d{2}-\d{2}$/), z.null()]).optional(),
+    // This clinic's own day counts; null goes back to the platform's.
+    remind_before_days: z.union([z.number().int().min(0).max(60), z.null()]).optional(),
+    overdue_after_days: z.union([z.number().int().min(1).max(60), z.null()]).optional(),
+    follow_up_days: z.union([z.number().int().min(1).max(120), z.null()]).optional(),
+    final_notice_days: z.union([z.number().int().min(1).max(120), z.null()]).optional(),
+    restrict_days: z.union([z.number().int().min(1).max(180), z.null()]).optional(),
   })
   .strict();
 const DAY_FIELDS = ["remind_before_days", "overdue_after_days", "follow_up_days", "final_notice_days", "restrict_days"] as const;
@@ -114,10 +120,17 @@ export interface ClinicRow {
   visible_to_clinic: boolean;
   reminders_paused_until: string | null;
   account_state: "active" | "restricted" | "suspended";
+  /** This clinic's own day counts for the stages; null = the platform's. */
+  remind_before_days: number | null;
+  overdue_after_days: number | null;
+  follow_up_days: number | null;
+  final_notice_days: number | null;
+  restrict_days: number | null;
 }
 export const CLINIC_SQL = `SELECT c.id AS clinic_id, c.name AS clinic_name, o.name AS organization_name,
           b.contact_name, b.contact_email, b.contact_phone, b.vat_number, to_char(b.billing_start, 'YYYY-MM') AS billing_start,
-          COALESCE(b.not_billed, false) AS not_billed, COALESCE(b.visible_to_clinic, false) AS visible_to_clinic, to_char(b.reminders_paused_until, 'YYYY-MM-DD') AS reminders_paused_until, COALESCE(b.account_state, 'active') AS account_state
+          COALESCE(b.not_billed, false) AS not_billed, COALESCE(b.visible_to_clinic, false) AS visible_to_clinic, to_char(b.reminders_paused_until, 'YYYY-MM-DD') AS reminders_paused_until, COALESCE(b.account_state, 'active') AS account_state,
+            b.remind_before_days, b.overdue_after_days, b.follow_up_days, b.final_notice_days, b.restrict_days
      FROM app.clinic c JOIN app.organization o ON o.id = c.organization_id
      LEFT JOIN app.clinic_billing b ON b.clinic_id = c.id`;
 
@@ -144,8 +157,34 @@ export async function monthFor(db: pg.PoolClient, clinic: ClinicRow, monthIso: s
 export const firstBilledMonth = async (db: pg.PoolClient) => (await db.query<{ m: string }>(`SELECT to_char(first_billed_month, 'YYYY-MM') AS m FROM app.billing_settings`)).rows[0]?.m ?? "2027-01";
 
 
+/** The prices each clinic that is shown billing will pay in a month, to tell what a change of package or prices changed. */
+async function priceSnapshot(db: pg.PoolClient, monthIso: string) {
+  const { rows } = await db.query<{ clinic_id: string; clinic_name: string; locale: string; email: string | null; package_name: string; licence_cents: number; home_cents: number; steps: PriceStep[]; rest: string }>(
+    `SELECT c.id AS clinic_id, c.name AS clinic_name, o.default_locale::text AS locale, app.billing_contact_email(c.id) AS email,
+            f.package_name, f.licence_cents, f.home_cents, f.steps,
+            concat_ws('|', f.step_logic, f.included_minutes, f.minimum_cents, f.discount_percent, f.terms_days) AS rest
+       FROM app.clinic c JOIN app.organization o ON o.id = c.organization_id
+       JOIN app.clinic_billing b ON b.clinic_id = c.id AND b.visible_to_clinic AND NOT b.not_billed
+       CROSS JOIN LATERAL app.billing_price_for(c.id, $1::date) f
+      WHERE c.status = 'active' AND c.deleted_at IS NULL`,
+    [monthIso],
+  );
+  return new Map(rows.map((r) => [r.clinic_id, { ...r, key: JSON.stringify([r.package_name, r.licence_cents, r.home_cents, r.steps, r.rest]) }]));
+}
+type PriceSnapshot = Awaited<ReturnType<typeof priceSnapshot>>;
+
 export function billingAdminRoutes(pool: pg.Pool, mailer?: Mailer, publicAppUrl?: string) {
   const r = new Hono<Env>();
+  /** Tells each clinic whose prices changed, after the change is saved. Only clinics that are shown billing. */
+  async function tellPriceChange(before: PriceSnapshot, after: PriceSnapshot, monthIso: string) {
+    if (!mailer?.sendBillingNote) return;
+    for (const [id, now] of after) {
+      if (!now.email || before.get(id)?.key === now.key) continue;
+      await mailer
+        .sendBillingNote(now.email, billingNote({ kind: "prices", clinicName: now.clinic_name, packageName: now.package_name, month: monthIso.slice(0, 7), licenceCents: now.licence_cents, homeCents: now.home_cents, steps: now.steps, url: `${publicAppUrl ?? "https://app.emazebrain.com"}/billing`, locale: now.locale }))
+        .catch(() => false);
+    }
+  }
   const run = <T>(c: C, fn: (db: pg.PoolClient) => Promise<T>) => withUser(pool, c.get("user").id, c.get("requestId"), fn);
 
   r.use("*", async (c, next) => {
@@ -217,6 +256,7 @@ export function billingAdminRoutes(pool: pg.Pool, mailer?: Mailer, publicAppUrl?
       const problems = priceListErrors(priceList({ ...body.price, included_minutes: body.price.included_minutes ?? null, minimum_cents: body.price.minimum_cents ?? null, discount_percent: body.price.discount_percent != null ? String(body.price.discount_percent) : null }));
       if (problems.length) return c.json({ error: "invalid_price", problems }, 400);
     }
+    let changed = null as { before: PriceSnapshot; after: PriceSnapshot; month: string } | null;
     try {
       const result = await run(c, async (db) => {
         const cur = (await db.query<{ state: string; is_default: boolean }>(`SELECT state, is_default FROM app.billing_package WHERE id = $1 FOR UPDATE`, [id])).rows[0];
@@ -234,12 +274,18 @@ export function billingAdminRoutes(pool: pg.Pool, mailer?: Mailer, publicAppUrl?
         if (body.name !== undefined) await db.query(`UPDATE app.billing_package SET name = $2 WHERE id = $1`, [id, body.name]);
         if (body.description !== undefined) await db.query(`UPDATE app.billing_package SET description = $2 WHERE id = $1`, [id, body.description]);
         if (body.state !== undefined) await db.query(`UPDATE app.billing_package SET state = $2 WHERE id = $1`, [id, body.state]);
-        if (body.price) await saveVersion(db, id, monthStart(body.effective_month)!, body.price);
+        if (body.price) {
+          const m = monthStart(body.effective_month)!;
+          const before = await priceSnapshot(db, m);
+          await saveVersion(db, id, m, body.price);
+          changed = { before, after: await priceSnapshot(db, m), month: m };
+        }
         await db.query(`SELECT app.record_audit('update', 'billing_package', $1)`, [id]);
         return "ok" as const;
       });
       if (result === "not_found") return c.json({ error: "not_found" }, 404);
       if (result === "in_use") return c.json({ error: "in_use" }, 409);
+      if (changed) await tellPriceChange(changed.before, changed.after, changed.month);
       return c.json({ ok: true });
     } catch (err) {
       if (isUnique(err)) return c.json({ error: "name_taken" }, 409);
@@ -304,20 +350,24 @@ export function billingAdminRoutes(pool: pg.Pool, mailer?: Mailer, publicAppUrl?
     const parsed = editClinic.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "invalid" }, 400);
     const body = parsed.data;
+    let moved = null as { before: PriceSnapshot; after: PriceSnapshot; month: string } | null;
     const result = await run(c, async (db) => {
       if (!(await db.query(`SELECT 1 FROM app.clinic WHERE id = $1`, [id])).rows.length) return "not_found" as const;
       if (body.package_id) {
         const pkg = (await db.query<{ state: string }>(`SELECT state FROM app.billing_package WHERE id = $1`, [body.package_id])).rows[0];
         if (!pkg) return "package_not_found" as const;
         if (pkg.state !== "active") return "package_retired" as const;
+        const m = monthStart(body.effective_month)!;
+        const before = await priceSnapshot(db, m);
         await db.query(
           `INSERT INTO app.clinic_package (clinic_id, package_id, effective_month, assigned_by) VALUES ($1, $2, $3::date, app.current_user_id())
            ON CONFLICT (clinic_id, effective_month) DO UPDATE SET package_id = EXCLUDED.package_id, assigned_by = EXCLUDED.assigned_by`,
-          [id, body.package_id, monthStart(body.effective_month)],
+          [id, body.package_id, m],
         );
+        moved = { before, after: await priceSnapshot(db, m), month: m };
       }
       const fields: Record<string, unknown> = {};
-      for (const k of ["contact_name", "contact_email", "contact_phone", "vat_number", "not_billed", "visible_to_clinic", "reminders_paused_until"] as const) if (body[k] !== undefined) fields[k] = body[k];
+      for (const k of ["contact_name", "contact_email", "contact_phone", "vat_number", "not_billed", "visible_to_clinic", "reminders_paused_until", ...DAY_FIELDS] as const) if (body[k] !== undefined) fields[k] = body[k];
       if (body.billing_start !== undefined) fields.billing_start = body.billing_start === null ? null : `${body.billing_start}-01`;
       const keys = Object.keys(fields);
       if (keys.length) {
@@ -329,6 +379,7 @@ export function billingAdminRoutes(pool: pg.Pool, mailer?: Mailer, publicAppUrl?
     });
     if (result === "not_found") return c.json({ error: "not_found" }, 404);
     if (result !== "ok") return c.json({ error: result }, 409);
+    if (moved) await tellPriceChange(moved.before, moved.after, moved.month);
     return c.json({ ok: true });
   });
 

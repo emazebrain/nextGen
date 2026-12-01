@@ -218,13 +218,13 @@ export function statementAdminRoutes(r: Hono<Env>, run: Run, mailer: Mailer | un
           GROUP BY cl.id, cl.name, o.name
           ORDER BY max(q.days_overdue) DESC, sum(q.balance_cents) DESC`,
       );
+      // The standard ageing groups (design document, "Seeing who has missed payments").
       const buckets = (
-        await db.query<{ not_due: number; d1_7: number; d8_14: number; d15_21: number; d22: number }>(
+        await db.query<{ not_due: number; d1_30: number; d31_60: number; d61: number }>(
           `SELECT COALESCE(sum(q.balance_cents) FILTER (WHERE q.days_overdue = 0), 0)::int AS not_due,
-                  COALESCE(sum(q.balance_cents) FILTER (WHERE q.days_overdue BETWEEN 1 AND 7), 0)::int AS d1_7,
-                  COALESCE(sum(q.balance_cents) FILTER (WHERE q.days_overdue BETWEEN 8 AND 14), 0)::int AS d8_14,
-                  COALESCE(sum(q.balance_cents) FILTER (WHERE q.days_overdue BETWEEN 15 AND 21), 0)::int AS d15_21,
-                  COALESCE(sum(q.balance_cents) FILTER (WHERE q.days_overdue >= 22), 0)::int AS d22
+                  COALESCE(sum(q.balance_cents) FILTER (WHERE q.days_overdue BETWEEN 1 AND 30), 0)::int AS d1_30,
+                  COALESCE(sum(q.balance_cents) FILTER (WHERE q.days_overdue BETWEEN 31 AND 60), 0)::int AS d31_60,
+                  COALESCE(sum(q.balance_cents) FILTER (WHERE q.days_overdue > 60), 0)::int AS d61
              FROM (SELECT ${STATEMENT_COLS} FROM app.billing_statement s ${STATEMENT_MONEY} WHERE s.state = 'issued') q
             WHERE q.balance_cents > 0`,
         )
@@ -365,7 +365,7 @@ export function statementAdminRoutes(r: Hono<Env>, run: Run, mailer: Mailer | un
                FROM app.clinic cl JOIN app.organization o ON o.id = cl.organization_id
               WHERE s.id = $1 AND s.state = 'draft' AND cl.id = s.clinic_id
           RETURNING s.id, s.clinic_id, cl.name AS clinic_name, s.number, to_char(s.month, 'YYYY-MM') AS month, s.total_cents, to_char(s.due_date, 'YYYY-MM-DD') AS due_date,
-                    (SELECT b.contact_email FROM app.clinic_billing b WHERE b.clinic_id = s.clinic_id AND b.visible_to_clinic) AS email, o.default_locale::text AS locale`,
+                    app.billing_contact_email(s.clinic_id) AS email, o.default_locale::text AS locale`,
             [id],
           )
         ).rows[0];
@@ -417,7 +417,7 @@ export function statementAdminRoutes(r: Hono<Env>, run: Run, mailer: Mailer | un
       // For the receipt: who gets the clinic's billing emails (only where billing is shown), and what is left.
       const r = (
         await db.query<{ email: string | null; clinic_name: string; month: string; number: string; total_cents: number; balance_cents: number; due_date: string; locale: string }>(
-          `SELECT (SELECT b.contact_email FROM app.clinic_billing b WHERE b.clinic_id = s.clinic_id AND b.visible_to_clinic) AS email, cl.name AS clinic_name,
+          `SELECT app.billing_contact_email(s.clinic_id) AS email, cl.name AS clinic_name,
                   to_char(s.month, 'YYYY-MM') AS month, s.number, s.total_cents, (s.total_cents - m.paid_cents - m.credit_cents) AS balance_cents, to_char(m.due, 'YYYY-MM-DD') AS due_date, o.default_locale::text AS locale
              FROM app.billing_statement s ${STATEMENT_MONEY} JOIN app.clinic cl ON cl.id = s.clinic_id JOIN app.organization o ON o.id = cl.organization_id WHERE s.id = $1`,
           [s.id],
