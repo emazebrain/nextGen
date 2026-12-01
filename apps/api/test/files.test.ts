@@ -1,6 +1,6 @@
 /** The local file store (ADR 0018): a failing disk must fail the upload, never crash the API. */
 import { afterAll, describe, expect, it, vi } from "vitest";
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Writable } from "node:stream";
@@ -100,5 +100,21 @@ describe("unfinished uploads", () => {
     expect(done).toMatchObject({ bytes: 3 * 64 * 1024 });
     expect(keys.some((k) => existsSync(join(root, k)))).toBe(false);
     rmSync(root, { recursive: true, force: true });
+  });
+
+  it("clears stored files nothing refers to, and leaves referenced, fresh and unfinished-upload files alone", async () => {
+    const { localFileStore, clearUnreferenced, UPLOAD_PARTS_MAX_AGE_MS } = await import("../src/files.ts");
+    const dir = mkdtempSync(join(tmpdir(), "emb-files-orphans-"));
+    const store = localFileStore(dir);
+    const body = (n: number) => new Blob([new Uint8Array(n)]).stream() as ReadableStream<Uint8Array>;
+    for (const [key, n] of [["videos/a/1-kept.mp4", 100], ["videos/a/2-orphan.mp4", 300], ["videos/b/1-orphan.mp4", 500], ["videos/c/1-fresh.mp4", 50], ["uploads/videos/a/u1/00000", 70]] as const) await store.put(key, body(n), 1000);
+    const old = new Date(Date.now() - UPLOAD_PARTS_MAX_AGE_MS - 60_000);
+    for (const key of ["videos/a/1-kept.mp4", "videos/a/2-orphan.mp4", "videos/b/1-orphan.mp4", "uploads/videos/a/u1/00000"]) utimesSync(join(dir, key), old, old);
+    expect(await clearUnreferenced(store, ["videos/a/1-kept.mp4"])).toEqual({ files: 2, bytes: 800 });
+    expect(await store.open("videos/a/1-kept.mp4")).not.toBeNull();
+    expect(await store.open("videos/c/1-fresh.mp4")).not.toBeNull();
+    expect(await store.open("uploads/videos/a/u1/00000")).not.toBeNull();
+    expect(await store.open("videos/a/2-orphan.mp4")).toBeNull();
+    expect(existsSync(join(dir, "videos/b"))).toBe(false);
   });
 });

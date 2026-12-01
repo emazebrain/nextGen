@@ -11,7 +11,7 @@ import { createApp } from "./app.ts";
 import { startBillingJob } from "./modules/billing/job.ts";
 import { createAuth } from "./auth.ts";
 import { ticketSigner } from "./tickets.ts";
-import { clearStaleParts, fileStorePlan, localFileStore } from "./files.ts";
+import { clearStaleParts, clearUnreferenced, fileStorePlan, localFileStore } from "./files.ts";
 import { createMailer } from "./email.ts";
 
 function required(name: string): string {
@@ -69,8 +69,20 @@ try {
 }
 
 // Pieces of uploads that were never finished are cleared away at start-up and every hour, so they cannot fill the disk.
-void clearStaleParts(files).then((gone) => gone.files && console.log(`[files] cleared ${gone.files} leftover upload parts (${Math.round(gone.bytes / 1_048_576)} MB)`));
-setInterval(() => void clearStaleParts(files), 60 * 60_000).unref();
+// So are stored files that no video or music record refers to any more. If the records cannot be read, nothing is removed.
+const sweepFiles = async () => {
+  const parts = await clearStaleParts(files);
+  if (parts.files) console.log(`[files] cleared ${parts.files} leftover upload parts (${Math.round(parts.bytes / 1_048_576)} MB)`);
+  try {
+    const kept = await pool.query<{ k: string }>(`SELECT storage_key AS k FROM app.file_object UNION ALL SELECT storage_key FROM app.music_track`);
+    const gone = await clearUnreferenced(files, kept.rows.map((r) => r.k));
+    if (gone.files) console.log(`[files] cleared ${gone.files} stored files nothing refers to (${Math.round(gone.bytes / 1_048_576)} MB)`);
+  } catch (err) {
+    console.error("[files] could not look for unreferenced files:", (err as Error).message);
+  }
+};
+void sweepFiles();
+setInterval(() => void sweepFiles(), 60 * 60_000).unref();
 
 // Billing by the clock: last month's drafts and the reminders that are due (ADR 0029). BILLING_JOB=off stops it.
 if (process.env.BILLING_JOB !== "off") startBillingJob(pool, mailer, process.env.PUBLIC_APP_URL);

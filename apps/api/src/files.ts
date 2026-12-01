@@ -43,6 +43,11 @@ export interface FileStore {
   removeOlderThan?(prefix: string, maxAgeMs: number): Promise<{ files: number; bytes: number }>;
   /** Removes everything under the key prefix. */
   removeUnder?(prefix: string): Promise<void>;
+  /**
+   * Removes files nothing refers to: every file outside `skipPrefix` whose key is not in `keep` and that was last
+   * written more than maxAgeMs ago (so a file still on its way in is left alone). Returns how many and how large.
+   */
+  removeUnreferenced?(keep: ReadonlySet<string>, skipPrefix: string, maxAgeMs: number): Promise<{ files: number; bytes: number }>;
   /** Room on the disk and what the store holds. `partsPrefix` is where unfinished uploads keep their pieces. */
   usage?(partsPrefix: string): Promise<StoreUsage>;
 }
@@ -105,6 +110,30 @@ export function localFileStore(dir: string): FileStore {
         return empty;
       };
       await walk(pathOf(prefix));
+      return out;
+    },
+    async removeUnreferenced(keep, skipPrefix, maxAgeMs) {
+      const before = Date.now() - maxAgeMs;
+      const skip = pathOf(skipPrefix);
+      const out = { files: 0, bytes: 0 };
+      const walk = async (dir: string): Promise<void> => {
+        for (const e of await readdir(dir, { withFileTypes: true }).catch(() => [])) {
+          const p = join(dir, e.name);
+          if (p === skip) continue;
+          if (e.isDirectory()) {
+            await walk(p);
+            await rmdir(p).catch(() => undefined); // only goes when it is empty
+            continue;
+          }
+          if (keep.has(p.slice(root.length + 1).split(sep).join("/"))) continue;
+          const info = await stat(p).catch(() => null);
+          if (!info || info.mtimeMs >= before) continue;
+          await rm(p, { force: true });
+          out.files++;
+          out.bytes += info.size;
+        }
+      };
+      await walk(root);
       return out;
     },
     async removeUnder(prefix) {
@@ -218,6 +247,19 @@ export const UPLOAD_PARTS_MAX_AGE_MS = 6 * 60 * 60 * 1000;
 export async function clearStaleParts(files: FileStore): Promise<{ files: number; bytes: number }> {
   try {
     return (await files.removeOlderThan?.(UPLOAD_PARTS_PREFIX, UPLOAD_PARTS_MAX_AGE_MS)) ?? { files: 0, bytes: 0 };
+  } catch {
+    return { files: 0, bytes: 0 };
+  }
+}
+
+/**
+ * Clears away stored files that no record refers to any more: a file whose record was never written or has since
+ * been deleted, and the temporary file of an upload the server was restarted in the middle of. `keys` are the files
+ * that are still referred to. Never throws.
+ */
+export async function clearUnreferenced(files: FileStore, keys: Iterable<string>): Promise<{ files: number; bytes: number }> {
+  try {
+    return (await files.removeUnreferenced?.(new Set(keys), UPLOAD_PARTS_PREFIX, UPLOAD_PARTS_MAX_AGE_MS)) ?? { files: 0, bytes: 0 };
   } catch {
     return { files: 0, bytes: 0 };
   }

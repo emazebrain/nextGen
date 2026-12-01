@@ -60,7 +60,9 @@ async function addAdminFacts(db: pg.PoolClient, list: VideoSummary[]): Promise<v
   const ids = list.map((v) => v.id);
   const aud = await db.query<{ video_id: string; organization_id: string | null; clinic_id: string | null }>(`SELECT video_id, organization_id, clinic_id FROM app.video_audience WHERE video_id = ANY($1::uuid[])`, [ids]);
   const use = await db.query<{ id: string; templates: number; protocols: number; views: number }>(`SELECT v.id, u.templates, u.protocols, u.views FROM unnest($1::uuid[]) AS v(id) CROSS JOIN LATERAL app.video_usage(v.id) u`, [ids]);
+  const size = await db.query<{ video_id: string; bytes: string }>(`SELECT video_id, sum(bytes) AS bytes FROM app.file_object WHERE video_id = ANY($1::uuid[]) GROUP BY video_id`, [ids]);
   for (const v of list) {
+    v.stored_bytes = Number(size.rows.find((s) => s.video_id === v.id)?.bytes ?? 0);
     v.audience = {
       organization_ids: aud.rows.filter((a) => a.video_id === v.id && a.organization_id).map((a) => a.organization_id!),
       clinic_ids: aud.rows.filter((a) => a.video_id === v.id && a.clinic_id).map((a) => a.clinic_id!),

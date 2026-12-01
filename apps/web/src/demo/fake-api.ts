@@ -966,7 +966,7 @@ async function handle(path: string, method: string, q: URLSearchParams, body: Re
       )
       .filter((v) => !code || v.regions.some((r) => r.code === code || r.path.split(".")[1] === code))
       .filter((v) => !words || Object.values(v.titles).some((t) => t?.toLowerCase().includes(words)))
-      .map((v) => ({ ...localized(v, lang), ...(q.get("all") === "1" ? { audience: v.audience ?? { organization_ids: [], clinic_ids: [] }, usage: videoUsage(v.id) } : {}) }))
+      .map((v) => ({ ...localized(v, lang), ...(q.get("all") === "1" ? { audience: v.audience ?? { organization_ids: [], clinic_ids: [] }, usage: videoUsage(v.id), stored_bytes: 38_000_000 + (v.duration_s ?? 0) * 900_000 } : {}) }))
       .sort((x, y) => x.title.localeCompare(y.title));
     return json({ videos: list });
   }

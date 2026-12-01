@@ -62,15 +62,22 @@ export function formatDuration(s: number | null) {
  * How much room the server has for uploaded files. A warning when a large video may not fit, so the reason for a
  * failed upload is on the screen before it is tried.
  */
+/** "38 MB" or "1.2 GB": megabytes until a gigabyte, so a small disk does not read as "0 GB". */
+function fileSize(bytes: number, locale: string): string {
+  const mb = bytes / 1_048_576;
+  const unit = (n: number, u: string, digits: number) => new Intl.NumberFormat(locale, { style: "unit", unit: u, maximumFractionDigits: digits }).format(n);
+  return mb < 1000 ? unit(mb, "megabyte", 0) : unit(bytes / 1_073_741_824, "gigabyte", 1);
+}
+
 function StorageLine() {
   const t = useT();
   const me = useMe();
+  const { locale } = usePrefs();
   const q = useStorageCheck(!!me.data?.is_platform_admin);
   const st = q.data?.storage;
   if (!st || st.free_bytes === null) return null;
-  const gb = (n: number) => Math.round((n / 1_073_741_824) * 10) / 10;
   const low = st.free_bytes < 1.5 * 1_073_741_824;
-  const text = t("videos.storage", { free: gb(st.free_bytes), total: gb(st.total_bytes ?? 0), used: gb(st.files_bytes) });
+  const text = t("videos.storage", { free: fileSize(st.free_bytes, locale), total: fileSize(st.total_bytes ?? 0, locale), used: fileSize(st.files_bytes, locale) });
   if (!low) return <p className="app-muted">{text}</p>;
   return (
     <Alert tone={st.free_bytes < 200 * 1_048_576 ? "danger" : "warning"}>
@@ -99,6 +106,7 @@ export function VideosAdminPage() {
     { id: "source", header: t("videos.col.source"), cell: (v) => <VideoSourceChip video={v} /> },
     { id: "regions", header: t("videos.col.regions"), cell: (v) => <VideoRegionChips video={v} /> },
     { id: "length", header: t("videos.col.length"), numeric: true, cell: (v) => formatDuration(v.duration_s) },
+    { id: "size", header: t("videos.col.size"), numeric: true, cell: (v) => (v.stored_bytes ? <span className="video-actions__nowrap">{fileSize(v.stored_bytes, locale)}</span> : "–") },
     { id: "status", header: t("videos.col.status"), cell: (v) => (
         <>
           <Chip tone={statusTone[v.status]}>{t(`videos.status.${v.status}`)}</Chip>
