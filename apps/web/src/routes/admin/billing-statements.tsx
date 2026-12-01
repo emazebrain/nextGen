@@ -6,7 +6,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useIntl } from "react-intl";
 import { Link, useNavigate, useParams } from "react-router";
 import { Trash2, Undo2 } from "lucide-react";
-import { Alert, Button, Card, Chip, ConfirmDialog, DataList, MazeLoader, PageHeader, SelectField, TextAreaField, TextField, type ChipTone, type Column } from "@emb/ui";
+import { Alert, Button, Card, CheckboxField, Chip, ConfirmDialog, DataList, MazeLoader, PageHeader, SelectField, TextAreaField, TextField, type ChipTone, type Column } from "@emb/ui";
 import {
   amountText,
   parseAmount,
@@ -651,11 +651,15 @@ export function BillingSettingsPage() {
   const t = useT();
   const q = useBillingSettings();
   const save = useSaveBillingSettings();
+  const intl = useIntl();
   const [notice, setNotice] = useFlash();
-  const [form, setForm] = useState({ first_billed_month: "", payment_instructions: "", remind_before_days: 3, overdue_after_days: 1, follow_up_days: 7, final_notice_days: 14, restrict_days: 21 });
+  const [form, setForm] = useState({ first_billed_month: "", payment_instructions: "", remind_before_days: 3, overdue_after_days: 1, follow_up_days: 7, final_notice_days: 14, restrict_days: 21, auto_drafts: true, auto_reminders: true });
   useTitle(t("billing.settings"));
   useEffect(() => {
-    if (q.data) setForm(q.data);
+    if (q.data) {
+      const { job_last_run_at: _at, job_last_result: _result, ...editable } = q.data;
+      setForm(editable);
+    }
   }, [q.data]);
   if (q.isPending) return <MazeLoader label={t("common.loading")} />;
   const submit = (e: FormEvent) => {
@@ -681,6 +685,16 @@ export function BillingSettingsPage() {
               maxLength={2000}
               rows={6}
             />
+            <fieldset className="billing-steps">
+              <legend className="app-cardtitle">{t("billing.settings.auto")}</legend>
+              <CheckboxField label={t("billing.settings.autoDrafts")} hint={t("billing.settings.autoDraftsHint")} checked={form.auto_drafts} onChange={(e) => setForm({ ...form, auto_drafts: e.target.checked })} />
+              <CheckboxField label={t("billing.settings.autoReminders")} hint={t("billing.settings.autoRemindersHint")} checked={form.auto_reminders} onChange={(e) => setForm({ ...form, auto_reminders: e.target.checked })} />
+              <p className="app-muted">
+                {q.data?.job_last_run_at
+                  ? t("billing.settings.lastRun", { when: intl.formatDate(new Date(q.data.job_last_run_at), { dateStyle: "medium", timeStyle: "short" }), drafts: q.data.job_last_result?.drafts ?? 0, reminders: q.data.job_last_result?.reminders ?? 0 })
+                  : t("billing.settings.neverRan")}
+              </p>
+            </fieldset>
             <fieldset className="billing-steps">
               <legend className="app-cardtitle">{t("billing.settings.stages")}</legend>
               <p className="app-muted">{t("billing.settings.stagesHint")}</p>

@@ -8,6 +8,7 @@ import { serve } from "@hono/node-server";
 import pg from "pg";
 import { migrate } from "@emb/db";
 import { createApp } from "./app.ts";
+import { startBillingJob } from "./modules/billing/job.ts";
 import { createAuth } from "./auth.ts";
 import { ticketSigner } from "./tickets.ts";
 import { fileStorePlan, localFileStore } from "./files.ts";
@@ -66,6 +67,9 @@ try {
 } catch (err) {
   console.error("migration failed — server starting without it:", err);
 }
+
+// Billing by the clock: last month's drafts and the reminders that are due (ADR 0029). BILLING_JOB=off stops it.
+if (process.env.BILLING_JOB !== "off") startBillingJob(pool, mailer, process.env.PUBLIC_APP_URL);
 
 serve({ fetch: app.fetch, port }, (s) => {
   console.log(`api listening on :${s.port} (cell ${info.cell})`);

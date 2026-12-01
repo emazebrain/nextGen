@@ -74,6 +74,8 @@ const editSettings = z
     follow_up_days: days(1, 120),
     final_notice_days: days(1, 120),
     restrict_days: days(1, 180),
+    auto_drafts: z.boolean().optional(),
+    auto_reminders: z.boolean().optional(),
   })
   .strict();
 
@@ -385,7 +387,7 @@ export function billingAdminRoutes(pool: pg.Pool, mailer?: Mailer, publicAppUrl?
 
   // ── Settings ─────────────────────────────────────────────────────────
   r.get("/settings", async (c) => {
-    const settings = await run(c, async (db) => (await db.query(`SELECT to_char(first_billed_month, 'YYYY-MM') AS first_billed_month, payment_instructions, remind_before_days, overdue_after_days, follow_up_days, final_notice_days, restrict_days FROM app.billing_settings`)).rows[0]);
+    const settings = await run(c, async (db) => (await db.query(`SELECT to_char(first_billed_month, 'YYYY-MM') AS first_billed_month, payment_instructions, remind_before_days, overdue_after_days, follow_up_days, final_notice_days, restrict_days, auto_drafts, auto_reminders, job_last_run_at, job_last_result FROM app.billing_settings`)).rows[0]);
     return c.json({ settings });
   });
 
@@ -396,7 +398,7 @@ export function billingAdminRoutes(pool: pg.Pool, mailer?: Mailer, publicAppUrl?
     await run(c, async (db) => {
       if (body.first_billed_month !== undefined) await db.query(`UPDATE app.billing_settings SET first_billed_month = $1::date, updated_at = now()`, [`${body.first_billed_month}-01`]);
       if (body.payment_instructions !== undefined) await db.query(`UPDATE app.billing_settings SET payment_instructions = $1, updated_at = now()`, [body.payment_instructions]);
-      for (const k of DAY_FIELDS) if (body[k] !== undefined) await db.query(`UPDATE app.billing_settings SET ${k} = $1, updated_at = now()`, [body[k]]);
+      for (const k of [...DAY_FIELDS, "auto_drafts", "auto_reminders"] as const) if (body[k] !== undefined) await db.query(`UPDATE app.billing_settings SET ${k} = $1, updated_at = now()`, [body[k]]);
     });
     return c.json({ ok: true });
   });

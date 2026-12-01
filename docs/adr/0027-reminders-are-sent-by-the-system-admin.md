@@ -1,6 +1,6 @@
 # 0027 — Billing reminders go out when the system admin sends them
 
-Status: accepted (2026-11-30); to be revisited
+Status: accepted (2026-11-30); sending by the clock was added on 2026-12-01, see ADR 0029
 
 ## Context
 

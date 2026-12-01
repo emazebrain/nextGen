@@ -131,6 +131,47 @@ async function calculate(db: pg.PoolClient, statementId: string, clinic: ClinicR
 const retotal = (db: pg.PoolClient, id: string) =>
   db.query(`UPDATE app.billing_statement s SET total_cents = COALESCE((SELECT sum(l.amount_cents) FROM app.billing_statement_line l WHERE l.statement_id = s.id), 0) WHERE s.id = $1`, [id]);
 
+/**
+ * Creates the drafts of a month that has ended: one per billed clinic. Safe to run again: with `recalculate` a clinic
+ * with a draft is recalculated (the admin's button), without it the draft is left as it is (the job); a clinic whose
+ * statement is already issued is always left alone. "month_open" while the month is not over everywhere.
+ */
+export async function createDrafts(db: pg.PoolClient, month: string, opts: { clinicId: string | null; recalculate: boolean }) {
+  const monthIso = `${month}-01`;
+  // The month must be over everywhere: a clinic's month is cut in its own time zone.
+  const open = (await db.query<{ open: boolean }>(`SELECT ($1::date + interval '1 month') > (now() - interval '14 hours') AS open`, [monthIso])).rows[0]!.open;
+  if (open) return "month_open" as const;
+  const first = await firstBilledMonth(db);
+  const { rows } = await db.query<ClinicRow>(`${CLINIC_SQL} WHERE c.status = 'active' AND c.deleted_at IS NULL AND ($1::uuid IS NULL OR c.id = $1) ORDER BY lower(o.name), lower(c.name)`, [opts.clinicId]);
+  const result = { created: 0, recalculated: 0, skipped: 0 };
+  for (const clinic of rows) {
+    const billed = !clinic.not_billed && month >= first && (!clinic.billing_start || month >= clinic.billing_start);
+    const live = (await db.query<{ id: string; state: string }>(`SELECT id, state FROM app.billing_statement WHERE clinic_id = $1 AND month = $2::date AND state <> 'void'`, [clinic.clinic_id, monthIso])).rows[0];
+    if (!billed || live?.state === "issued" || (live && !opts.recalculate)) {
+      result.skipped++;
+      continue;
+    }
+    let id = live?.id;
+    if (!id) {
+      id = (
+        await db.query<{ id: string }>(
+          `INSERT INTO app.billing_statement (clinic_id, month, package_name, price, terms_days, counts, total_cents) VALUES ($1, $2::date, '', '{}'::jsonb, 14, '{}'::jsonb, 0) RETURNING id`,
+          [clinic.clinic_id, monthIso],
+        )
+      ).rows[0]!.id;
+    }
+    if ((await calculate(db, id, clinic, monthIso)) === "no_package") {
+      // No price list to calculate with: leave no half-made draft behind.
+      await db.query(`DELETE FROM app.billing_statement_line WHERE statement_id = $1`, [id]);
+      await db.query(`DELETE FROM app.billing_statement WHERE id = $1`, [id]);
+      result.skipped++;
+    } else if (live) result.recalculated++;
+    else result.created++;
+  }
+  if (result.created || result.recalculated) await db.query(`SELECT app.record_audit('create', 'billing_statement', NULL)`);
+  return result;
+}
+
 export function statementAdminRoutes(r: Hono<Env>, run: Run, mailer: Mailer | undefined, publicAppUrl: string | undefined) {
   const appUrl = publicAppUrl ?? "https://app.emazebrain.com";
 
@@ -140,44 +181,7 @@ export function statementAdminRoutes(r: Hono<Env>, run: Run, mailer: Mailer | un
     const parsed = draftsBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "invalid" }, 400);
     const monthIso = `${parsed.data.month}-01`;
-    const out = await run(c, async (db) => {
-      // The month must be over everywhere: a clinic's month is cut in its own time zone.
-      const open = (await db.query<{ open: boolean }>(`SELECT ($1::date + interval '1 month') > (now() - interval '14 hours') AS open`, [monthIso])).rows[0]!.open;
-      if (open) return "month_open" as const;
-      const first = await firstBilledMonth(db);
-      const { rows } = await db.query<ClinicRow>(
-        `${CLINIC_SQL} WHERE c.status = 'active' AND c.deleted_at IS NULL AND ($1::uuid IS NULL OR c.id = $1) ORDER BY lower(o.name), lower(c.name)`,
-        [parsed.data.clinic_id ?? null],
-      );
-      const result = { created: 0, recalculated: 0, skipped: 0 };
-      for (const clinic of rows) {
-        const ym = parsed.data.month;
-        const billed = !clinic.not_billed && ym >= first && (!clinic.billing_start || ym >= clinic.billing_start);
-        const live = (await db.query<{ id: string; state: string }>(`SELECT id, state FROM app.billing_statement WHERE clinic_id = $1 AND month = $2::date AND state <> 'void'`, [clinic.clinic_id, monthIso])).rows[0];
-        if (!billed || live?.state === "issued") {
-          result.skipped++;
-          continue;
-        }
-        let id = live?.id;
-        if (!id) {
-          id = (
-            await db.query<{ id: string }>(
-              `INSERT INTO app.billing_statement (clinic_id, month, package_name, price, terms_days, counts, total_cents) VALUES ($1, $2::date, '', '{}'::jsonb, 14, '{}'::jsonb, 0) RETURNING id`,
-              [clinic.clinic_id, monthIso],
-            )
-          ).rows[0]!.id;
-        }
-        if ((await calculate(db, id, clinic, monthIso)) === "no_package") {
-          // No price list to calculate with: leave no half-made draft behind.
-          await db.query(`DELETE FROM app.billing_statement_line WHERE statement_id = $1`, [id]);
-          await db.query(`DELETE FROM app.billing_statement WHERE id = $1`, [id]);
-          result.skipped++;
-        } else if (live) result.recalculated++;
-        else result.created++;
-      }
-      await db.query(`SELECT app.record_audit('create', 'billing_statement', NULL)`);
-      return result;
-    });
+    const out = await run(c, (db) => createDrafts(db, parsed.data.month, { clinicId: parsed.data.clinic_id ?? null, recalculate: true }));
     if (out === "month_open") return c.json({ error: "month_open" }, 409);
     return c.json(out);
   });
@@ -379,7 +383,7 @@ export function statementAdminRoutes(r: Hono<Env>, run: Run, mailer: Mailer | un
     let emailed = 0;
     for (const s of issued) {
       if (!s.email) continue;
-      const sent = await sendStatementEmail(c, run, mailer, appUrl, { kind: "issued", ref: "", statementId: s.id, clinicId: s.clinic_id, to: s.email, clinicName: s.clinic_name, month: s.month, number: s.number, totalCents: s.total_cents, dueDate: s.due_date, locale: s.locale });
+      const sent = await sendStatementEmail((fn) => run(c, fn), mailer, appUrl, { kind: "issued", ref: "", statementId: s.id, clinicId: s.clinic_id, to: s.email, clinicName: s.clinic_name, month: s.month, number: s.number, totalCents: s.total_cents, dueDate: s.due_date, locale: s.locale });
       if (sent) emailed++;
     }
     return c.json({ issued: issued.map((s) => ({ id: s.id, number: s.number })), emailed });
@@ -428,7 +432,7 @@ export function statementAdminRoutes(r: Hono<Env>, run: Run, mailer: Mailer | un
     if (refused(out)) return refuse(c, out);
     const { receipt } = out;
     if (receipt.email)
-      await sendStatementEmail(c, run, mailer, appUrl, {
+      await sendStatementEmail((fn) => run(c, fn), mailer, appUrl, {
         kind: "receipt", ref: out.id, statementId: receipt.statement_id, clinicId: receipt.clinic_id, to: receipt.email, clinicName: receipt.clinic_name, month: receipt.month, number: receipt.number,
         totalCents: receipt.total_cents, dueDate: receipt.due_date, locale: receipt.locale, paidCents: b.amount_cents, balanceCents: receipt.balance_cents,
       });

@@ -15,6 +15,8 @@ import { STATEMENT_COLS, STATEMENT_MONEY } from "./statements.ts";
 
 type C = Context<Env>;
 type Run = <T>(c: C, fn: (db: pg.PoolClient) => Promise<T>) => Promise<T>;
+/** Runs a piece of database work as the acting user (the signed-in admin, or the billing job's system user). */
+export type Runner = <T>(fn: (db: pg.PoolClient) => Promise<T>) => Promise<T>;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -46,13 +48,13 @@ export interface NoticeInput extends Omit<StatementEmail, "url"> {
 }
 
 /** Sends one billing email and records it, unless the same one was recorded before. True when it was delivered. */
-export async function sendStatementEmail(c: C, run: Run, mailer: Mailer | undefined, appUrl: string, n: NoticeInput): Promise<boolean> {
+export async function sendStatementEmail(run: Runner, mailer: Mailer | undefined, appUrl: string, n: NoticeInput): Promise<boolean> {
   if (!mailer?.sendStatementReady) return false;
-  const already = await run(c, async (db) => (await db.query(`SELECT 1 FROM app.billing_notice WHERE statement_id = $1 AND kind = $2 AND ref = $3`, [n.statementId, n.kind, n.ref])).rows.length > 0);
+  const already = await run(async (db) => (await db.query(`SELECT 1 FROM app.billing_notice WHERE statement_id = $1 AND kind = $2 AND ref = $3`, [n.statementId, n.kind, n.ref])).rows.length > 0);
   if (already) return false;
   const { ref: _ref, statementId, clinicId, to, ...info } = n;
   const delivered = await mailer.sendStatementReady(to, { ...info, url: `${appUrl}/billing/statements/${statementId}` }).catch(() => false);
-  await run(c, (db) =>
+  await run((db) =>
     db.query(`INSERT INTO app.billing_notice (clinic_id, statement_id, kind, to_email, delivered, ref) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING`, [clinicId, statementId, n.kind, to, delivered, n.ref]),
   );
   return delivered;
@@ -74,8 +76,11 @@ interface DueNotice {
   locale: string;
 }
 
-/** The reminders that should go out today and have not: one per statement, the furthest stage it has reached. */
-async function dueNotices(db: pg.PoolClient): Promise<DueNotice[]> {
+/**
+ * The reminders that should go out today and have not: one per statement, the furthest stage it has reached.
+ * `officeHours`: only clinics where it is now between 9:00 and 17:00 (the job does not email at night).
+ */
+export async function dueNotices(db: pg.PoolClient, officeHours = false): Promise<DueNotice[]> {
   const { rows } = await db.query<DueNotice>(
     `WITH q AS (
        SELECT ${STATEMENT_COLS}, m.due AS due_on, cl.name AS clinic_name, o.default_locale::text AS locale,
@@ -89,6 +94,7 @@ async function dueNotices(db: pg.PoolClient): Promise<DueNotice[]> {
          JOIN app.clinic_billing b ON b.clinic_id = s.clinic_id AND b.visible_to_clinic
          CROSS JOIN app.billing_settings g
         WHERE s.state = 'issued'
+          AND (NOT $1::boolean OR extract(hour FROM now() AT TIME ZONE cl.timezone) BETWEEN 9 AND 16)
           AND (b.reminders_paused_until IS NULL OR b.reminders_paused_until < current_date)
           -- A promised payment date still ahead pauses the reminders.
           AND NOT COALESCE((SELECT k.outcome = 'promised' AND k.promised_date >= current_date FROM app.billing_contact_log k WHERE k.clinic_id = s.clinic_id ORDER BY k.created_at DESC LIMIT 1), false)
@@ -105,8 +111,22 @@ async function dueNotices(db: pg.PoolClient): Promise<DueNotice[]> {
       WHERE t.kind IS NOT NULL
         AND NOT EXISTS (SELECT 1 FROM app.billing_notice n WHERE n.statement_id = t.statement_id AND n.kind = t.kind AND n.ref = t.due_date)
       ORDER BY t.days_overdue DESC, t.clinic_name`,
+    [officeHours],
   );
   return rows;
+}
+
+/** Sends every reminder in the list; each is recorded and never sent twice. Returns how many were delivered. */
+export async function sendDueNotices(run: Runner, mailer: Mailer | undefined, appUrl: string, due: DueNotice[]): Promise<number> {
+  let sent = 0;
+  for (const n of due) {
+    const ok = await sendStatementEmail(run, mailer, appUrl, {
+      kind: n.kind, ref: n.due_date, statementId: n.statement_id, clinicId: n.clinic_id, to: n.contact_email, clinicName: n.clinic_name, month: n.month, number: n.number,
+      totalCents: n.total_cents, balanceCents: n.balance_cents, dueDate: n.due_date, locale: n.locale, ...(n.kind === "final" ? { restrictDate: n.restrict_date } : {}),
+    });
+    if (ok) sent++;
+  }
+  return sent;
 }
 
 export function followUpRoutes(r: Hono<Env>, run: Run, mailer: Mailer | undefined, appUrl: string) {
@@ -166,15 +186,8 @@ export function followUpRoutes(r: Hono<Env>, run: Run, mailer: Mailer | undefine
   });
 
   r.post("/follow-up/send", async (c) => {
-    const due = await run(c, dueNotices);
-    let sent = 0;
-    for (const n of due) {
-      const ok = await sendStatementEmail(c, run, mailer, appUrl, {
-        kind: n.kind, ref: n.due_date, statementId: n.statement_id, clinicId: n.clinic_id, to: n.contact_email, clinicName: n.clinic_name, month: n.month, number: n.number,
-        totalCents: n.total_cents, balanceCents: n.balance_cents, dueDate: n.due_date, locale: n.locale, ...(n.kind === "final" ? { restrictDate: n.restrict_date } : {}),
-      });
-      if (ok) sent++;
-    }
+    const due = await run(c, (db) => dueNotices(db));
+    const sent = await sendDueNotices((fn) => run(c, fn), mailer, appUrl, due);
     return c.json({ due: due.length, sent });
   });
 

@@ -243,6 +243,12 @@ export interface BillingSettings {
   follow_up_days: number;
   final_notice_days: number;
   restrict_days: number;
+  /** The system creates last month's drafts on its own once the month is over. */
+  auto_drafts: boolean;
+  /** The system sends the reminders that are due on its own, in office hours. */
+  auto_reminders: boolean;
+  job_last_run_at?: string | null;
+  job_last_result?: { drafts: number; reminders: number } | null;
 }
 export function useStatements(filter: { month?: string; clinic?: string }) {
   const q = filter.clinic ? `clinic=${filter.clinic}` : `month=${filter.month}`;
