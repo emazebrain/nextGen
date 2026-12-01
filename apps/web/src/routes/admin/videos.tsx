@@ -14,6 +14,8 @@ import { usePrefs, useT, type MessageId } from "../../i18n/index.tsx";
 import { useTitle } from "../../lib/title.ts";
 import { LoadError } from "../shared.tsx";
 import { RegionTagPicker, useRegionChip, useRegionTree } from "./RegionPicker.tsx";
+import { compressVideo } from "../../api/videoCompress.ts";
+import { VideoUploadDialog, newUploadJob, type UploadJob } from "./video-upload-dialog.tsx";
 
 const AGES = Array.from({ length: 16 }, (_, i) => i + 3);
 
@@ -204,7 +206,8 @@ export function VideoEditorPage() {
   const deletable = !!id && existing.data?.status === "draft";
   const [draft, setDraft] = useState<Draft>(empty);
   const [file, setFile] = useState<File | null>(null);
-  const [progress, setProgress] = useState<number | null>(null);
+  const [job, setJob] = useState<UploadJob | null>(null);
+  const aborter = useRef<AbortController | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [issues, setIssues] = useState<Record<string, string>>({});
   const savedId = useRef<string | null>(null);
@@ -215,7 +218,7 @@ export function VideoEditorPage() {
   }, [existing.data]);
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft((d) => ({ ...d, [k]: v }));
   const ytInvalid = draft.source === "youtube" && draft.youtube_url.trim() !== "" && !youtubeId(draft.youtube_url);
-  const busy = save.isPending || progress !== null;
+  const busy = save.isPending || (job !== null && !job.error);
 
   const input = useMemo<VideoInput>(
     () => ({
@@ -252,19 +255,39 @@ export function VideoEditorPage() {
     }
     const uploading = !!file && draft.source === "upload";
     const plan = savePlan({ want: draft.status, hasFile, pendingFile: uploading });
+    const step = (patch: Partial<UploadJob>) => setJob((j) => (j ? { ...j, ...patch } : j));
+    const abort = new AbortController();
+    aborter.current = abort;
+    if (uploading) setJob(newUploadJob(file, plan.publishAfter ? [] : ["publishing"]));
     try {
       const saved = await save.mutateAsync({ id: vid, input: { ...input, status: plan.first }, lang: locale });
       savedId.current = saved.id;
       if (uploading) {
-        setProgress(0);
-        await uploadVideoFile(saved.id, file, setProgress);
+        // Make the file smaller in the browser first; when that cannot be done the original goes up as it is.
+        step({ stage: "compressing", fraction: 0 });
+        const made = import.meta.env.MODE === "demo" ? { file, compressed: false, reason: "unsupported" as const } : await compressVideo(file, (fraction) => step({ fraction }), abort.signal);
+        step({ stage: "uploading", fraction: 0, finalBytes: made.file.size, compressed: made.compressed, keptReason: made.reason ?? null });
+        await uploadVideoFile(
+          saved.id,
+          made.file,
+          (p) => step(p.phase === "joining" ? { stage: "joining", fraction: null, sentBytes: p.sentBytes } : { stage: "uploading", fraction: p.fraction, sentBytes: p.sentBytes, part: p.part, parts: p.parts }),
+          abort.signal,
+        );
         savedHasFile.current = true;
         setFile(null);
       }
-      if (plan.publishAfter) await save.mutateAsync({ id: saved.id, input, lang: locale });
+      if (plan.publishAfter) {
+        step({ stage: "publishing", fraction: null });
+        await save.mutateAsync({ id: saved.id, input, lang: locale });
+      }
       navigate("/admin/videos");
     } catch (err) {
-      setProgress(null);
+      // Cancelled by the person: close the dialog and leave the form as it is.
+      if (abort.signal.aborted) {
+        setJob(null);
+        return;
+      }
+      const say = (text: string) => (uploading ? step({ error: text }) : setError(text));
       if (err instanceof ApiError && err.issues.length) {
         const map: Record<string, string> = {};
         for (const i of err.issues) {
@@ -272,8 +295,11 @@ export function VideoEditorPage() {
           map[field] = t(`videos.err.${field}` as MessageId);
         }
         setIssues(map);
-      } else if (err instanceof ApiError && (err.status === 413 || err.status === 415)) setError(t(err.status === 413 ? "videos.err.tooLarge" : "videos.err.type"));
-      else setError(t("videos.err.save"));
+        setJob(null);
+      } else if (err instanceof ApiError && (err.status === 413 || err.status === 415)) say(t(err.status === 413 ? "videos.err.tooLarge" : "videos.err.type"));
+      else if (err instanceof ApiError && err.code === "storage_full") say(t("videos.err.storageFull"));
+      else if (err instanceof ApiError && err.code === "network") say(t("videos.err.network"));
+      else say(t(uploading ? "videos.err.upload" : "videos.err.save"));
     }
   };
 
@@ -281,6 +307,7 @@ export function VideoEditorPage() {
     <div className="app-page">
       <PageHeader title={t(id ? "videos.edit" : "videos.add")} eyebrow={<Link to="/admin/videos">{t("videos.title")}</Link>} />
       <TemporaryFilesNotice />
+      <VideoUploadDialog job={job} onCancel={() => aborter.current?.abort()} onClose={() => setJob(null)} />
       <form className="video-editor" onSubmit={onSubmit} noValidate>
         {error && <Alert tone="danger">{error}</Alert>}
         <Card>
@@ -334,12 +361,6 @@ export function VideoEditorPage() {
                 {existing.data?.has_file ? t("videos.fileReplace") : t("videos.fileHint")}
               </p>
               {issues.file && <p className="emb-field__error">{issues.file}</p>}
-              {progress !== null && (
-                <div className="video-editor__progress">
-                  <progress max={1} value={progress} aria-label={t("videos.uploading")} />
-                  <span>{t("videos.uploadingPct", { pct: Math.round(progress * 100) })}</span>
-                </div>
-              )}
             </div>
           )}
         </Card>

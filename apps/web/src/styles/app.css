@@ -4989,3 +4989,79 @@ a.gamecard:hover {
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
+/* ------------------------------------------------------------ Video upload dialog */
+.upload-dialog {
+  inline-size: min(520px, calc(100vw - 32px));
+}
+.upload-dialog__file {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.upload-dialog__steps {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+}
+.upload-dialog__step {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--space-2);
+  row-gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
+  color: var(--text-secondary);
+}
+.upload-dialog__step--now {
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.upload-dialog__step--done {
+  color: var(--text-primary);
+}
+.upload-dialog__step--error {
+  background: var(--status-danger-subtle);
+  color: var(--status-danger);
+}
+.upload-dialog__mark {
+  display: grid;
+  place-items: center;
+  inline-size: 24px;
+  block-size: 24px;
+  border-radius: 999px;
+  border: 1px solid var(--border-decorative);
+}
+.upload-dialog__step--done .upload-dialog__mark {
+  border-color: transparent;
+  background: var(--status-success-subtle);
+  color: var(--status-success);
+}
+.upload-dialog__step--now .upload-dialog__mark,
+.upload-dialog__step--error .upload-dialog__mark {
+  border-color: transparent;
+}
+.upload-dialog__label .app-muted,
+.upload-dialog__label .emb-tnum {
+  font-weight: 400;
+}
+.upload-dialog__bar {
+  grid-column: 2;
+  inline-size: 100%;
+  block-size: 8px;
+  accent-color: var(--brand-primary);
+}
+.upload-dialog__spin {
+  animation: upload-dialog-spin 1s linear infinite;
+}
+@keyframes upload-dialog-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .upload-dialog__spin {
+    animation: none;
+  }
+}

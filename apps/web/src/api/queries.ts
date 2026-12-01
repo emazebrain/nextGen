@@ -11,7 +11,7 @@ import type {
   StaffMember,
   UpdatePatient,
 } from "@emb/contracts";
-import { sendInParts } from "./upload.ts";
+import { sendInParts, type PartProgress } from "./upload.ts";
 import { ApiError, apiGet, apiSend } from "./http.ts";
 import { usePrefs } from "../i18n/index.tsx";
 import type { BrainRegion, VideoInput, VideoSummary } from "@emb/contracts";
@@ -637,24 +637,34 @@ export function useDeleteVideo() {
 }
 
 /** Uploads a video file with progress (fetch can't report upload progress). Resolves with the updated video. */
-export function uploadVideoFile(id: string, file: File, onProgress: (fraction: number) => void): Promise<VideoSummary> {
+export interface VideoUploadProgress extends PartProgress {
+  /** "sending" the parts, then "joining" them into one file on the server. */
+  phase: "sending" | "joining";
+  fraction: number;
+}
+export function uploadVideoFile(id: string, file: File, onProgress: (p: VideoUploadProgress) => void, signal?: AbortSignal): Promise<VideoSummary> {
   // The demo build answers in the browser (fetch is patched there), so it can't use XMLHttpRequest.
   if (import.meta.env.MODE === "demo")
     return fetch(`/v1/admin/videos/${id}/file`, { method: "PUT", body: file, headers: { "content-type": file.type } }).then(async (r) => {
-      onProgress(1);
+      onProgress({ phase: "joining", fraction: 1, sentBytes: file.size, totalBytes: file.size, part: 1, parts: 1 });
       const body = await r.json();
       if (!r.ok) throw new ApiError(r.status, body?.error ?? "unknown");
       return body.video as VideoSummary;
     });
-  return uploadInParts(id, file, onProgress);
+  return uploadInParts(id, file, onProgress, signal);
 }
 
 /** Sends the file in parts and then asks the server to put them together (see api/upload.ts). */
-async function uploadInParts(id: string, file: File, onProgress: (fraction: number) => void): Promise<VideoSummary> {
+async function uploadInParts(id: string, file: File, onProgress: (p: VideoUploadProgress) => void, signal?: AbortSignal): Promise<VideoSummary> {
   const uploadId = crypto.randomUUID();
-  // Leave the last few percent for putting the parts together on the server.
-  const parts = await sendInParts(file, (i) => `/v1/admin/videos/${id}/file/parts/${uploadId}/${i}`, (f) => onProgress(f * 0.97));
-  const done = await apiSend<{ video: VideoSummary }>("POST", `/v1/admin/videos/${id}/file/complete`, { upload_id: uploadId, parts, mime: file.type || "video/mp4" });
-  onProgress(1);
-  return done.video;
+  try {
+    const parts = await sendInParts(file, (i) => `/v1/admin/videos/${id}/file/parts/${uploadId}/${i}`, (fraction, at) => onProgress({ phase: "sending", fraction, ...at }), signal);
+    onProgress({ phase: "joining", fraction: 1, sentBytes: file.size, totalBytes: file.size, part: parts, parts });
+    const done = await apiSend<{ video: VideoSummary }>("POST", `/v1/admin/videos/${id}/file/complete`, { upload_id: uploadId, parts, mime: file.type || "video/mp4" });
+    return done.video;
+  } catch (err) {
+    // Given up: ask the server to clear the pieces now rather than leave them for the hourly sweep.
+    void apiSend("DELETE", `/v1/admin/videos/${id}/file/parts/${uploadId}`).catch(() => undefined);
+    throw err;
+  }
 }

@@ -9,20 +9,34 @@ import { ApiError, apiGet } from "./http.ts";
 /** At a slow 200 KB/s a part still takes only about 20 seconds. */
 export const UPLOAD_PART_BYTES = 4 * 1024 * 1024;
 
-/** Sends every part of `file` to `partUrl(index)`; resolves with the number of parts. `onProgress` gets 0–1. */
-export async function sendInParts(file: Blob, partUrl: (index: number) => string, onProgress: (fraction: number) => void): Promise<number> {
+export interface PartProgress {
+  sentBytes: number;
+  totalBytes: number;
+  /** The part being sent now, from 1. */
+  part: number;
+  parts: number;
+}
+
+/**
+ * Sends every part of `file` to `partUrl(index)`; resolves with the number of parts. `onProgress` gets 0–1 and where
+ * the upload stands. `signal` stops it: the part being sent is dropped and the promise rejects with code "aborted".
+ */
+export async function sendInParts(file: Blob, partUrl: (index: number) => string, onProgress: (fraction: number, at: PartProgress) => void, signal?: AbortSignal): Promise<number> {
   const parts = Math.max(1, Math.ceil(file.size / UPLOAD_PART_BYTES));
   let sent = 0;
   for (let i = 0; i < parts; i++) {
     const blob = file.slice(i * UPLOAD_PART_BYTES, (i + 1) * UPLOAD_PART_BYTES);
     for (let attempt = 1; ; attempt++) {
+      if (signal?.aborted) throw new ApiError(0, "aborted");
       try {
-        await sendPart(partUrl(i), blob, (loaded) => onProgress((sent + loaded) / Math.max(1, file.size)));
+        await sendPart(partUrl(i), blob, (loaded) => onProgress((sent + loaded) / Math.max(1, file.size), { sentBytes: sent + loaded, totalBytes: file.size, part: i + 1, parts }), signal);
         break;
       } catch (err) {
-        // A refusal (not allowed, too large) will not change on a second try; a dropped connection or a busy gateway may.
+        // A refusal (not allowed, too large) or a full disk will not change on a second try; a dropped connection or
+        // a busy gateway may.
         const status = err instanceof ApiError ? err.status : 0;
-        if (attempt >= 4 || (status >= 400 && status < 500)) throw err;
+        const code = err instanceof ApiError ? err.code : "";
+        if (attempt >= 4 || code === "aborted" || status === 507 || (status >= 400 && status < 500)) throw err;
         await new Promise((r) => setTimeout(r, attempt * 1500));
       }
     }
@@ -31,9 +45,13 @@ export async function sendInParts(file: Blob, partUrl: (index: number) => string
   return parts;
 }
 
-function sendPart(url: string, blob: Blob, onLoaded: (bytes: number) => void): Promise<void> {
+function sendPart(url: string, blob: Blob, onLoaded: (bytes: number) => void, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
+    const stop = () => xhr.abort();
+    signal?.addEventListener("abort", stop, { once: true });
+    xhr.onloadend = () => signal?.removeEventListener("abort", stop);
+    xhr.onabort = () => reject(new ApiError(0, "aborted"));
     xhr.open("PUT", url);
     xhr.withCredentials = true;
     xhr.setRequestHeader("content-type", "application/octet-stream");
