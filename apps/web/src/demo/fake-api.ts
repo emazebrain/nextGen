@@ -1183,7 +1183,15 @@ async function handle(path: string, method: string, q: URLSearchParams, body: Re
     if (path === "/v1/admin/billing/settings" && method === "GET")
       return json({ settings: { first_billed_month: "2027-01", payment_instructions: "Bank transfer to the synthetic account.", remind_before_days: 3, overdue_after_days: 1, follow_up_days: 7, final_notice_days: 14, restrict_days: 21, auto_drafts: true, auto_reminders: true, job_last_run_at: new Date().toISOString(), job_last_result: { drafts: 0, reminders: 2 } } });
     if (/^\/v1\/admin\/billing\/clinics\/[^/]+\/account$/.test(path) && method === "GET")
-      return json({ state: path.includes("bc-1") ? "restricted" : "active", events: path.includes("bc-1") ? [{ id: "e1", state: "restricted", reason: "Two statements unpaid, no reply to the final notice", created_at: new Date().toISOString(), created_by: "Yael Bar" }] : [] });
+      return json({ state: path.includes("bc-1") ? "restricted" : "active", events: path.includes("bc-1")
+          ? [
+              ["restricted", "Two statements unpaid, no reply to the final notice", 0],
+              ["active", "Paid in full by bank transfer", 40],
+              ["suspended", "No answer for six weeks", 55],
+              ["restricted", "Statement unpaid after the final notice", 97],
+              ["active", "Trial period ended, billing started", 160],
+            ].map(([state, reason, ago], i) => ({ id: `e${i}`, state, reason, created_at: new Date(Date.now() - Number(ago) * 86_400_000).toISOString(), created_by: "Yael Bar" }))
+          : [] });
     if (path === "/v1/admin/billing/follow-up" && method === "GET") {
       const row = (c: (typeof clinics)[number], days: number, last: object | null) => ({
         clinic_id: c.clinic_id, clinic_name: c.clinic_name, organization_name: c.organization_name, contact_name: "Synthetic Bookkeeper", contact_phone: "+972 50 000 0000",

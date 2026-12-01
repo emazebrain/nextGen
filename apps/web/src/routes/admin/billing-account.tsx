@@ -3,6 +3,7 @@
  * document, "Restricted and suspended" and "Set up a payment plan"). Nothing here happens automatically.
  */
 import { useState, type FormEvent } from "react";
+import { useIntl } from "react-intl";
 import { Alert, Button, Card, Chip, ConfirmDialog, SelectField, TextField, type ChipTone } from "@emb/ui";
 import { amountText, useClinicAccount, useEndPlan, useMakePlan, useSetAccount, type AccountState, type PaymentPlan, type Statement } from "../../api/billing.ts";
 import { ApiError } from "../../api/http.ts";
@@ -10,6 +11,7 @@ import { useT, type MessageId } from "../../i18n/index.tsx";
 import { useMoney } from "./billing.tsx";
 import { useDay } from "./billing-statements.tsx";
 import type { Notice } from "./common.tsx";
+import { LogFact, LogWithMore } from "./billing-log.tsx";
 
 const TONE: Record<AccountState, ChipTone> = { active: "success", restricted: "warning", suspended: "danger" };
 
@@ -24,6 +26,7 @@ export function AccountCard({ clinic, onNotice }: { clinic: string; onNotice: (n
   const day = useDay();
   const q = useClinicAccount(clinic);
   const set = useSetAccount(clinic);
+  const intl = useIntl();
   const [target, setTarget] = useState<AccountState | null>(null);
   const [reason, setReason] = useState("");
   const state = q.data?.state ?? "active";
@@ -59,9 +62,12 @@ export function AccountCard({ clinic, onNotice }: { clinic: string; onNotice: (n
         ))}
       </div>
       {q.data && q.data.events.length > 0 && (
-        <ul className="plainlist billing-people">
-          {q.data.events.map((e) => (
-            <li key={e.id} className="billing-people__row">
+        <LogWithMore
+          rows={q.data.events}
+          getKey={(e) => e.id}
+          title={t("billing.account.history")}
+          renderRow={(e) => (
+            <>
               <span>
                 <strong>{t(`billing.account.${e.state}` as MessageId)}</strong> · <bdi>{e.reason}</bdi>
               </span>
@@ -74,9 +80,23 @@ export function AccountCard({ clinic, onNotice }: { clinic: string; onNotice: (n
                   </>
                 ) : null}
               </span>
-            </li>
-          ))}
-        </ul>
+            </>
+          )}
+          renderFull={(e) => (
+            <>
+              <p className="billing-logdialog__head">
+                <AccountChip state={e.state} />
+                <span className="app-muted">{intl.formatDate(new Date(e.created_at), { dateStyle: "long", timeStyle: "short" })}</span>
+              </p>
+              <dl>
+                <LogFact label={t("billing.account.reason")}>
+                  <bdi>{e.reason}</bdi>
+                </LogFact>
+                <LogFact label={t("billing.log.by")}>{e.created_by ? <bdi>{e.created_by}</bdi> : null}</LogFact>
+              </dl>
+            </>
+          )}
+        />
       )}
       <ConfirmDialog
         open={target !== null}

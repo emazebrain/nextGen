@@ -4923,3 +4923,69 @@ a.gamecard:hover {
   background: var(--status-danger-subtle);
   color: var(--status-danger);
 }
+.billing-more {
+  justify-self: start;
+  padding: var(--space-1) 0;
+  border: 0;
+  background: none;
+  color: var(--brand-primary);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.billing-more:focus-visible {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 2px;
+  border-radius: var(--radius-control);
+}
+.billing-logdialog {
+  inline-size: min(640px, calc(100vw - 32px));
+  max-block-size: min(720px, calc(100dvh - 32px));
+}
+.billing-logdialog[open] {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.billing-logdialog__list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.billing-logdialog__entry {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--bg-subtle);
+}
+.billing-logdialog__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin: 0;
+}
+.billing-logdialog__entry dl {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+}
+.billing-logdialog__fact {
+  display: grid;
+  grid-template-columns: minmax(96px, 30%) minmax(0, 1fr);
+  gap: var(--space-3);
+}
+.billing-logdialog__fact dt {
+  color: var(--text-secondary);
+  font-size: var(--text-14);
+}
+.billing-logdialog__fact dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}

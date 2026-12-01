@@ -3,6 +3,7 @@
  * that are due, the clinics to call and those awaiting a decision, and a clinic's contact log. Clinics never see this.
  */
 import { useState, type FormEvent } from "react";
+import { useIntl } from "react-intl";
 import { Link } from "react-router";
 import { Send } from "lucide-react";
 import { Button, Card, Chip, SelectField, TextAreaField, TextField } from "@emb/ui";
@@ -12,6 +13,7 @@ import { useMoney } from "./billing.tsx";
 import { useDay } from "./billing-statements.tsx";
 import type { Notice } from "./common.tsx";
 import { AccountChip } from "./billing-account.tsx";
+import { LogFact, LogWithMore } from "./billing-log.tsx";
 
 const OUTCOMES: ContactOutcome[] = ["no_answer", "promised", "disputes", "plan_requested", "paid", "other"];
 const CHANNELS: ContactChannel[] = ["call", "email", "message", "other"];
@@ -127,6 +129,7 @@ export function ContactLogCard({ clinic, onNotice }: { clinic: string; onNotice:
   const day = useDay();
   const list = useContacts(clinic);
   const log = useLogContact(clinic);
+  const intl = useIntl();
   const blank = { contacted_on: today(), channel: "call" as ContactChannel, person: "", outcome: "no_answer" as ContactOutcome, promised_date: "", note: "" };
   const [form, setForm] = useState(blank);
   const submit = (e: FormEvent) => {
@@ -186,9 +189,12 @@ export function ContactLogCard({ clinic, onNotice }: { clinic: string; onNotice:
           {!list.data || list.data.length === 0 ? (
             <p className="app-muted">{t("billing.contact.none")}</p>
           ) : (
-            <ul className="plainlist billing-people">
-              {list.data.map((k) => (
-                <li key={k.id} className="billing-people__row">
+            <LogWithMore
+              rows={list.data}
+              getKey={(k) => k.id}
+              title={t("billing.contact.title")}
+              renderRow={(k) => (
+                <>
                   <span>
                     <strong>{t(`billing.outcome.${k.outcome}` as MessageId)}</strong>
                     {k.promised_date ? ` ${day(k.promised_date, false)}` : ""} · {t(`billing.channel.${k.channel}` as MessageId)}
@@ -214,9 +220,30 @@ export function ContactLogCard({ clinic, onNotice }: { clinic: string; onNotice:
                       </>
                     ) : null}
                   </span>
-                </li>
-              ))}
-            </ul>
+                </>
+              )}
+              renderFull={(k) => (
+                <>
+                  <p className="billing-logdialog__head">
+                    <strong>
+                      {t(`billing.outcome.${k.outcome}` as MessageId)}
+                      {k.promised_date ? ` ${day(k.promised_date)}` : ""}
+                    </strong>
+                    <span className="app-muted">{day(k.contacted_on)}</span>
+                  </p>
+                  <dl>
+                    <LogFact label={t("billing.contact.channel")}>{t(`billing.channel.${k.channel}` as MessageId)}</LogFact>
+                    <LogFact label={t("billing.contact.person")}>{k.person ? <bdi>{k.person}</bdi> : null}</LogFact>
+                    <LogFact label={t("billing.contact.note")}>{k.note ? <bdi>{k.note}</bdi> : null}</LogFact>
+                    <LogFact label={t("billing.log.by")}>
+                      {k.created_by ? <bdi>{k.created_by}</bdi> : null}
+                      {k.created_by ? " · " : ""}
+                      {intl.formatDate(new Date(k.created_at), { dateStyle: "medium", timeStyle: "short" })}
+                    </LogFact>
+                  </dl>
+                </>
+              )}
+            />
           )}
         </div>
       </div>
