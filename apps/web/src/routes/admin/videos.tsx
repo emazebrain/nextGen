@@ -4,12 +4,12 @@
  */
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { Film, Trash2 } from "lucide-react";
+import { Eye, EyeOff, Film, Trash2 } from "lucide-react";
 import { Alert, Button, Card, Chip, ConfirmDialog, DataList, EmptyState, MazeLoader, PageHeader, SelectField, TextAreaField, TextField, type Column } from "@emb/ui";
 import { youtubeId, type VideoInput, type VideoSummary } from "@emb/contracts";
 import { ApiError } from "../../api/http.ts";
 import { TemporaryFilesNotice } from "../music.tsx";
-import { uploadVideoFile, useBrainRegions, useDeleteVideo, useMe, useSaveVideo, useVideo, useVideos } from "../../api/queries.ts";
+import { uploadVideoFile, useBrainRegions, useDeleteVideo, useMe, useSaveVideo, useSetVideoStatus, useVideo, useVideoAudienceOptions, useVideos } from "../../api/queries.ts";
 import { usePrefs, useT, type MessageId } from "../../i18n/index.tsx";
 import { useTitle } from "../../lib/title.ts";
 import { LoadError } from "../shared.tsx";
@@ -85,8 +85,14 @@ export function VideosAdminPage() {
   const { locale } = usePrefs();
   const navigate = useNavigate();
   const videos = useVideos({ lang: locale, all: true }, !!me.data?.is_platform_admin);
+  const setStatus = useSetVideoStatus();
+  const remove = useDeleteVideo();
+  const [ask, setAsk] = useState<{ video: VideoSummary; what: "deactivate" | "delete" | "inUse" } | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
   useTitle(t("videos.title"));
   if (!me.data?.is_platform_admin) return <NotAllowed />;
+  const used = (v: VideoSummary) => (v.usage ? v.usage.templates + v.usage.protocols + v.usage.views : 0);
+  const done = { onSuccess: () => setAsk(null), onError: (err: unknown) => { setAsk(null); setFailed(t(err instanceof ApiError && err.code === "in_use" ? "videos.deleteDraft.inUse" : err instanceof ApiError && err.code === "needs_file" ? "videos.err.file" : "videos.err.save")); } };
   const statusTone = { published: "success", draft: "neutral", archived: "warning" } as const;
   const columns: Column<VideoSummary>[] = [
     { id: "title", header: t("videos.col.title"), primary: true, cell: (v) => v.title },
@@ -98,6 +104,34 @@ export function VideosAdminPage() {
           <Chip tone={statusTone[v.status]}>{t(`videos.status.${v.status}`)}</Chip>
           {v.file_missing && <> <Chip tone="danger">{t("videos.fileMissing")}</Chip></>}
         </>
+      ),
+    },
+    {
+      id: "audience",
+      header: t("videos.col.audience"),
+      cell: (v) => {
+        const a = v.audience;
+        if (!a || a.organization_ids.length + a.clinic_ids.length === 0) return <span className="app-muted">{t("videos.audience.everyone")}</span>;
+        const parts = [a.organization_ids.length ? t("videos.audience.some", { count: a.organization_ids.length }) : "", a.clinic_ids.length ? t("videos.audience.clinics", { count: a.clinic_ids.length }) : ""].filter(Boolean);
+        return <Chip tone="brand">{parts.join(", ")}</Chip>;
+      },
+    },
+    { id: "used", header: t("videos.col.used"), cell: (v) => <span className="app-muted video-actions__nowrap">{v.usage && used(v) > 0
+            ? [v.usage.protocols ? t("videos.used", { count: v.usage.protocols }) : "", v.usage.templates ? t("videos.usedTemplates", { count: v.usage.templates }) : ""].filter(Boolean).join(", ") || t("videos.watchedOnly")
+            : t("videos.notUsed")}</span> },
+    {
+      id: "actions",
+      header: <span className="emb-vh">{t("videos.col.actions")}</span>,
+      cell: (v) => (
+        <span className="video-actions">
+          {v.status === "published" && (
+            <Button variant="ghost" className="video-actions__btn" aria-label={t("videos.deactivate.title", { title: v.title })} title={t("videos.deactivate")} onClick={() => setAsk({ video: v, what: "deactivate" })} icon={<EyeOff size={18} aria-hidden="true" />} />
+          )}
+          {v.status === "archived" && (
+            <Button variant="ghost" className="video-actions__btn" aria-label={t("videos.activate.name", { title: v.title })} title={t("videos.activate")} loading={setStatus.isPending && setStatus.variables?.id === v.id} onClick={() => setStatus.mutate({ id: v.id, status: "published" }, done)} icon={<Eye size={18} aria-hidden="true" />} />
+          )}
+          <Button variant="ghost" className="video-actions__btn" aria-label={t("videos.delete.name", { title: v.title })} title={t("videos.delete")} onClick={() => setAsk({ video: v, what: used(v) > 0 ? "inUse" : "delete" })} icon={<Trash2 size={18} aria-hidden="true" />} />
+        </span>
       ),
     },
   ];
@@ -113,6 +147,42 @@ export function VideosAdminPage() {
         }
       />
       <StorageLine />
+      {failed && <Alert tone="danger">{failed}</Alert>}
+      <ConfirmDialog
+        open={ask?.what === "deactivate"}
+        title={t("videos.deactivate.title", { title: ask?.video.title ?? "" })}
+        confirmLabel={t("videos.deactivate")}
+        cancelLabel={t("common.cancel")}
+        busy={setStatus.isPending}
+        onCancel={() => setAsk(null)}
+        onConfirm={() => ask && setStatus.mutate({ id: ask.video.id, status: "archived" }, done)}
+      >
+        {t("videos.deactivate.body")}
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={ask?.what === "delete"}
+        tone="danger"
+        title={t("videos.delete.title", { title: ask?.video.title ?? "" })}
+        confirmLabel={t("videos.delete.confirm")}
+        cancelLabel={t("common.cancel")}
+        busy={remove.isPending}
+        onCancel={() => setAsk(null)}
+        onConfirm={() => ask && remove.mutate(ask.video.id, done)}
+      >
+        {t("videos.delete.body")}
+      </ConfirmDialog>
+      {/* In use: it cannot be deleted, so the dialog offers what can be done instead. */}
+      <ConfirmDialog
+        open={ask?.what === "inUse"}
+        title={t("videos.inUse.title", { title: ask?.video.title ?? "" })}
+        confirmLabel={ask?.video.status === "archived" ? t("common.close") : t("videos.deactivate")}
+        cancelLabel={t("common.cancel")}
+        busy={setStatus.isPending}
+        onCancel={() => setAsk(null)}
+        onConfirm={() => (ask && ask.video.status !== "archived" ? setStatus.mutate({ id: ask.video.id, status: "archived" }, done) : setAsk(null))}
+      >
+        {t("videos.inUse.body", { protocols: ask?.video.usage?.protocols ?? 0, templates: ask?.video.usage?.templates ?? 0, views: ask?.video.usage?.views ?? 0 })}
+      </ConfirmDialog>
       {videos.isPending ? (
         <MazeLoader label={t("common.loading")} />
       ) : videos.isError ? (
@@ -153,9 +223,13 @@ interface Draft {
   duration_s: number | null;
   /** A YouTube video's length as typed (m:ss); the page can't read it from YouTube. */
   duration_text: string;
+  /** Who may find the video: everyone, or only the organisations (all their clinics) and single clinics ticked. */
+  limited: boolean;
+  org_ids: string[];
+  clinic_ids: string[];
 }
 
-const empty: Draft = { source: "upload", youtube_url: "", title_en: "", title_he: "", description_en: "", description_he: "", region_ids: [], age_min: "", age_max: "", status: "draft", duration_s: null, duration_text: "" };
+const empty: Draft = { source: "upload", youtube_url: "", title_en: "", title_he: "", description_en: "", description_he: "", region_ids: [], age_min: "", age_max: "", status: "draft", duration_s: null, duration_text: "", limited: false, org_ids: [], clinic_ids: [] };
 
 function fromVideo(v: VideoSummary): Draft {
   return {
@@ -171,6 +245,9 @@ function fromVideo(v: VideoSummary): Draft {
     status: v.status,
     duration_s: v.duration_s,
     duration_text: v.source === "youtube" && v.duration_s ? formatDuration(v.duration_s) : "",
+    limited: !!v.audience && v.audience.organization_ids.length + v.audience.clinic_ids.length > 0,
+    org_ids: v.audience?.organization_ids ?? [],
+    clinic_ids: v.audience?.clinic_ids ?? [],
   };
 }
 
@@ -226,7 +303,11 @@ export function VideoEditorPage() {
   // A video still saved as a draft can be deleted (not one that is published or archived, or in use).
   const remove = useDeleteVideo();
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const deletable = !!id && existing.data?.status === "draft";
+  // A video that was never used anywhere can be deleted for good; one in use can only be made inactive.
+  const usage = existing.data?.usage;
+  const inUse = !!usage && usage.templates + usage.protocols + usage.views > 0;
+  const deletable = !!id && !!existing.data && !inUse;
+  const audienceOptions = useVideoAudienceOptions(!!me.data?.is_platform_admin);
   const [draft, setDraft] = useState<Draft>(empty);
   const [file, setFile] = useState<File | null>(null);
   const [job, setJob] = useState<UploadJob | null>(null);
@@ -254,6 +335,7 @@ export function VideoEditorPage() {
       age_max: draft.age_max ? Number(draft.age_max) : null,
       status: draft.status,
       duration_s: draft.source === "youtube" ? (parseClock(draft.duration_text) ?? null) : draft.duration_s,
+      audience: draft.limited ? { organization_ids: draft.org_ids, clinic_ids: draft.clinic_ids } : { organization_ids: [], clinic_ids: [] },
     }),
     [draft],
   );
@@ -270,6 +352,10 @@ export function VideoEditorPage() {
     const hasFile = !!existing.data?.has_file || savedHasFile.current;
     if (draft.source === "upload" && !hasFile && !file) {
       setIssues({ file: t("videos.err.file") });
+      return;
+    }
+    if (draft.limited && draft.org_ids.length + draft.clinic_ids.length === 0) {
+      setIssues({ audience: t("videos.audience.pick") });
       return;
     }
     if (draft.source === "youtube" && parseClock(draft.duration_text) === undefined) {
@@ -418,6 +504,63 @@ export function VideoEditorPage() {
         <Card>{regions.isPending ? <MazeLoader label={t("common.loading")} /> : <RegionTagPicker tree={tree} value={draft.region_ids} onChange={(ids) => set("region_ids", ids)} />}</Card>
         <Card>
           <fieldset className="choice choice--row">
+            <legend className="emb-field__label">{t("videos.audience.label")}</legend>
+            {([false, true] as const).map((limited) => (
+              <label key={String(limited)} className={draft.limited === limited ? "choice__option is-selected" : "choice__option"}>
+                <input type="radio" name="audience" checked={draft.limited === limited} onChange={() => set("limited", limited)} />
+                <span>{t(limited ? "videos.audience.chosen" : "videos.audience.everyone")}</span>
+              </label>
+            ))}
+          </fieldset>
+          <p className="emb-field__hint">{t("videos.audience.hint")}</p>
+          {draft.limited &&
+            (audienceOptions.isPending ? (
+              <MazeLoader label={t("common.loading")} />
+            ) : (
+              <div className="video-audience">
+                {(audienceOptions.data ?? []).map((o) => {
+                  const whole = draft.org_ids.includes(o.id);
+                  return (
+                    <fieldset key={o.id} className="video-audience__org">
+                      <legend>
+                        <label className="video-audience__pick">
+                          <input
+                            type="checkbox"
+                            checked={whole}
+                            onChange={(e) =>
+                              setDraft((d) => ({
+                                ...d,
+                                org_ids: e.target.checked ? [...d.org_ids, o.id] : d.org_ids.filter((x) => x !== o.id),
+                                // The whole organisation covers its clinics: single ticks under it are dropped.
+                                clinic_ids: e.target.checked ? d.clinic_ids.filter((x) => !o.clinics.some((k) => k.id === x)) : d.clinic_ids,
+                              }))
+                            }
+                          />
+                          <span>
+                            <bdi>{o.name}</bdi> <span className="app-muted">· {t("videos.audience.wholeOrg", { count: o.clinics.length })}</span>
+                          </span>
+                        </label>
+                      </legend>
+                      {o.clinics.map((k) => (
+                        <label key={k.id} className="video-audience__pick">
+                          <input
+                            type="checkbox"
+                            checked={whole || draft.clinic_ids.includes(k.id)}
+                            disabled={whole}
+                            onChange={(e) => setDraft((d) => ({ ...d, clinic_ids: e.target.checked ? [...d.clinic_ids, k.id] : d.clinic_ids.filter((x) => x !== k.id) }))}
+                          />
+                          <bdi>{k.name}</bdi>
+                        </label>
+                      ))}
+                    </fieldset>
+                  );
+                })}
+              </div>
+            ))}
+          {issues.audience && <p className="emb-field__error">{issues.audience}</p>}
+        </Card>
+        <Card>
+          <fieldset className="choice choice--row">
             <legend className="emb-field__label">{t("videos.col.status")}</legend>
             {(["draft", "published", "archived"] as const).map((s) => (
               <label key={s} className={draft.status === s ? "choice__option is-selected" : "choice__option"}>
@@ -436,16 +579,17 @@ export function VideoEditorPage() {
           </Button>
           {deletable && (
             <Button variant="danger" className="video-editor__delete" onClick={() => setConfirmDelete(true)} disabled={busy} icon={<Trash2 size={18} aria-hidden="true" />}>
-              {t("videos.deleteDraft")}
+              {t("videos.delete")}
             </Button>
           )}
         </div>
+        {inUse && usage && <p className="app-muted">{t("videos.inUse.body", { protocols: usage.protocols, templates: usage.templates, views: usage.views })}</p>}
       </form>
       <ConfirmDialog
         open={confirmDelete}
         tone="danger"
-        title={t("videos.deleteDraft.title")}
-        confirmLabel={t("videos.deleteDraft")}
+        title={t("videos.delete.title", { title: existing.data?.title ?? "" })}
+        confirmLabel={t("videos.delete.confirm")}
         cancelLabel={t("common.cancel")}
         busy={remove.isPending}
         onCancel={() => setConfirmDelete(false)}
@@ -460,7 +604,7 @@ export function VideoEditorPage() {
           })
         }
       >
-        {t("videos.deleteDraft.body")}
+        {t("videos.delete.body")}
       </ConfirmDialog>
     </div>
   );

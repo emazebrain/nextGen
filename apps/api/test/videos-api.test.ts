@@ -275,6 +275,14 @@ describe.skipIf(!ADMIN_URL)("videos API", () => {
     expect((await admin(`/v1/admin/videos/${empty}/status`, { method: "POST", body: { status: "published" } })).body).toEqual({ error: "needs_file" });
   });
 
+  it("lists organisations and their clinics for the audience picker, to the system admin only", async () => {
+    const res = await admin("/v1/admin/video-audience-options");
+    expect(res.status).toBe(200);
+    const org = res.body.organizations.find((o: { id: string }) => o.id === clinics.org);
+    expect(org.clinics.map((c: { id: string }) => c.id)).toContain(clinics.clinic);
+    expect((await yael("/v1/admin/video-audience-options")).status).toBe(403);
+  });
+
   it("a video can be limited to chosen organisations or clinics; everyone else does not find it", async () => {
     const made = await admin("/v1/admin/videos", { method: "POST", body: video({ titles: { en: "Tel Aviv only" }, audience: { organization_ids: [], clinic_ids: [clinics.clinic] } }) });
     expect(made.status).toBe(201);

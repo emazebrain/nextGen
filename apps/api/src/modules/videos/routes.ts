@@ -304,6 +304,22 @@ export function videoRoutes(pool: pg.Pool, files: FileStore) {
     return c.json({ video: result });
   });
 
+  // For the editor's "who may use this video": every organisation with its clinics.
+  r.get("/admin/video-audience-options", async (c) => {
+    const out = await run(c, async (db) => {
+      if (!(await isAdmin(db))) return null;
+      return (
+        await db.query(
+          `SELECT o.id, o.name,
+                  COALESCE((SELECT json_agg(json_build_object('id', c.id, 'name', c.name) ORDER BY lower(c.name))
+                              FROM app.clinic c WHERE c.organization_id = o.id AND c.deleted_at IS NULL), '[]') AS clinics
+             FROM app.organization o ORDER BY lower(o.name)`,
+        )
+      ).rows;
+    });
+    return out ? c.json({ organizations: out }) : c.json({ error: "forbidden" }, 403);
+  });
+
   // Deactivate a video (it leaves the library; protocols that already use it keep playing it) or bring it back.
   r.post("/admin/videos/:id/status", async (c) => {
     const id = c.req.param("id");

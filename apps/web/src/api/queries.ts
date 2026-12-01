@@ -628,6 +628,23 @@ export function useSaveVideo() {
 }
 
 /** Deletes a draft video (the server refuses one that is published, archived or in use). */
+/** Deactivate a video (it leaves the library; protocols that use it keep playing it) or bring it back. */
+export function useSetVideoStatus() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { id: string; status: "published" | "archived" }) => apiSend<{ video: VideoSummary }>("POST", `/v1/admin/videos/${v.id}/status`, { status: v.status }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["videos"] }),
+  });
+}
+export interface AudienceOrg {
+  id: string;
+  name: string;
+  clinics: Array<{ id: string; name: string }>;
+}
+/** Every organisation with its clinics, for choosing who may use a video. Platform admins only. */
+export const useVideoAudienceOptions = (enabled: boolean) =>
+  useQuery({ queryKey: ["videos", "audience-options"], queryFn: ({ signal }) => apiGet<{ organizations: AudienceOrg[] }>("/v1/admin/video-audience-options", { signal }).then((r) => r.organizations), enabled, staleTime: 5 * 60_000 });
+
 export function useDeleteVideo() {
   const qc = useQueryClient();
   return useMutation({

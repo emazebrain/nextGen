@@ -5065,3 +5065,52 @@ a.gamecard:hover {
     animation: none;
   }
 }
+/* ------------------------------------------------------------ Video library: row actions and who may use a video */
+.video-actions {
+  /* Above the row's stretched link, so the buttons take their own clicks. */
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  gap: var(--space-1);
+}
+.video-actions__btn {
+  min-inline-size: var(--target-min);
+  padding-inline: var(--space-2);
+}
+.video-actions__nowrap {
+  white-space: nowrap;
+}
+.video-audience {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  gap: var(--space-3);
+  margin-block-start: var(--space-3);
+}
+.video-audience__org {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border-decorative);
+  border-radius: var(--radius-control);
+  min-inline-size: 0;
+}
+.video-audience__org legend {
+  padding-inline: var(--space-1);
+  font-weight: 600;
+}
+.video-audience__pick {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: 36px;
+  cursor: pointer;
+}
+.video-audience__pick input {
+  inline-size: 18px;
+  block-size: 18px;
+  flex: none;
+}
+.video-audience__org > .video-audience__pick {
+  padding-inline-start: var(--space-4);
+}

@@ -942,6 +942,12 @@ async function handle(path: string, method: string, q: URLSearchParams, body: Re
   }
 
   // ---- video library (ADR 0018)
+  /** How much a video is used in the demo data: templates and protocols with a step for it, and times watched. */
+  const videoUsage = (id: string) => ({
+    templates: db.templates.filter((tpl) => tpl.steps.some((st) => isVideoStep(st) && st.video_id === id)).length,
+    protocols: db.assignments.filter((a) => a.steps.some((st) => isVideoStep(st) && st.video_id === id)).length,
+    views: db.views.filter((w) => w.video_id === id).length,
+  });
   if (r0 === "brain-regions") return json({ regions: regionsIn(q.get("lang") ?? "en") });
   if (r0 === "videos" && !r1) {
     const lang = q.get("lang") ?? "en";
@@ -960,13 +966,21 @@ async function handle(path: string, method: string, q: URLSearchParams, body: Re
       )
       .filter((v) => !code || v.regions.some((r) => r.code === code || r.path.split(".")[1] === code))
       .filter((v) => !words || Object.values(v.titles).some((t) => t?.toLowerCase().includes(words)))
-      .map((v) => localized(v, lang))
+      .map((v) => ({ ...localized(v, lang), ...(q.get("all") === "1" ? { audience: v.audience ?? { organization_ids: [], clinic_ids: [] }, usage: videoUsage(v.id) } : {}) }))
       .sort((x, y) => x.title.localeCompare(y.title));
     return json({ videos: list });
   }
   if (r0 === "videos" && r1 && !r2) {
     const v = db.videos.find((x) => x.id === r1);
-    return v ? json({ video: localized(v, q.get("lang") ?? "en") }) : notFound();
+    return v ? json({ video: { ...localized(v, q.get("lang") ?? "en"), audience: v.audience ?? { organization_ids: [], clinic_ids: [] }, usage: videoUsage(v.id) } }) : notFound();
+  }
+  if (r0 === "admin" && r1 === "video-audience-options") {
+    return json({
+      organizations: [
+        { id: "org-1", name: "Synthetic Group", clinics: [{ id: "cl-1", name: "Tel Aviv Child Development Center" }, { id: "cl-2", name: "Haifa Clinic" }] },
+        { id: "org-2", name: "Synthetic Centres", clinics: [{ id: "cl-3", name: "Jerusalem Centre" }] },
+      ],
+    });
   }
   if (r0 === "admin" && r1 === "videos") {
     const lang = q.get("lang") ?? "en";
@@ -985,6 +999,7 @@ async function handle(path: string, method: string, q: URLSearchParams, body: Re
         status: (body.status as VideoSummary["status"]) ?? "draft",
         duration_s: (body.duration_s as number | null | undefined) ?? v.duration_s ?? null,
         needs_internet: body.source === "youtube",
+        ...(body.audience ? { audience: body.audience as { organization_ids: string[]; clinic_ids: string[] } } : {}),
       };
     };
     if (!r2 && method === "POST") {
@@ -994,6 +1009,16 @@ async function handle(path: string, method: string, q: URLSearchParams, body: Re
     }
     const v = db.videos.find((x) => x.id === r2);
     if (!v) return notFound();
+    if (r3 === "status" && method === "POST") {
+      v.status = body.status as VideoSummary["status"];
+      return done(json({ video: localized(v, lang) }));
+    }
+    if (!r3 && method === "DELETE") {
+      const u = videoUsage(v.id);
+      if (u.templates + u.protocols + u.views > 0) return json({ error: "in_use" }, 409);
+      db.videos.splice(db.videos.indexOf(v), 1);
+      return done(json({ ok: true }));
+    }
     if (!r3 && method === "PUT") {
       const next = fields(v);
       const media = next.source !== v.source || next.youtube_id !== v.youtube_id;
