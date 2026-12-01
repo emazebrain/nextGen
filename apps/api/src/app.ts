@@ -76,6 +76,49 @@ export function createApp(info: AppInfo, deps?: AppDeps) {
   });
 
   app.get("/health", (c) => c.json({ status: "ok", cell: info.cell, version: info.version }));
+  // Where the disk's space has gone: sizes, counts and ages only (no names, no patient data). Lets a disk that is
+  // filling be told apart from files this server wrote.
+  app.get("/health/storage", async (c) => {
+    const { readdir, stat, statfs } = await import("node:fs/promises");
+    const { join, dirname } = await import("node:path");
+    const plan = fileStorePlan();
+    const now = Date.now();
+    const measure = async (dir: string, depth = 0): Promise<{ bytes: number; files: number; temp_files: number; temp_bytes: number; newest_s: number | null; largest: number[] }> => {
+      const sum = { bytes: 0, files: 0, temp_files: 0, temp_bytes: 0, newest_s: null as number | null, largest: [] as number[] };
+      for (const e of await readdir(dir, { withFileTypes: true }).catch(() => [])) {
+        const p = join(dir, e.name);
+        if (e.isDirectory()) {
+          if (depth > 8) continue;
+          const inner = await measure(p, depth + 1);
+          sum.bytes += inner.bytes; sum.files += inner.files; sum.temp_files += inner.temp_files; sum.temp_bytes += inner.temp_bytes;
+          if (inner.newest_s !== null && (sum.newest_s === null || inner.newest_s < sum.newest_s)) sum.newest_s = inner.newest_s;
+          sum.largest = [...sum.largest, ...inner.largest].sort((a, b) => b - a).slice(0, 5);
+          continue;
+        }
+        const info = await stat(p).catch(() => null);
+        if (!info) continue;
+        sum.bytes += info.size; sum.files++;
+        if (e.name.startsWith(".upload-")) { sum.temp_files++; sum.temp_bytes += info.size; }
+        const age = Math.round((now - info.mtimeMs) / 1000);
+        if (sum.newest_s === null || age < sum.newest_s) sum.newest_s = age;
+        sum.largest = [...sum.largest, info.size].sort((a, b) => b - a).slice(0, 5);
+      }
+      return sum;
+    };
+    const disk = await statfs(plan.dir).catch(() => null);
+    const top: Record<string, unknown> = {};
+    for (const e of await readdir(plan.dir, { withFileTypes: true }).catch(() => [])) if (e.isDirectory()) top[e.name] = await measure(join(plan.dir, e.name));
+    const beside: Record<string, number> = {};
+    for (const e of await readdir(dirname(plan.dir), { withFileTypes: true }).catch(() => [])) beside[e.isDirectory() ? `${e.name}/` : e.name] = e.isDirectory() ? (await measure(join(dirname(plan.dir), e.name))).bytes : ((await stat(join(dirname(plan.dir), e.name)).catch(() => null))?.size ?? 0);
+    return c.json({
+      durable: plan.durable,
+      uptime_s: Math.round(process.uptime()),
+      disk: disk ? { total: Number(disk.blocks) * Number(disk.bsize), free: Number(disk.bavail) * Number(disk.bsize), used: (Number(disk.blocks) - Number(disk.bfree)) * Number(disk.bsize), block_size: Number(disk.bsize) } : null,
+      store: await measure(plan.dir),
+      by_folder: top,
+      beside_store: beside,
+    });
+  });
   app.get("/version", (c) => c.json({ version: info.version }));
 
   // Diagnostic: which migrations have been applied, and try to run pending ones
