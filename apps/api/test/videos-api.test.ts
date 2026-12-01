@@ -14,16 +14,24 @@ describe.skipIf(!ADMIN_URL)("videos API", () => {
 
   beforeAll(async () => {
     env = await setupApi();
-    const clinics = await seedClinics(env.db);
+    clinics = await seedClinics(env.db);
     admin = (await platformAdmin(env)).api;
     const y = await staffClient(env, "yael@synthetic.test", "Yael Bar");
     yael = y.api;
+    yaelId = y.userId;
     await addMember(env.db, y.userId, clinics.org, clinics.clinic, "therapist");
+    // Noam works at the organisation's other clinic.
+    const n = await staffClient(env, "noam@synthetic.test", "Noam Gal");
+    noam = n.api;
+    await addMember(env.db, n.userId, clinics.org, clinics.other, "therapist");
     const { rows } = await env.db.query<{ id: string; path: string }>(`SELECT id, path FROM app.brain_region`);
     const byPath = new Map(rows.map((r) => [r.path, r.id]));
     region = (p) => byPath.get(p)!;
   });
   afterAll(async () => env?.close());
+  let clinics: Awaited<ReturnType<typeof seedClinics>>;
+  let yaelId: string;
+  let noam: Api;
 
   const video = (extra: Record<string, unknown> = {}) => ({
     source: "youtube",
@@ -213,21 +221,97 @@ describe.skipIf(!ADMIN_URL)("videos API", () => {
     expect(check).toMatchObject({ title: "Lost", version: 3, on_disk: false });
   });
 
-  it("a draft can be deleted, with its files; not a published video, not one in use, and only by the library manager", async () => {
+  it("a video that was never used can be deleted for good, with its files; not one in use, and only by the library manager", async () => {
     const id = (await admin("/v1/admin/videos", { method: "POST", body: video({ source: "upload", youtube_url: undefined, titles: { en: "Scrap" }, status: "draft" }) })).body.video.id;
     await upload(id, new Uint8Array(32).fill(1));
     const key = (await env.db.query<{ storage_key: string }>(`SELECT storage_key FROM app.file_object WHERE video_id = $1`, [id])).rows[0]!.storage_key;
     expect(existsSync(join(env.fileDir, key))).toBe(true);
     expect((await yael(`/v1/admin/videos/${id}`, { method: "DELETE" })).status).toBe(403);
-    // In use (here: already watched) — refused, even as a draft.
+    // In use (here: a step of a therapist's private template, which the admin cannot even read): refused.
     const pub = (await admin("/v1/admin/videos", { method: "POST", body: video({ titles: { en: "Live" }, status: "published" }) })).body.video.id;
-    expect((await admin(`/v1/admin/videos/${pub}`, { method: "DELETE" })).status).toBe(409);
+    const template = randomUUID();
+    await env.db.query(`INSERT INTO app.protocol_template (id, clinic_id, owner_user_id, name, weeks, sessions_per_week) VALUES ($1, $2, $3, 'Mine', 1, 1)`, [template, clinics.clinic, yaelId]);
+    await env.db.query(`INSERT INTO app.template_step (template_id, ordinal, step_type, video_id) VALUES ($1, 1, 'video', $2)`, [template, pub]);
+    const refused = await admin(`/v1/admin/videos/${pub}`, { method: "DELETE" });
+    expect(refused.status).toBe(409);
+    expect(refused.body).toEqual({ error: "in_use" });
+    // The library manager sees how much it is used, across all clinics.
+    expect((await admin("/v1/videos?all=1")).body.videos.find((v: { id: string }) => v.id === pub).usage).toEqual({ templates: 1, protocols: 0, views: 0 });
+    expect((await yael(`/v1/videos/${pub}`)).body.video.usage).toBeUndefined();
+    // Once nothing uses it, even a published video can be deleted.
+    await env.db.query(`DELETE FROM app.template_step WHERE template_id = $1`, [template]);
+    expect((await admin(`/v1/admin/videos/${pub}`, { method: "DELETE" })).status).toBe(200);
     const del = await admin(`/v1/admin/videos/${id}`, { method: "DELETE" });
     expect(del.status).toBe(200);
     expect((await admin(`/v1/videos/${id}`)).status).toBe(404);
     expect((await env.db.query(`SELECT 1 FROM app.file_object WHERE video_id = $1`, [id])).rows).toHaveLength(0);
     expect(existsSync(join(env.fileDir, key))).toBe(false);
     expect((await admin(`/v1/admin/videos/${id}`, { method: "DELETE" })).status).toBe(404);
+  });
+
+  it("deactivating takes a video out of the library but keeps it playing where it is already used", async () => {
+    const id = (await admin("/v1/admin/videos", { method: "POST", body: video({ titles: { en: "Seasonal" } }) })).body.video.id;
+    const template = randomUUID();
+    await env.db.query(`INSERT INTO app.protocol_template (id, clinic_id, owner_user_id, name, weeks, sessions_per_week) VALUES ($1, $2, $3, 'Winter', 1, 1)`, [template, clinics.clinic, yaelId]);
+    await env.db.query(`INSERT INTO app.template_step (template_id, ordinal, step_type, video_id) VALUES ($1, 1, 'video', $2)`, [template, id]);
+    const inLibrary = async (who: Api) => (await who("/v1/videos")).body.videos.some((v: { id: string }) => v.id === id);
+    expect(await inLibrary(noam)).toBe(true);
+    expect((await yael(`/v1/admin/videos/${id}/status`, { method: "POST", body: { status: "archived" } })).status).toBe(403);
+    expect((await admin(`/v1/admin/videos/${id}/status`, { method: "POST", body: { status: "draft" } })).status).toBe(400);
+    const off = await admin(`/v1/admin/videos/${id}/status`, { method: "POST", body: { status: "archived" } });
+    expect(off.status).toBe(200);
+    expect(off.body.video.status).toBe("archived");
+    // Gone from everyone's library...
+    expect(await inLibrary(yael)).toBe(false);
+    expect(await inLibrary(noam)).toBe(false);
+    expect((await noam(`/v1/videos/${id}`)).status).toBe(404);
+    // ...but Yael, whose template uses it, can still open it.
+    expect((await yael(`/v1/videos/${id}`)).status).toBe(200);
+    // Back again.
+    expect((await admin(`/v1/admin/videos/${id}/status`, { method: "POST", body: { status: "published" } })).body.video.status).toBe("published");
+    expect(await inLibrary(noam)).toBe(true);
+    // An upload with no file cannot be activated.
+    const empty = (await admin("/v1/admin/videos", { method: "POST", body: video({ source: "upload", youtube_url: undefined, titles: { en: "Empty" }, status: "draft" }) })).body.video.id;
+    expect((await admin(`/v1/admin/videos/${empty}/status`, { method: "POST", body: { status: "published" } })).body).toEqual({ error: "needs_file" });
+  });
+
+  it("a video can be limited to chosen organisations or clinics; everyone else does not find it", async () => {
+    const made = await admin("/v1/admin/videos", { method: "POST", body: video({ titles: { en: "Tel Aviv only" }, audience: { organization_ids: [], clinic_ids: [clinics.clinic] } }) });
+    expect(made.status).toBe(201);
+    const id = made.body.video.id as string;
+    const finds = async (who: Api) => (await who("/v1/videos")).body.videos.some((v: { id: string }) => v.id === id);
+    // Yael is at that clinic; Noam is at the other clinic of the same organisation.
+    expect(await finds(yael)).toBe(true);
+    expect(await finds(noam)).toBe(false);
+    expect((await noam(`/v1/videos/${id}`)).status).toBe(404);
+    expect((await noam(`/v1/videos/${id}/file`)).status).toBe(404);
+    // The library manager always sees it, with who it is for; a therapist is not shown the list.
+    const listed = (await admin("/v1/videos?all=1")).body.videos.find((v: { id: string }) => v.id === id);
+    expect(listed.audience).toEqual({ organization_ids: [], clinic_ids: [clinics.clinic] });
+    expect((await yael(`/v1/videos/${id}`)).body.video.audience).toBeUndefined();
+
+    // The whole organisation: both clinics.
+    const body = video({ titles: { en: "Tel Aviv only" }, audience: { organization_ids: [clinics.org], clinic_ids: [] } });
+    expect((await admin(`/v1/admin/videos/${id}`, { method: "PUT", body })).status).toBe(200);
+    expect(await finds(noam)).toBe(true);
+    // An edit that says nothing about the audience leaves it as it is.
+    expect((await admin(`/v1/admin/videos/${id}`, { method: "PUT", body: video({ titles: { en: "Renamed" } }) })).status).toBe(200);
+    expect((await admin(`/v1/videos/${id}`)).body.video.audience).toEqual({ organization_ids: [clinics.org], clinic_ids: [] });
+
+    // Limited to an organisation neither of them belongs to: nobody finds it...
+    const elsewhere = randomUUID();
+    await env.db.query(`INSERT INTO app.organization (id, name, region) VALUES ($1, 'Elsewhere', 'il')`, [elsewhere]);
+    await admin(`/v1/admin/videos/${id}`, { method: "PUT", body: video({ titles: { en: "Renamed" }, audience: { organization_ids: [elsewhere], clinic_ids: [] } }) });
+    expect(await finds(yael)).toBe(false);
+    // ...unless it is already in a protocol or template of theirs: limiting never breaks what is running.
+    const template = randomUUID();
+    await env.db.query(`INSERT INTO app.protocol_template (id, clinic_id, owner_user_id, name, weeks, sessions_per_week) VALUES ($1, $2, $3, 'Uses it', 1, 1)`, [template, clinics.clinic, yaelId]);
+    await env.db.query(`INSERT INTO app.template_step (template_id, ordinal, step_type, video_id) VALUES ($1, 1, 'video', $2)`, [template, id]);
+    expect((await yael(`/v1/videos/${id}`)).status).toBe(200);
+    expect((await noam(`/v1/videos/${id}`)).status).toBe(404);
+    // Both lists empty: for everyone again.
+    await admin(`/v1/admin/videos/${id}`, { method: "PUT", body: video({ titles: { en: "Renamed" }, audience: { organization_ids: [], clinic_ids: [] } }) });
+    expect(await finds(noam)).toBe(true);
   });
 
   it("an upload video can't be published before its file is in", async () => {

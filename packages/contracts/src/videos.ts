@@ -43,6 +43,11 @@ export const videoInput = z
     age_max: age,
     status: z.enum(["draft", "published", "archived"]),
     duration_s: z.number().int().min(1).max(7200).nullable().optional(),
+    /**
+     * Who may find the video in the library: the organisations (all their clinics) and single clinics named here.
+     * Both lists empty = everyone. Left out = unchanged.
+     */
+    audience: z.object({ organization_ids: z.array(z.string().uuid()).max(500), clinic_ids: z.array(z.string().uuid()).max(2000) }).optional(),
   })
   .superRefine((v, ctx) => {
     if (v.source === "youtube" && !youtubeId(v.youtube_url ?? "")) ctx.addIssue({ code: "custom", path: ["youtube_url"], message: "not_youtube" });
@@ -85,6 +90,10 @@ export interface VideoSummary {
   has_file: boolean;
   /** Library managers only: the upload's file is no longer in storage and must be uploaded again. */
   file_missing?: boolean;
+  /** Library managers only: who may find the video. Both lists empty = everyone. */
+  audience?: { organization_ids: string[]; clinic_ids: string[] };
+  /** Library managers only: how much the video is used across all clinics. A video used anywhere cannot be deleted. */
+  usage?: { templates: number; protocols: number; views: number };
   /** YouTube videos stream from YouTube and cannot be kept on the device. */
   needs_internet: boolean;
   regions: RegionRef[];

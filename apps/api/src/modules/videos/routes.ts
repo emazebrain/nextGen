@@ -54,6 +54,29 @@ export async function loadVideo(db: pg.PoolClient, id: string, lang: string): Pr
   return rows[0] ? toSummary(rows[0], lang) : null;
 }
 
+/** For the library manager: who may find each video, and how much it is used (migration 0060). */
+async function addAdminFacts(db: pg.PoolClient, list: VideoSummary[]): Promise<void> {
+  if (list.length === 0) return;
+  const ids = list.map((v) => v.id);
+  const aud = await db.query<{ video_id: string; organization_id: string | null; clinic_id: string | null }>(`SELECT video_id, organization_id, clinic_id FROM app.video_audience WHERE video_id = ANY($1::uuid[])`, [ids]);
+  const use = await db.query<{ id: string; templates: number; protocols: number; views: number }>(`SELECT v.id, u.templates, u.protocols, u.views FROM unnest($1::uuid[]) AS v(id) CROSS JOIN LATERAL app.video_usage(v.id) u`, [ids]);
+  for (const v of list) {
+    v.audience = {
+      organization_ids: aud.rows.filter((a) => a.video_id === v.id && a.organization_id).map((a) => a.organization_id!),
+      clinic_ids: aud.rows.filter((a) => a.video_id === v.id && a.clinic_id).map((a) => a.clinic_id!),
+    };
+    const u = use.rows.find((x) => x.id === v.id);
+    v.usage = { templates: u?.templates ?? 0, protocols: u?.protocols ?? 0, views: u?.views ?? 0 };
+  }
+}
+
+/** Replaces who may find the video. Both lists empty = everyone. */
+async function writeAudience(db: pg.PoolClient, id: string, audience: NonNullable<VideoInput["audience"]>) {
+  await db.query(`DELETE FROM app.video_audience WHERE video_id = $1`, [id]);
+  for (const org of new Set(audience.organization_ids)) await db.query(`INSERT INTO app.video_audience (video_id, organization_id) VALUES ($1, $2)`, [id, org]);
+  for (const clinic of new Set(audience.clinic_ids)) await db.query(`INSERT INTO app.video_audience (video_id, clinic_id) VALUES ($1, $2)`, [id, clinic]);
+}
+
 const isAdmin = async (db: pg.PoolClient) => (await db.query<{ a: boolean }>(`SELECT app.is_platform_admin() AS a`)).rows[0]!.a;
 
 async function writeTexts(db: pg.PoolClient, id: string, input: VideoInput) {
@@ -142,6 +165,7 @@ export function videoRoutes(pool: pg.Pool, files: FileStore) {
       const list = rows.map((row) => toSummary(row, lang)).sort((a, b) => a.title.localeCompare(b.title, lang));
       // The library manager sees which uploads have lost their file, so they can be uploaded again.
       if (all && (await isAdmin(db))) {
+        await addAdminFacts(db, list);
         const keys = await db.query<{ id: string; storage_key: string }>(`SELECT v.id, f.storage_key FROM app.video v JOIN app.file_object f ON f.id = v.file_id`);
         for (const k of keys.rows) {
           const opened = await files.open(k.storage_key, { start: 0, end: 0 });
@@ -160,7 +184,11 @@ export function videoRoutes(pool: pg.Pool, files: FileStore) {
   r.get("/videos/:id", async (c) => {
     const id = c.req.param("id");
     if (!UUID.test(id)) return notFound(c);
-    const video = await run(c, (db) => loadVideo(db, id, langOf(c)));
+    const video = await run(c, async (db) => {
+      const v = await loadVideo(db, id, langOf(c));
+      if (v && (await isAdmin(db))) await addAdminFacts(db, [v]);
+      return v;
+    });
     return video ? c.json({ video }) : notFound(c);
   });
 
@@ -236,6 +264,7 @@ export function videoRoutes(pool: pg.Pool, files: FileStore) {
         [id, input.source, input.source === "youtube" ? youtubeId(input.youtube_url!) : null, input.duration_s ?? null, input.age_min, input.age_max, input.status, me],
       );
       await writeTexts(db, id, input);
+      if (input.audience) await writeAudience(db, id, input.audience);
       return loadVideo(db, id, langOf(c));
     });
     return video ? c.json({ video }, 201) : c.json({ error: "forbidden" }, 403);
@@ -261,6 +290,7 @@ export function videoRoutes(pool: pg.Pool, files: FileStore) {
         [id, input.source, yt, input.duration_s ?? null, input.age_min, input.age_max, input.status, media ? 1 : 0],
       );
       await writeTexts(db, id, input);
+      if (input.audience) await writeAudience(db, id, input.audience);
       const after = await db.query<{ ok: boolean }>(`SELECT NOT (source = 'upload' AND status = 'published' AND file_id IS NULL) AS ok FROM app.video WHERE id = $1`, [id]);
       if (!after.rows[0]!.ok) throw new NeedsFile(); // rolls the whole edit back
       return loadVideo(db, id, langOf(c));
@@ -270,6 +300,29 @@ export function videoRoutes(pool: pg.Pool, files: FileStore) {
     });
     if (result === "needs_file") return c.json({ error: "invalid", issues: [{ path: "status", code: "needs_file" }] }, 400);
     if (result === "forbidden") return c.json({ error: "forbidden" }, 403);
+    if (result === "not_found" || !result) return notFound(c);
+    return c.json({ video: result });
+  });
+
+  // Deactivate a video (it leaves the library; protocols that already use it keep playing it) or bring it back.
+  r.post("/admin/videos/:id/status", async (c) => {
+    const id = c.req.param("id");
+    if (!UUID.test(id)) return notFound(c);
+    const body = (await c.req.json().catch(() => null)) as { status?: unknown } | null;
+    const status = body?.status;
+    if (status !== "published" && status !== "archived") return c.json({ error: "invalid" }, 400);
+    const result = await run(c, async (db) => {
+      if (!(await isAdmin(db))) return "forbidden" as const;
+      const cur = (await db.query<{ source: string; has_file: boolean }>(`SELECT source, file_id IS NOT NULL AS has_file FROM app.video WHERE id = $1 FOR UPDATE`, [id])).rows[0];
+      if (!cur) return "not_found" as const;
+      // An upload with no file cannot be put in front of therapists.
+      if (status === "published" && cur.source === "upload" && !cur.has_file) return "needs_file" as const;
+      await db.query(`UPDATE app.video SET status = $2 WHERE id = $1`, [id, status]);
+      await db.query(`SELECT app.record_audit('update', 'video', $1)`, [id]);
+      return loadVideo(db, id, langOf(c));
+    });
+    if (result === "forbidden") return c.json({ error: "forbidden" }, 403);
+    if (result === "needs_file") return c.json({ error: "needs_file" }, 409);
     if (result === "not_found" || !result) return notFound(c);
     return c.json({ video: result });
   });
@@ -305,26 +358,21 @@ export function videoRoutes(pool: pg.Pool, files: FileStore) {
 
   // The whole file in one request. Fine on a direct connection; behind a proxy that limits how long or how large one
   // request may be, the app sends the file in parts instead (below).
-  // A draft can be deleted: its record, its texts and regions, and its uploaded files. A video that is or was in
-  // use (in a template, a patient's protocol, or already watched) cannot — archive it instead; nor can one that is
-  // published or archived.
+  // A video that was never used can be deleted for good, whatever its status: its record, its texts, regions and
+  // audience, and its uploaded files. A video that is or was in use (in a template, a patient's protocol, or already
+  // watched) cannot: clinical records point at it. Deactivate it instead.
   r.delete("/admin/videos/:id", async (c) => {
     const id = c.req.param("id");
     if (!UUID.test(id)) return notFound(c);
-    let result: "forbidden" | "not_found" | "not_draft" | "in_use" | { keys: string[] };
+    let result: "forbidden" | "not_found" | "in_use" | { keys: string[] };
     try {
       result = await run(c, async (db) => {
         if (!(await isAdmin(db))) return "forbidden" as const;
         const cur = (await db.query<{ status: string }>(`SELECT status FROM app.video WHERE id = $1 FOR UPDATE`, [id])).rows[0];
         if (!cur) return "not_found" as const;
-        if (cur.status !== "draft") return "not_draft" as const;
-        const used = await db.query(
-          `SELECT 1 WHERE EXISTS (SELECT 1 FROM app.template_step WHERE video_id = $1)
-                       OR EXISTS (SELECT 1 FROM app.assignment_step WHERE video_id = $1)
-                       OR EXISTS (SELECT 1 FROM app.video_view WHERE video_id = $1)`,
-          [id],
-        );
-        if (used.rows.length) return "in_use" as const;
+        // Counted across every clinic, including ones this user cannot read.
+        const used = (await db.query<{ n: number }>(`SELECT (u.templates + u.protocols + u.views) AS n FROM app.video_usage($1) u`, [id])).rows[0];
+        if (!used || used.n > 0) return "in_use" as const;
         const keys = (await db.query<{ storage_key: string }>(`SELECT storage_key FROM app.file_object WHERE video_id = $1`, [id])).rows.map((r) => r.storage_key);
         await db.query(`UPDATE app.video SET file_id = NULL WHERE id = $1`, [id]);
         await db.query(`DELETE FROM app.file_object WHERE video_id = $1`, [id]);
@@ -339,7 +387,7 @@ export function videoRoutes(pool: pg.Pool, files: FileStore) {
     }
     if (result === "forbidden") return c.json({ error: "forbidden" }, 403);
     if (result === "not_found") return notFound(c);
-    if (result === "not_draft" || result === "in_use") return c.json({ error: result }, 409);
+    if (result === "in_use") return c.json({ error: result }, 409);
     // The records are gone; the files follow. A file that cannot be removed now is only wasted space.
     for (const key of result.keys) await files.remove(key).catch(() => undefined);
     return c.json({ ok: true });
