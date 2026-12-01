@@ -17,7 +17,8 @@ describe.skipIf(!ADMIN_URL)("billing statements API", () => {
   let statement: string;
   const outbox: Array<{ to: string; info: StatementEmail }> = [];
   const now = new Date();
-  const last = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1)).toISOString().slice(0, 7);
+  // Two months back: a month is closed only once it has ended everywhere, which last month has not on the 1st.
+  const last = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 2, 1)).toISOString().slice(0, 7);
   const thisMonth = now.toISOString().slice(0, 7);
 
   beforeAll(async () => {
