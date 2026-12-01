@@ -23,10 +23,12 @@ import { messagingRoutes, parentMessagingRoutes } from "./modules/messaging/rout
 import { calendarRoutes } from "./modules/calendar/routes.ts";
 import { searchRoutes } from "./modules/search/routes.ts";
 import { deviceKey, type DeviceKey } from "./device-crypto.ts";
-import { fileStorePlan, localFileStore, type FileStore } from "./files.ts";
+import { StorageFull, UPLOAD_PARTS_PREFIX, fileStorePlan, localFileStore, type FileStore } from "./files.ts";
 
 /** When this server process started (a deploy starts a new one). */
 const STARTED_AT = new Date().toISOString();
+/** The last unexpected failures since start-up: when, which route, and the error's kind and code. No message text. */
+const recentErrors: Array<{ at: string; request_id: string; method: string; route: string; name: string; code: string | null }> = [];
 import { createMailer, type Mailer } from "./email.ts";
 import { ticketSigner, type TicketSigner } from "./tickets.ts";
 import { billingAdminRoutes } from "./modules/billing/routes.ts";
@@ -166,7 +168,9 @@ export function createApp(info: AppInfo, deps?: AppDeps) {
         videos.push({ id: r.id, title: r.title, status: r.status, version: r.version, file_version: r.file_version, uploaded_at: r.uploaded_at, bytes: Number(r.bytes), on_disk: !!opened, size_on_disk: opened?.size ?? null });
       }
       const plan = deps.files ? null : fileStorePlan();
-      return c.json({ durable: filesDurable, folder: plan?.dir ?? null, started_at: STARTED_AT, videos });
+      // Room on the disk, and what unfinished uploads have left behind.
+      const storage = (await fileStore.usage?.(UPLOAD_PARTS_PREFIX).catch(() => null)) ?? null;
+      return c.json({ durable: filesDurable, folder: plan?.dir ?? null, started_at: STARTED_AT, storage, recent_errors: recentErrors, videos });
     });
     const videos = videoRoutes(deps.pool, fileStore);
     v1.route("/", videos);
@@ -230,8 +234,13 @@ export function createApp(info: AppInfo, deps?: AppDeps) {
     const code = (err as { code?: string }).code;
     if (code === "42501") return c.json({ error: "forbidden" }, 403);
     if (code === "23514" || code === "22007" || code === "22008") return c.json({ error: "invalid" }, 400);
+    // The disk the uploads go to is full: say so, so the person is not told to "try again".
+    if (err instanceof StorageFull) return c.json({ error: "storage_full" }, 507);
     // Never echo internals; log the request id so it can be traced (no patient data in logs).
     console.error(`[${c.get("requestId")}]`, err.message);
+    // Kept for the platform admin's storage check: what kind of failure, never its text.
+    recentErrors.push({ at: new Date().toISOString(), request_id: String(c.get("requestId") ?? ""), method: c.req.method, route: c.req.routePath, name: err.name, code: code ?? null });
+    if (recentErrors.length > 30) recentErrors.shift();
     return c.json({ error: "internal_error", requestId: c.get("requestId") }, 500);
   });
 

@@ -17,7 +17,7 @@ import {
   type VideoSummary,
 } from "../../../../../packages/contracts/src/index.ts";
 import { withUser, type Env } from "../../context.ts";
-import { FileTooLarge, UPLOAD_PART_MAX_BYTES, joinParts, type FileStore } from "../../files.ts";
+import { FileTooLarge, StorageFull, UPLOAD_PART_MAX_BYTES, clearStaleParts, joinParts, type FileStore } from "../../files.ts";
 import { parseBody } from "../../validate.ts";
 import { UUID } from "../patients/routes.ts";
 
@@ -385,13 +385,27 @@ export function videoRoutes(pool: pg.Pool, files: FileStore) {
     if (!UUID.test(upload) || !Number.isInteger(index) || index < 0 || index >= VIDEO_MAX_PARTS) return c.json({ error: "invalid_part" }, 400);
     const body = c.req.raw.body;
     if (!body) return c.json({ error: "empty_file" }, 400);
+    // A new upload starts: first clear away what unfinished ones left behind, so they cannot fill the disk.
+    if (index === 0) await clearStaleParts(files);
     try {
       const stored = await files.put(partKey(id, upload, index), body, UPLOAD_PART_MAX_BYTES); // sending a part again replaces it
       return c.json({ ok: true, bytes: stored.bytes });
     } catch (err) {
       if (err instanceof FileTooLarge) return c.json({ error: "part_too_large" }, 413);
+      if (err instanceof StorageFull) return c.json({ error: "storage_full" }, 507);
       throw err;
     }
+  });
+
+  // The upload was given up (it failed, or the person cancelled): its pieces are removed at once.
+  r.delete("/admin/videos/:id/file/parts/:upload", async (c) => {
+    const id = c.req.param("id");
+    const upload = c.req.param("upload");
+    const target = await uploadTarget(c, id);
+    if ("fail" in target) return target.fail;
+    if (!UUID.test(upload)) return c.json({ error: "invalid_part" }, 400);
+    await files.removeUnder?.(`uploads/videos/${id}/${upload}`);
+    return c.json({ ok: true });
   });
 
   r.post("/admin/videos/:id/file/complete", async (c) => {
@@ -411,6 +425,7 @@ export function videoRoutes(pool: pg.Pool, files: FileStore) {
       stored = await joinParts(files, Array.from({ length: parts }, (_, i) => partKey(id, upload, i)), key, VIDEO_MAX_BYTES);
     } catch (err) {
       if (err instanceof FileTooLarge) return c.json({ error: "file_too_large" }, 413);
+      if (err instanceof StorageFull) return c.json({ error: "storage_full" }, 507);
       throw err;
     }
     if ("missing" in stored) return c.json({ error: "missing_part", part: stored.missing }, 409);

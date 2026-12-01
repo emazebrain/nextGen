@@ -11,7 +11,7 @@ import { createApp } from "./app.ts";
 import { startBillingJob } from "./modules/billing/job.ts";
 import { createAuth } from "./auth.ts";
 import { ticketSigner } from "./tickets.ts";
-import { fileStorePlan, localFileStore } from "./files.ts";
+import { clearStaleParts, fileStorePlan, localFileStore } from "./files.ts";
 import { createMailer } from "./email.ts";
 
 function required(name: string): string {
@@ -67,6 +67,10 @@ try {
 } catch (err) {
   console.error("migration failed — server starting without it:", err);
 }
+
+// Pieces of uploads that were never finished are cleared away at start-up and every hour, so they cannot fill the disk.
+void clearStaleParts(files).then((gone) => gone.files && console.log(`[files] cleared ${gone.files} leftover upload parts (${Math.round(gone.bytes / 1_048_576)} MB)`));
+setInterval(() => void clearStaleParts(files), 60 * 60_000).unref();
 
 // Billing by the clock: last month's drafts and the reminders that are due (ADR 0029). BILLING_JOB=off stops it.
 if (process.env.BILLING_JOB !== "off") startBillingJob(pool, mailer, process.env.PUBLIC_APP_URL);
