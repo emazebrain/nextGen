@@ -37,3 +37,19 @@ that never finished were kept for good, and joining a finished upload needed roo
 - The compressed file replaces the original; the original is not kept on the server.
 - Videos uploaded before this are not re-compressed. Uploading one again compresses it.
 - Mediabunny is MPL-2.0 and is loaded only on the video upload screen.
+
+## Amendment (2026-12-01): WebM when the browser cannot make an MP4
+
+The first large upload on the hosted system was sent uncompressed: the system admin's browser has no H.264 (or AAC)
+encoder, which depends on what the computer's system offers. Every browser with a video encoder can encode VP9 or VP8
+with Opus, so:
+
+- MP4 (H.264 + AAC) is still made wherever the browser can.
+- Otherwise the video is made a **WebM (VP9, else VP8, with Opus)** at the same size and bitrate, and the dialog says
+  so, with the cost: iPhones and iPads play WebM only from iOS 17.4.
+- The original is sent only when the browser cannot read the file, has no encoder at all, or the result is no
+  smaller. The dialog now tells these apart.
+
+A 200 MB original is slow for every family; a WebM a fraction of the size fails only on old Apple devices. To serve
+those too, upload from a browser that can encode H.264 (Chrome or Edge on Windows or macOS, Safari).
+

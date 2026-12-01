@@ -22,7 +22,9 @@ export interface UploadJob {
   /** Set once compressing is over: what is being sent, and whether it was made smaller. */
   finalBytes: number | null;
   compressed: boolean | null;
-  keptReason: "unsupported" | "small_already" | "not_smaller" | "failed" | null;
+  keptReason: "unsupported" | "cant_read" | "cant_encode" | "small_already" | "not_smaller" | "failed" | null;
+  /** Set when the compressed file is a WebM, which older iPhones and iPads do not play. */
+  webm: boolean;
   sentBytes: number;
   part: number;
   parts: number;
@@ -31,7 +33,7 @@ export interface UploadJob {
 }
 
 export const newUploadJob = (file: File, skip: UploadStage[]): UploadJob => ({
-  fileName: file.name, stage: "saving", skip, fraction: null, originalBytes: file.size, finalBytes: null, compressed: null, keptReason: null, sentBytes: 0, part: 0, parts: 0, error: null,
+  fileName: file.name, stage: "saving", skip, fraction: null, originalBytes: file.size, finalBytes: null, compressed: null, keptReason: null, webm: false, sentBytes: 0, part: 0, parts: 0, error: null,
 });
 
 const mb = (bytes: number) => (bytes >= 1_048_576 * 100 ? Math.round(bytes / 1_048_576) : Math.round((bytes / 1_048_576) * 10) / 10);
@@ -86,7 +88,7 @@ export function VideoUploadDialog({ job, onCancel, onClose }: { job: UploadJob |
                     {t(`videos.up.stage.${s}` as MessageId)}
                     {state === "now" && pct !== null ? <span className="emb-tnum"> · {pct}%</span> : null}
                     {s === "compressing" && job.compressed === true && job.finalBytes !== null ? (
-                      <span className="app-muted"> · {t("videos.up.smaller", { from: mb(job.originalBytes), to: mb(job.finalBytes) })}</span>
+                      <span className="app-muted"> · {t("videos.up.smaller", { from: mb(job.originalBytes), to: mb(job.finalBytes) })}{job.webm ? ` · ${t("videos.up.webm")}` : ""}</span>
                     ) : null}
                     {s === "compressing" && job.compressed === false && job.keptReason ? <span className="app-muted"> · {t(`videos.up.kept.${job.keptReason}` as MessageId)}</span> : null}
                     {s === "uploading" && state === "now" && job.finalBytes ? (
