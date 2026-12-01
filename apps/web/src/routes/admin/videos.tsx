@@ -15,6 +15,7 @@ import { useTitle } from "../../lib/title.ts";
 import { LoadError } from "../shared.tsx";
 import { RegionTagPicker, useRegionChip, useRegionTree } from "./RegionPicker.tsx";
 import { compressVideo } from "../../api/videoCompress.ts";
+import { useStorageCheck } from "../../api/upload.ts";
 import { VideoUploadDialog, newUploadJob, type UploadJob } from "./video-upload-dialog.tsx";
 
 const AGES = Array.from({ length: 16 }, (_, i) => i + 3);
@@ -57,6 +58,27 @@ export function formatDuration(s: number | null) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
+/**
+ * How much room the server has for uploaded files. A warning when a large video may not fit, so the reason for a
+ * failed upload is on the screen before it is tried.
+ */
+function StorageLine() {
+  const t = useT();
+  const me = useMe();
+  const q = useStorageCheck(!!me.data?.is_platform_admin);
+  const st = q.data?.storage;
+  if (!st || st.free_bytes === null) return null;
+  const gb = (n: number) => Math.round((n / 1_073_741_824) * 10) / 10;
+  const low = st.free_bytes < 1.5 * 1_073_741_824;
+  const text = t("videos.storage", { free: gb(st.free_bytes), total: gb(st.total_bytes ?? 0), used: gb(st.files_bytes) });
+  if (!low) return <p className="app-muted">{text}</p>;
+  return (
+    <Alert tone={st.free_bytes < 200 * 1_048_576 ? "danger" : "warning"}>
+      {text} {t("videos.storageLow")}
+    </Alert>
+  );
+}
+
 export function VideosAdminPage() {
   const t = useT();
   const me = useMe();
@@ -90,6 +112,7 @@ export function VideosAdminPage() {
           </Button>
         }
       />
+      <StorageLine />
       {videos.isPending ? (
         <MazeLoader label={t("common.loading")} />
       ) : videos.isError ? (
@@ -307,6 +330,7 @@ export function VideoEditorPage() {
     <div className="app-page">
       <PageHeader title={t(id ? "videos.edit" : "videos.add")} eyebrow={<Link to="/admin/videos">{t("videos.title")}</Link>} />
       <TemporaryFilesNotice />
+      <StorageLine />
       <VideoUploadDialog job={job} onCancel={() => aborter.current?.abort()} onClose={() => setJob(null)} />
       <form className="video-editor" onSubmit={onSubmit} noValidate>
         {error && <Alert tone="danger">{error}</Alert>}

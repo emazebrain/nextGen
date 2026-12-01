@@ -72,5 +72,16 @@ function sendPart(url: string, blob: Blob, onLoaded: (bytes: number) => void, si
   });
 }
 
+export interface StorageCheck {
+  durable: boolean;
+  /** Room on the server's disk; null where the host does not say. */
+  storage: { total_bytes: number | null; free_bytes: number | null; files_bytes: number; parts_bytes: number; parts_count: number } | null;
+  /** The kind of the last unexpected failures since the server started (no message text). */
+  recent_errors?: Array<{ at: string; route: string; method: string; name: string; code: string | null }>;
+}
+/** For the platform admin: how much room the server has for uploads. */
+export const useStorageCheck = (enabled: boolean) =>
+  useQuery({ queryKey: ["files-check"], queryFn: ({ signal }) => apiGet<StorageCheck>("/v1/files/check", { signal }), enabled, staleTime: 60_000 });
+
 /** Whether the server keeps uploaded files for good. While it does not, the upload screens say so. */
 export const useFilesStatus = () => useQuery({ queryKey: ["files-status"], queryFn: ({ signal }) => apiGet<{ durable: boolean }>("/v1/files/status", { signal }), staleTime: 5 * 60_000 });

@@ -670,6 +670,8 @@
   "videos.fileReplace": "בחרו קובץ רק כדי להחליף את הקיים (המכשירים יורידו את הגרסה החדשה).",
   "videos.uploading": "מעלה את הסרטון",
   "videos.uploadingPct": "מעלה… {pct}%",
+  "videos.storage": "אחסון בשרת: {free, number} GB פנויים מתוך {total, number} GB. הקבצים שהועלו תופסים {used, number} GB.",
+  "videos.storageLow": "ייתכן שסרטון גדול לא ייכנס. מחקו סרטונים שכבר אין בהם צורך, או הוסיפו אחסון בשרת.",
   "videos.up.title": "העלאת הסרטון",
   "videos.up.failed": "הסרטון לא הועלה",
   "videos.up.mb": "{mb, number} MB",
