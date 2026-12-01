@@ -39,6 +39,7 @@ import { useTitle } from "../../lib/title.ts";
 import { LoadError } from "../shared.tsx";
 import { Lines, routerLink, useMoney } from "./billing.tsx";
 import { BackLink, NoticeBar, useFlash } from "./common.tsx";
+import { PlanSection } from "./billing-account.tsx";
 
 const STATUS_TONE: Record<StatementStatus, ChipTone> = { draft: "neutral", issued: "brand", partly_paid: "warning", overdue: "danger", paid: "success", void: "neutral" };
 export const METHODS: PaymentMethod[] = ["bank_transfer", "card", "cheque", "cash", "other"];
@@ -386,6 +387,7 @@ export function BillingStatementPage() {
               </>
             ) : null}
             <StatusChip status={s.status} />
+            {s.on_plan ? <> <Chip tone="brand">{t("billing.plan.title")}</Chip></> : null}
             {s.due_date ? <> · {t("billing.st.dueOn", { date: day(s.due_date) })}</> : null}
           </>
         }
@@ -566,6 +568,8 @@ export function BillingStatementPage() {
           )}
         </div>
       )}
+
+      {s.state === "issued" && (s.balance_cents > 0 || s.plan) && <PlanSection s={s} plan={s.plan ?? null} onNotice={setNotice} />}
 
       <ConfirmDialog
         open={dialog === "issue"}

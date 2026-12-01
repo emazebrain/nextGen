@@ -1182,6 +1182,8 @@ async function handle(path: string, method: string, q: URLSearchParams, body: Re
     }
     if (path === "/v1/admin/billing/settings" && method === "GET")
       return json({ settings: { first_billed_month: "2027-01", payment_instructions: "Bank transfer to the synthetic account.", remind_before_days: 3, overdue_after_days: 1, follow_up_days: 7, final_notice_days: 14, restrict_days: 21 } });
+    if (/^\/v1\/admin\/billing\/clinics\/[^/]+\/account$/.test(path) && method === "GET")
+      return json({ state: path.includes("bc-1") ? "restricted" : "active", events: path.includes("bc-1") ? [{ id: "e1", state: "restricted", reason: "Two statements unpaid, no reply to the final notice", created_at: new Date().toISOString(), created_by: "Yael Bar" }] : [] });
     if (path === "/v1/admin/billing/follow-up" && method === "GET") {
       const row = (c: (typeof clinics)[number], days: number, last: object | null) => ({
         clinic_id: c.clinic_id, clinic_name: c.clinic_name, organization_name: c.organization_name, contact_name: "Synthetic Bookkeeper", contact_phone: "+972 50 000 0000",
@@ -1202,7 +1204,9 @@ async function handle(path: string, method: string, q: URLSearchParams, body: Re
     const foundSt = oneSt && all.find((x) => x.id === oneSt[1]);
     if (foundSt && method === "GET") {
       const days = Array.from({ length: 8 }, (_, i) => ({ day: `${month}-${String(i * 3 + 2).padStart(2, "0")}`, sessions: 3 + (i % 4), minutes: Math.round((foundSt.counts.minutes ?? 0) / 8) }));
-      return json({ statement: { ...foundSt, ...parts(foundSt), days, notices: foundSt.state === "issued" ? [{ kind: "issued", to_email: "books@synthetic.test", delivered: true, created_at: `${month}-28T09:00:00Z` }] : [] } });
+      const third = Math.floor(foundSt.balance_cents / 3);
+      const plan = foundSt.status === "partly_paid" ? { id: "pl1", created_at: new Date().toISOString(), instalments: [0, 1, 2].map((i) => ({ due_date: `2027-0${i + 1}-15`, amount_cents: i === 2 ? foundSt.balance_cents - 2 * third : third, paid: false, late: false })) } : null;
+      return json({ statement: { ...foundSt, on_plan: !!plan, plan, ...parts(foundSt), days, notices: foundSt.state === "issued" ? [{ kind: "issued", to_email: "books@synthetic.test", delivered: true, created_at: `${month}-28T09:00:00Z` }] : [] } });
     }
     if (method !== "GET") return json({ ok: true });
   }

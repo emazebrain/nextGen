@@ -11,6 +11,7 @@ import { useT, type MessageId } from "../../i18n/index.tsx";
 import { useMoney } from "./billing.tsx";
 import { useDay } from "./billing-statements.tsx";
 import type { Notice } from "./common.tsx";
+import { AccountChip } from "./billing-account.tsx";
 
 const OUTCOMES: ContactOutcome[] = ["no_answer", "promised", "disputes", "plan_requested", "paid", "other"];
 const CHANNELS: ContactChannel[] = ["call", "email", "message", "other"];
@@ -29,6 +30,7 @@ function ClinicRows({ rows }: { rows: FollowUpClinic[] }) {
               <bdi>{c.clinic_name}</bdi>
             </Link>
             {c.repeated ? <> <Chip tone="danger">{t("billing.follow.repeated")}</Chip></> : null}
+            {c.account_state && c.account_state !== "active" ? <> <AccountChip state={c.account_state} /></> : null}
             {c.contact_phone ? (
               <span className="app-muted">
                 {" · "}
@@ -58,7 +60,8 @@ export function FollowUpCard({ onNotice }: { onNotice: (n: Notice) => void }) {
   const q = useFollowUp();
   const send = useSendReminders();
   const f = q.data;
-  if (!f || (f.reminders.length === 0 && f.to_call.length === 0 && f.awaiting_decision.length === 0)) return null;
+  const clear = f?.can_reactivate ?? [];
+  if (!f || (f.reminders.length === 0 && f.to_call.length === 0 && f.awaiting_decision.length === 0 && clear.length === 0)) return null;
   const kinds = (["reminder", "overdue", "final"] as const).map((k) => [k, f.reminders.filter((r) => r.kind === k).length] as const).filter(([, n]) => n > 0);
   return (
     <Card as="section" labelledBy="billing-follow-title">
@@ -90,6 +93,22 @@ export function FollowUpCard({ onNotice }: { onNotice: (n: Notice) => void }) {
           <h3 className="app-cardtitle">{t("billing.follow.decision", { count: f.awaiting_decision.length })}</h3>
           <p className="app-muted">{t("billing.follow.decisionHint")}</p>
           <ClinicRows rows={f.awaiting_decision} />
+        </>
+      )}
+      {clear.length > 0 && (
+        <>
+          <h3 className="app-cardtitle">{t("billing.follow.reactivate", { count: clear.length })}</h3>
+          <p className="app-muted">{t("billing.follow.reactivateHint")}</p>
+          <ul className="plainlist billing-people">
+            {clear.map((c) => (
+              <li key={c.clinic_id} className="billing-people__row">
+                <Link to={`/admin/billing/clinics/${c.clinic_id}`}>
+                  <bdi>{c.clinic_name}</bdi>
+                </Link>
+                <AccountChip state={c.account_state} />
+              </li>
+            ))}
+          </ul>
         </>
       )}
       {f.to_call.length > 0 && (

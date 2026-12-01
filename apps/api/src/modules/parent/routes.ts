@@ -264,7 +264,8 @@ export function parentRoutes(servicePool: pg.Pool, tickets?: TicketSigner) {
 
       // Sessions are paused while the clinic's account is suspended; the family is not told why.
       const paused = (await db.query<{ paused: boolean }>(`SELECT app.clinic_account_state(p.clinic_id) = 'suspended' AS paused FROM app.patient p WHERE p.id = $1`, [childId])).rows[0]?.paused ?? false;
-      return { upcoming, recent, paused };
+      // Nothing can be started or skipped while paused.
+      return { upcoming: paused ? upcoming.map((u) => ({ ...u, startable: false, skippable: false })) : upcoming, recent, paused };
     });
 
     if (!data) return c.json({ error: "not_found" }, 404);

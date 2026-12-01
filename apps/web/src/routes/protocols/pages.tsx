@@ -577,7 +577,7 @@ function AssignForm({ patientId, patientName, template, onBack }: { patientId: s
         state: { flashText: t("assign.done", { date: first ? intl.formatDate(calendarDate(first), { weekday: "long", day: "numeric", month: "long" }) : "" }) },
       });
     } catch (err) {
-      setError(err instanceof ApiError && err.code === "already_assigned" ? t("assign.already", { name: patientName }) : t("errors.generic"));
+      setError(err instanceof ApiError && err.code === "already_assigned" ? t("assign.already", { name: patientName }) : err instanceof ApiError && err.code === "clinic_restricted" ? t("account.blocked.protocols") : t("errors.generic"));
     }
   };
 

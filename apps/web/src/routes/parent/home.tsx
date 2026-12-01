@@ -1,7 +1,7 @@
 /** Parent kids page — list of children with upcoming sessions (§5.10). */
 import { Link } from "react-router";
 import { useIntl } from "react-intl";
-import { Card, EmptyState, MazeLoader, PageHeader } from "@emb/ui";
+import { Alert, Card, EmptyState, MazeLoader, PageHeader } from "@emb/ui";
 import { CalendarDays, ChevronRight, Users } from "lucide-react";
 import { useT } from "../../i18n/index.tsx";
 import { useTitle } from "../../lib/title.ts";
@@ -67,6 +67,7 @@ function ChildCard({ childId, name, givenName, clinicName, therapists }: { child
         {sessions.isPending && <MazeLoader label={t("common.loading")} />}
         {sessions.isError && <p className="app-muted" role="alert">{t("parent.sessionsFailed")}</p>}
 
+        {sessions.data?.paused && <Alert tone="info">{t("parent.paused")}</Alert>}
         {ready.length > 0 && (
           <ul className="plainlist parent-kid__sessions">
             {ready.map((s) => (

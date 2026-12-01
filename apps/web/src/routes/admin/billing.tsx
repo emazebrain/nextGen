@@ -30,6 +30,7 @@ import { LoadError } from "../shared.tsx";
 import { BackLink, NoticeBar, useFlash } from "./common.tsx";
 import { DraftsBar, ReceivablesCards, StatementsCard, StatusChip } from "./billing-statements.tsx";
 import { ContactLogCard, FollowUpCard } from "./billing-follow-up.tsx";
+import { AccountCard, AccountChip } from "./billing-account.tsx";
 
 export const routerLink = ({ href, className, children }: { href: string; className: string; children: React.ReactNode }) => (
   <Link to={href} className={className}>
@@ -155,7 +156,13 @@ export function BillingOverviewPage() {
     { id: "minutes", header: t("billing.col.minutes"), numeric: true, cell: (c) => money.int(c.usage.minutes) },
     { id: "home", header: t("billing.col.home"), numeric: true, cell: (c) => money.int(c.usage.home_accounts) },
     { id: "amount", header: t("billing.col.amount"), numeric: true, cell: (c) => <strong>{money.cents(c.total_cents)}</strong> },
-    { id: "state", header: t("billing.col.state"), cell: (c) => (c.statement ? <StatusChip status={c.statement.status} /> : <BilledChip clinic={c} />) },
+    { id: "state", header: t("billing.col.state"), cell: (c) => (
+        <>
+          {c.statement ? <StatusChip status={c.statement.status} /> : <BilledChip clinic={c} />}
+          {c.account_state && c.account_state !== "active" ? <> <AccountChip state={c.account_state} /></> : null}
+        </>
+      ),
+    },
   ];
   const billedTotal = (list.data?.clinics ?? []).filter((c) => c.billed).reduce((s, c) => s + c.total_cents, 0);
   const allTotal = (list.data?.clinics ?? []).filter((c) => !c.not_billed).reduce((s, c) => s + c.total_cents, 0);
@@ -337,6 +344,7 @@ export function BillingClinicPage() {
         </Card>
       </div>
       <StatementsCard clinic={id} />
+      <AccountCard clinic={id} onNotice={setNotice} />
       <ContactLogCard clinic={id} onNotice={setNotice} />
       {c.days.length > 0 && (
         <Card as="section" labelledBy="billing-days-title">

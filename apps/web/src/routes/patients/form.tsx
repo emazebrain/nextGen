@@ -139,6 +139,7 @@ function PatientFormPage({ existing }: { existing?: PatientDetail }) {
       }
     } catch (err) {
       if (err instanceof ApiError && err.code === "possible_duplicate") setDuplicate(true);
+      else if (err instanceof ApiError && err.code === "clinic_restricted") setErrors({ form: "account.blocked.patients" });
       else if (err instanceof ApiError && err.status === 400) setErrors({ ...issuesToErrors(err.issues), form: "errors.fieldsInvalid" });
       else if (err instanceof ApiError && err.status === 403) setErrors({ form: "errors.forbidden" });
       else setErrors({ form: err instanceof ApiError && err.status === 0 ? "errors.network" : "errors.generic" });

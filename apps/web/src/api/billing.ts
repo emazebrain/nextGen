@@ -45,6 +45,7 @@ export interface ClinicMonth {
   visible_to_clinic: boolean;
   /** No automatic emails to this clinic until this day has passed. "YYYY-MM-DD" */
   reminders_paused_until?: string | null;
+  account_state?: AccountState;
   month: string;
   /** The system bills this clinic for this month (not switched off, and not before the first billed month). */
   billed: boolean;
@@ -189,6 +190,8 @@ export interface Statement {
   credit_cents: number;
   balance_cents: number;
   days_overdue: number;
+  /** A payment plan is live: the due date is its next unpaid instalment. */
+  on_plan?: boolean;
   vat_number: string | null;
   calculated_at: string;
   issued_at: string | null;
@@ -206,6 +209,7 @@ export interface StatementDetail extends Statement {
   therapists: Array<{ user_id: string; full_name: string; first_day: string }>;
   payments: Payment[];
   credits: Credit[];
+  plan?: PaymentPlan | null;
   /** More time given, oldest first. */
   extensions?: Array<{ due_date: string; reason: string; created_at: string }>;
 }
@@ -267,6 +271,30 @@ export const useRecordPayment = (id: string) =>
 export const useReversePayment = () => useBillingMutation((payment: string) => apiSend<{ ok: true }>("POST", `/v1/admin/billing/payments/${payment}/reverse`, {}));
 export const useAddCredit = (id: string) => useBillingMutation((body: { amount_cents: number; reason: string }) => apiSend<{ id: string }>("POST", `/v1/admin/billing/statements/${id}/credits`, body));
 
+export type AccountState = "active" | "restricted" | "suspended";
+export interface PaymentPlan {
+  id: string;
+  created_at: string;
+  instalments: Array<{ due_date: string; amount_cents: number; paid: boolean; late: boolean }>;
+}
+export function useClinicAccount(clinic: string) {
+  return useQuery({
+    queryKey: [...key, "account", clinic],
+    queryFn: ({ signal }) => apiGet<{ state: AccountState; events: Array<{ id: string; state: AccountState; reason: string; created_at: string; created_by: string | null }> }>(`/v1/admin/billing/clinics/${clinic}/account`, { signal }),
+    enabled: !!clinic,
+  });
+}
+export function useSetAccount(clinic: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { state: AccountState; reason: string }) => apiSend<{ ok: true }>("POST", `/v1/admin/billing/clinics/${clinic}/account`, body),
+    // The staff-facing state lives under another key.
+    onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: key }), qc.invalidateQueries({ queryKey: ["billing"] })]),
+  });
+}
+export const useMakePlan = (id: string) => useBillingMutation((instalments: Array<{ due_date: string; amount_cents: number }>) => apiSend<{ id: string }>("POST", `/v1/admin/billing/statements/${id}/plan`, { instalments }));
+export const useEndPlan = (id: string) => useBillingMutation((reason: string) => apiSend<{ ok: true }>("POST", `/v1/admin/billing/statements/${id}/plan/end`, { reason }));
+
 // ── Follow-up (phase 3) ────────────────────────────────────────────────
 export type ContactOutcome = "no_answer" | "promised" | "disputes" | "plan_requested" | "paid" | "other";
 export type ContactChannel = "call" | "email" | "message" | "other";
@@ -281,12 +309,15 @@ export interface FollowUpClinic {
   days_overdue: number;
   /** Two or more statements are late. */
   repeated: boolean;
+  account_state?: AccountState;
   last_contact: { contacted_on: string; outcome: ContactOutcome; promised_date: string | null } | null;
 }
 export interface FollowUp {
   reminders: Array<{ statement_id: string; clinic_id: string; clinic_name: string; kind: "reminder" | "overdue" | "final"; month: string; balance_cents: number; days_overdue: number }>;
   to_call: FollowUpClinic[];
   awaiting_decision: FollowUpClinic[];
+  /** Restricted or suspended, with nothing overdue any more. */
+  can_reactivate?: Array<{ clinic_id: string; clinic_name: string; account_state: AccountState }>;
 }
 export interface ContactEntry {
   id: string;
@@ -376,6 +407,15 @@ export function useSaveBillingContact(clinic: string | null) {
   return useMutation({
     mutationFn: (body: { contact_name: string; contact_email: string; contact_phone: string }) => apiSend<{ ok: true }>("PUT", `/v1/billing/contact?clinic=${clinic}`, body),
     onSuccess: () => qc.invalidateQueries({ queryKey: clinicKey }),
+  });
+}
+/** What is paused at the clinic, for its own staff. "active" while unknown. */
+export function useAccountState(clinic: string | null) {
+  return useQuery({
+    queryKey: [...clinicKey, "account", clinic],
+    queryFn: ({ signal }) => apiGet<{ state: AccountState }>(`/v1/billing/account?clinic=${clinic}`, { signal }).then((r) => r.state),
+    enabled: !!clinic,
+    staleTime: 60_000,
   });
 }
 /** For the protocol form: would home use add an at-home account to this month's bill? Always false where billing is not shown. */

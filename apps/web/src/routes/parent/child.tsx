@@ -5,7 +5,7 @@
  */
 import { Link, useParams } from "react-router";
 import { useIntl } from "react-intl";
-import { Card, EmptyState, MazeLoader, PageHeader } from "@emb/ui";
+import { Alert, Card, EmptyState, MazeLoader, PageHeader } from "@emb/ui";
 import { ArrowLeft, CalendarDays, Users } from "lucide-react";
 import { useT } from "../../i18n/index.tsx";
 import { useTitle } from "../../lib/title.ts";
@@ -58,6 +58,7 @@ export function ParentChildPage() {
         <h2 className="app-cardtitle">{t("parent.sessionsTitle")}</h2>
         {sessions.isPending && <MazeLoader label={t("common.loading")} />}
         {sessions.isError && <p className="app-muted" role="alert">{t("parent.sessionsFailed")}</p>}
+        {sessions.data?.paused && <Alert tone="info">{t("parent.paused")}</Alert>}
         {sessions.isSuccess && upcoming.length === 0 && <p className="app-muted">{t("parent.noProgram")}</p>}
         {upcoming.length > 0 && <ParentSessionPager childId={id} sessions={upcoming} />}
       </Card>

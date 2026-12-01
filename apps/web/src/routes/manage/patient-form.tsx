@@ -126,7 +126,7 @@ function PatientFormInner({
       });
     } catch (err) {
       if (err instanceof ApiError && err.code === "possible_duplicate") setDuplicate(true);
-      else setErrors({ form: saveError(err) });
+      else setErrors({ form: err instanceof ApiError && err.code === "clinic_restricted" ? "account.blocked.patients" : saveError(err) });
     }
   };
 

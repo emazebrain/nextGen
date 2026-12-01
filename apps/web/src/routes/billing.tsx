@@ -7,12 +7,13 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { Download, Home, Printer, ReceiptText } from "lucide-react";
 import { Alert, Button, Card, DataList, EmptyState, MazeLoader, PageHeader, TextField, type Column } from "@emb/ui";
-import { thisMonth, useClinicBilling, useClinicStatement, useHomeAccounts, useHomeNotice, useSaveBillingContact, type ClinicBilling, type ClinicStatementDetail, type HomeAccount, type Statement } from "../api/billing.ts";
+import { thisMonth, useAccountState, useClinicBilling, useClinicStatement, useHomeAccounts, useHomeNotice, useSaveBillingContact, type ClinicBilling, type ClinicStatementDetail, type HomeAccount, type Statement } from "../api/billing.ts";
 import { useT } from "../i18n/index.tsx";
 import { useClinic } from "../lib/clinic.tsx";
 import { useTitle } from "../lib/title.ts";
 import { Lines, MonthSwitch, routerLink, useMoney } from "./admin/billing.tsx";
 import { Balance, MoneyList, StatusChip, useDay } from "./admin/billing-statements.tsx";
+import { PlanList } from "./admin/billing-account.tsx";
 import { BackLink, NoticeBar, useFlash } from "./admin/common.tsx";
 import { LoadError, TherapistOf } from "./shared.tsx";
 
@@ -58,6 +59,35 @@ export function BillingNotice({ show }: { show: "ready" | "overdue" }) {
       {late.length
         ? t("cbilling.notice.overdue", { month: money.month(first.month), amount: money.cents(first.balance_cents), date: day(first.due_date) })
         : t("cbilling.notice.ready", { month: money.month(first.month), amount: money.cents(first.balance_cents), date: day(first.due_date) })}
+    </Alert>
+  );
+}
+
+/**
+ * On every page, for the clinic's staff, while its account is restricted or suspended. Managers are told it is about
+ * an unpaid statement, with a link when they are shown billing; therapists are told only what is paused.
+ */
+export function AccountBanner() {
+  const t = useT();
+  const { clinicId, isManager } = useClinic();
+  const state = useAccountState(clinicId);
+  const billing = useClinicBilling(clinicId, isManager);
+  if (!state.data || state.data === "active") return null;
+  const suspended = state.data === "suspended";
+  return (
+    <Alert
+      tone={suspended ? "danger" : "warning"}
+      {...(isManager && billing.data?.visible
+        ? {
+            action: (
+              <Link to="/billing" className="emb-btn emb-btn--secondary">
+                {t("cbilling.title")}
+              </Link>
+            ),
+          }
+        : {})}
+    >
+      {t(isManager ? (suspended ? "account.suspended.manager" : "account.restricted.manager") : suspended ? "account.suspended.staff" : "account.restricted.staff")}
     </Alert>
   );
 }
@@ -335,6 +365,12 @@ export function ClinicStatementPage() {
             {t("billing.pay.title")}
           </h2>
           <MoneyList payments={s.payments} credits={s.credits} />
+          {s.plan && (
+            <>
+              <h3 className="app-cardtitle">{t("billing.plan.title")}</h3>
+              <PlanList plan={s.plan} />
+            </>
+          )}
           {s.payment_instructions && s.state === "issued" && s.balance_cents > 0 && (
             <>
               <h3 className="app-cardtitle">{t("cbilling.howToPay")}</h3>

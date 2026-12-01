@@ -31,7 +31,7 @@ import { apiGet } from "../api/http.ts";
 import { authClient } from "../api/auth.ts";
 import type { Me } from "../api/queries.ts";
 import { useClinicBilling } from "../api/billing.ts";
-import { BillingNotice } from "../routes/billing.tsx";
+import { AccountBanner, BillingNotice } from "../routes/billing.tsx";
 import { useT, type MessageId } from "../i18n/index.tsx";
 import { useClinic } from "../lib/clinic.tsx";
 import { useIdleTimeout } from "../lib/idle.ts";
@@ -262,6 +262,7 @@ export function ClinicShell({ me }: { me: Me }) {
       <OfflineBanner />
       {!location.pathname.startsWith("/billing") && !location.pathname.startsWith("/admin") && (
         <div className="billing-banner">
+          <AccountBanner />
           <BillingNotice show="overdue" />
         </div>
       )}

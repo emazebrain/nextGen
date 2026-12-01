@@ -138,6 +138,8 @@ export interface HomePlannedSession {
 
 export interface ChildSessions {
   upcoming: HomePlannedSession[];
+  /** The clinic has paused sessions for now; nothing can be started. No reason is given to the family. */
+  paused?: boolean;
   recent: HomePlannedSession[];
 }
 

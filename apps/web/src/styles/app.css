@@ -4885,3 +4885,7 @@ a.gamecard:hover {
 .billing-banner:not(:empty) {
   margin-block-end: var(--space-4);
 }
+.billing-page .billing-people,
+.billing-page .billing-actions__buttons {
+  margin-block: var(--space-2);
+}
