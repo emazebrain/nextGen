@@ -28,7 +28,7 @@ type Run = <T>(c: C, fn: (db: pg.PoolClient) => Promise<T>) => Promise<T>;
  */
 export const STATEMENT_COLS = `s.id, s.clinic_id, to_char(s.month, 'YYYY-MM') AS month, s.state, s.number, s.package_name, s.price, s.terms_days, s.counts, s.total_cents,
        s.vat_number, s.calculated_at, s.issued_at, to_char(m.due, 'YYYY-MM-DD') AS due_date, to_char(s.due_date, 'YYYY-MM-DD') AS first_due_date, s.voided_at, s.void_reason,
-       m.paid_cents, m.credit_cents, (s.total_cents - m.paid_cents - m.credit_cents) AS balance_cents,
+       m.on_plan, m.paid_cents, m.credit_cents, (s.total_cents - m.paid_cents - m.credit_cents) AS balance_cents,
        CASE WHEN s.state <> 'issued' THEN s.state
             WHEN s.total_cents - m.paid_cents - m.credit_cents <= 0 THEN 'paid'
             WHEN m.due < current_date THEN 'overdue'
@@ -38,8 +38,33 @@ export const STATEMENT_COLS = `s.id, s.clinic_id, to_char(s.month, 'YYYY-MM') AS
 export const STATEMENT_MONEY = `CROSS JOIN LATERAL (
          SELECT COALESCE((SELECT sum(p.amount_cents) FROM app.billing_payment p WHERE p.statement_id = s.id), 0)::int AS paid_cents,
                 COALESCE((SELECT sum(k.amount_cents) FROM app.billing_credit k WHERE k.statement_id = s.id), 0)::int AS credit_cents,
-                -- The due date that counts: the newest "more time" given, else the statement's own.
-                COALESCE((SELECT e.due_date FROM app.billing_due_extension e WHERE e.statement_id = s.id ORDER BY e.created_at DESC LIMIT 1), s.due_date) AS due) m`;
+                -- The due date that counts: the next unpaid instalment of a payment plan, else the newest "more time"
+                -- given, else the statement's own (app.statement_due, migration 0057).
+                app.statement_due(s.id) AS due,
+                EXISTS (SELECT 1 FROM app.billing_plan pl WHERE pl.statement_id = s.id AND pl.ended_at IS NULL) AS on_plan) m`;
+
+/** The live payment plan of a statement, with which instalments the payments so far cover. Null when there is none. */
+export async function loadPlan(db: pg.PoolClient, statementId: string) {
+  const plan = (await db.query<{ id: string; created_at: string; paid_since: number }>(
+    `SELECT pl.id, pl.created_at,
+            (COALESCE((SELECT sum(p.amount_cents) FROM app.billing_payment p WHERE p.statement_id = pl.statement_id), 0)
+           + COALESCE((SELECT sum(k.amount_cents) FROM app.billing_credit k WHERE k.statement_id = pl.statement_id), 0) - pl.paid_before_cents)::int AS paid_since
+       FROM app.billing_plan pl WHERE pl.statement_id = $1 AND pl.ended_at IS NULL`,
+    [statementId],
+  )).rows[0];
+  if (!plan) return null;
+  const rows = (await db.query<{ due_date: string; amount_cents: number; late: boolean }>(
+    `SELECT to_char(due_date, 'YYYY-MM-DD') AS due_date, amount_cents, due_date < current_date AS late FROM app.billing_plan_instalment WHERE plan_id = $1 ORDER BY due_date`,
+    [plan.id],
+  )).rows;
+  let covered = 0;
+  const instalments = rows.map((x) => {
+    covered += x.amount_cents;
+    const paid = plan.paid_since >= covered;
+    return { due_date: x.due_date, amount_cents: x.amount_cents, paid, late: !paid && x.late };
+  });
+  return { id: plan.id, created_at: plan.created_at, instalments };
+}
 
 export const LINE_COLS = `id, kind, description, quantity, unit, from_minute, to_minute, amount_cents`;
 export const PAYMENT_COLS = `p.id, p.statement_id, to_char(p.paid_on, 'YYYY-MM-DD') AS paid_on, p.amount_cents, p.method, p.reference, p.note, p.reverses, p.created_at,
@@ -230,7 +255,7 @@ export function statementAdminRoutes(r: Hono<Env>, run: Run, mailer: Mailer | un
     const credits = (await db.query(`SELECT ${CREDIT_COLS}, u.full_name AS created_by FROM app.billing_credit k LEFT JOIN app.app_user u ON u.id = k.created_by WHERE k.statement_id = $1 ORDER BY k.created_at`, [id])).rows;
     const notices = (await db.query(`SELECT kind, to_email, delivered, created_at FROM app.billing_notice WHERE statement_id = $1 ORDER BY created_at`, [id])).rows;
     const extensions = (await db.query(`SELECT to_char(e.due_date, 'YYYY-MM-DD') AS due_date, e.reason, e.created_at FROM app.billing_due_extension e WHERE e.statement_id = $1 ORDER BY e.created_at`, [id])).rows;
-    return { ...st, lines, therapists, days, payments, credits, notices, extensions };
+    return { ...st, lines, therapists, days, payments, credits, notices, extensions, plan: await loadPlan(db, id) };
   }
 
   r.get("/statements/:id", async (c) => {

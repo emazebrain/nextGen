@@ -536,6 +536,8 @@ export function orgAdminRoutes(pool: pg.Pool, auth: Auth, mailer: Mailer, public
         [input.clinic_id, orgId],
       );
       if (!clinicCheck.rows[0]) return { error: "clinic_not_in_organization" as const };
+      // A clinic whose account is restricted or suspended takes no new patients (migration 0056).
+      if ((await db.query<{ s: string }>(`SELECT app.clinic_account_state($1) AS s`, [input.clinic_id])).rows[0]!.s !== "active") return { error: "clinic_restricted" as const };
 
       // Verify therapist belongs to the same clinic (if provided)
       const therapistId = input.therapist_id ?? c.get("user").id;
@@ -573,7 +575,7 @@ export function orgAdminRoutes(pool: pg.Pool, auth: Auth, mailer: Mailer, public
     });
 
     if ("error" in result) {
-      if (result.error === "possible_duplicate") return c.json({ error: result.error }, 409);
+      if (result.error === "possible_duplicate" || result.error === "clinic_restricted") return c.json({ error: result.error }, 409);
       if (result.error === "clinic_not_in_organization") return c.json({ error: result.error }, 400);
       if (result.error === "therapist_not_in_clinic") return c.json({ error: result.error }, 400);
       return c.json({ error: result.error }, 400);

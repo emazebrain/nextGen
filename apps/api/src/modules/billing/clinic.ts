@@ -12,7 +12,7 @@ import { z } from "zod";
 import { withUser, type Env } from "../../context.ts";
 import { therapistsOf } from "../patients/therapists.ts";
 import { CLINIC_SQL, UUID, monthFor, monthStart, type ClinicRow } from "./routes.ts";
-import { CREDIT_COLS, LINE_COLS, PAYMENT_COLS, STATEMENT_COLS, STATEMENT_MONEY } from "./statements.ts";
+import { CREDIT_COLS, LINE_COLS, PAYMENT_COLS, STATEMENT_COLS, STATEMENT_MONEY, loadPlan } from "./statements.ts";
 
 type C = Context<Env>;
 const contactBody = z
@@ -98,7 +98,7 @@ export function billingClinicRoutes(pool: pg.Pool) {
       const instructions = (await db.query<{ t: string | null }>(`SELECT app.billing_payment_instructions($1) AS t`, [st.clinic_id])).rows[0]?.t ?? "";
       // More time given on this statement, with the reason.
       const extensions = (await db.query(`SELECT to_char(e.due_date, 'YYYY-MM-DD') AS due_date, e.reason, e.created_at FROM app.billing_due_extension e WHERE e.statement_id = $1 ORDER BY e.created_at`, [id])).rows;
-      return { ...st, lines, therapists, sessions, home, payments, credits, extensions, payment_instructions: instructions };
+      return { ...st, lines, therapists, sessions, home, payments, credits, extensions, plan: await loadPlan(db, id), payment_instructions: instructions };
     });
     return out ? c.json({ statement: out }) : c.json({ error: "not_found" }, 404);
   });
@@ -141,6 +141,18 @@ export function billingClinicRoutes(pool: pg.Pool) {
       return done;
     });
     return ok ? c.json({ ok: true }) : c.json({ error: "not_found" }, 404);
+  });
+
+  // What is paused at this clinic, for its own staff: "active", "restricted" (no new patients or protocols) or
+  // "suspended" (no sessions either). The state only; why is for the managers' Billing section.
+  r.get("/account", async (c) => {
+    const clinic = clinicOf(c);
+    if (!clinic) return c.json({ error: "invalid" }, 400);
+    const state = await run(c, async (db) => {
+      const member = (await db.query<{ ok: boolean }>(`SELECT app.has_clinic_role($1, ARRAY['therapist','assistant','clinic_manager','org_admin']::app.member_role[]) AS ok`, [clinic])).rows[0]!.ok;
+      return member ? (await db.query<{ s: string }>(`SELECT app.clinic_account_state($1) AS s`, [clinic])).rows[0]!.s : "active";
+    });
+    return c.json({ state });
   });
 
   // For the protocol form: would home use add an at-home account to this month's bill? No prices.

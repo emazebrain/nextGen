@@ -136,6 +136,8 @@ export function patientRoutes(pool: pg.Pool, mailer?: Mailer, publicAppUrl?: str
       if (!roles[0]?.staff) return { error: "forbidden" as const };
       const therapist = input.therapist_id ?? me;
       if (therapist !== me && !roles[0].manager) return { error: "forbidden" as const };
+      // A clinic whose account is restricted or suspended takes no new patients (migration 0056).
+      if ((await db.query<{ s: string }>(`SELECT app.clinic_account_state($1) AS s`, [input.clinic_id])).rows[0]!.s !== "active") return { error: "clinic_restricted" as const };
       if (!input.allow_duplicate) {
         const dup = await db.query<{ d: boolean }>(`SELECT app.patient_duplicate_exists($1,$2,$3,$4) AS d`, [
           input.clinic_id, input.given_name, input.family_name, input.date_of_birth,

@@ -29,6 +29,11 @@ const contactBody = z
   })
   .strict()
   .refine((b) => (b.outcome === "promised") === (b.promised_date !== undefined));
+const accountBody = z.object({ state: z.enum(["active", "restricted", "suspended"]), reason: z.string().trim().min(1).max(500) }).strict();
+const planBody = z
+  .object({ instalments: z.array(z.object({ due_date: z.string().regex(DAY), amount_cents: z.number().int().min(1).max(1_000_000_000) }).strict()).min(2).max(24) })
+  .strict();
+const endPlanBody = z.object({ reason: z.string().trim().min(1).max(500) }).strict();
 const extendBody = z.object({ due_date: z.string().regex(DAY), reason: z.string().trim().min(1).max(500) }).strict();
 
 export interface NoticeInput extends Omit<StatementEmail, "url"> {
@@ -107,9 +112,9 @@ export function followUpRoutes(r: Hono<Env>, run: Run, mailer: Mailer | undefine
       const { rows } = await db.query<{
         clinic_id: string; clinic_name: string; organization_name: string; contact_name: string | null; contact_phone: string | null;
         balance_cents: number; overdue_cents: number; days_overdue: number; overdue_statements: number; oldest_due: string;
-        last_on: string | null; last_outcome: string | null; last_promised: string | null; promise_ahead: boolean; settled: boolean;
+        last_on: string | null; last_outcome: string | null; last_promised: string | null; promise_ahead: boolean; settled: boolean; account_state: string;
       }>(
-        `SELECT cl.id AS clinic_id, cl.name AS clinic_name, o.name AS organization_name, b.contact_name, b.contact_phone,
+        `SELECT cl.id AS clinic_id, cl.name AS clinic_name, o.name AS organization_name, b.contact_name, b.contact_phone, COALESCE(b.account_state, 'active') AS account_state,
                 a.balance_cents, a.overdue_cents, a.days_overdue, a.overdue_statements, to_char(a.oldest_due, 'YYYY-MM-DD') AS oldest_due,
                 to_char(k.contacted_on, 'YYYY-MM-DD') AS last_on, k.outcome AS last_outcome, to_char(k.promised_date, 'YYYY-MM-DD') AS last_promised,
                 COALESCE(k.outcome = 'promised' AND k.promised_date >= current_date, false) AS promise_ahead,
@@ -128,11 +133,22 @@ export function followUpRoutes(r: Hono<Env>, run: Run, mailer: Mailer | undefine
       );
       const view = (x: (typeof rows)[number]) => ({
         clinic_id: x.clinic_id, clinic_name: x.clinic_name, organization_name: x.organization_name, contact_name: x.contact_name, contact_phone: x.contact_phone,
-        balance_cents: x.balance_cents, overdue_cents: x.overdue_cents, days_overdue: x.days_overdue, repeated: x.overdue_statements >= 2,
+        balance_cents: x.balance_cents, overdue_cents: x.overdue_cents, days_overdue: x.days_overdue, repeated: x.overdue_statements >= 2, account_state: x.account_state,
         last_contact: x.last_on ? { contacted_on: x.last_on, outcome: x.last_outcome, promised_date: x.last_promised } : null,
       });
+      // Restricted or suspended, with nothing overdue any more: offered for reactivation, never done automatically.
+      const clear = (
+        await db.query(
+          `SELECT cl.id AS clinic_id, cl.name AS clinic_name, b.account_state
+             FROM app.clinic_billing b JOIN app.clinic cl ON cl.id = b.clinic_id
+            WHERE b.account_state <> 'active'
+              AND NOT EXISTS (SELECT 1 FROM app.billing_statement s ${STATEMENT_MONEY} WHERE s.clinic_id = b.clinic_id AND s.state = 'issued' AND s.total_cents - m.paid_cents - m.credit_cents > 0 AND m.due < current_date)
+            ORDER BY lower(cl.name)`,
+        )
+      ).rows;
       return {
         reminders,
+        can_reactivate: clear,
         to_call: rows.filter((x) => !x.settled && x.days_overdue < cfg.restrict_days).map(view),
         // Past the last stage: restrict, give more time, or agree a plan. Never automatic.
         awaiting_decision: rows.filter((x) => x.days_overdue >= cfg.restrict_days && !x.promise_ahead).map(view),
@@ -189,6 +205,85 @@ export function followUpRoutes(r: Hono<Env>, run: Run, mailer: Mailer | undefine
       return row;
     });
     return out ? c.json(out, 201) : c.json({ error: "not_found" }, 404);
+  });
+
+  // Restrict, suspend or reactivate a clinic: the platform admin's decision, with a reason, effective at once.
+  r.post("/clinics/:id/account", async (c) => {
+    const id = c.req.param("id");
+    if (!UUID.test(id)) return c.json({ error: "not_found" }, 404);
+    const parsed = accountBody.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: "invalid" }, 400);
+    const out = await run(c, async (db) => {
+      if (!(await db.query(`SELECT 1 FROM app.clinic WHERE id = $1`, [id])).rows.length) return "not_found" as const;
+      const now = (await db.query<{ s: string }>(`SELECT app.clinic_account_state($1) AS s`, [id])).rows[0]!.s;
+      if (now === parsed.data.state) return "unchanged" as const;
+      await db.query(
+        `INSERT INTO app.clinic_billing (clinic_id, account_state) VALUES ($1, $2) ON CONFLICT (clinic_id) DO UPDATE SET account_state = EXCLUDED.account_state, updated_at = now()`,
+        [id, parsed.data.state],
+      );
+      await db.query(`INSERT INTO app.billing_account_event (clinic_id, state, reason, created_by) VALUES ($1, $2, $3, app.current_user_id())`, [id, parsed.data.state, parsed.data.reason]);
+      await db.query(`SELECT app.record_audit('update', 'clinic_account', $1, NULL, $1)`, [id]);
+      return "ok" as const;
+    });
+    if (out === "not_found") return c.json({ error: "not_found" }, 404);
+    if (out === "unchanged") return c.json({ error: "unchanged" }, 409);
+    return c.json({ ok: true });
+  });
+
+  r.get("/clinics/:id/account", async (c) => {
+    const id = c.req.param("id");
+    if (!UUID.test(id)) return c.json({ error: "not_found" }, 404);
+    const out = await run(c, async (db) => ({
+      state: (await db.query<{ s: string }>(`SELECT app.clinic_account_state($1) AS s`, [id])).rows[0]!.s,
+      events: (
+        await db.query(`SELECT e.id, e.state, e.reason, e.created_at, u.full_name AS created_by FROM app.billing_account_event e LEFT JOIN app.app_user u ON u.id = e.created_by WHERE e.clinic_id = $1 ORDER BY e.created_at DESC`, [id])
+      ).rows,
+    }));
+    return c.json(out);
+  });
+
+  // A payment plan: what is left to pay, split into dated instalments. Replaces a live plan, if there is one.
+  r.post("/statements/:id/plan", async (c) => {
+    const id = c.req.param("id");
+    if (!UUID.test(id)) return c.json({ error: "not_found" }, 404);
+    const parsed = planBody.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: "invalid" }, 400);
+    const items = [...parsed.data.instalments].sort((a, b) => a.due_date.localeCompare(b.due_date));
+    if (new Set(items.map((x) => x.due_date)).size !== items.length) return c.json({ error: "invalid" }, 400);
+    const out = await run(c, async (db) => {
+      const s = (await db.query<{ clinic_id: string; state: string; balance: number; paid: number; past: boolean }>(
+        `SELECT s.clinic_id, s.state, (s.total_cents - m.paid_cents - m.credit_cents) AS balance, (m.paid_cents + m.credit_cents) AS paid, $2::date < current_date AS past
+           FROM app.billing_statement s ${STATEMENT_MONEY} WHERE s.id = $1 FOR UPDATE OF s`,
+        [id, items[0]!.due_date],
+      )).rows[0];
+      if (!s) return "not_found" as const;
+      if (s.state !== "issued") return "not_issued" as const;
+      if (s.past) return "date_past" as const;
+      // The instalments must add up to exactly what is left to pay.
+      if (items.reduce((n, x) => n + x.amount_cents, 0) !== s.balance) return "wrong_total" as const;
+      await db.query(`UPDATE app.billing_plan SET ended_at = now(), ended_by = app.current_user_id(), end_reason = 'Replaced by a new plan' WHERE statement_id = $1 AND ended_at IS NULL`, [id]);
+      const plan = (await db.query<{ id: string }>(`INSERT INTO app.billing_plan (clinic_id, statement_id, paid_before_cents, created_by) VALUES ($1, $2, $3, app.current_user_id()) RETURNING id`, [s.clinic_id, id, Math.max(0, s.paid)])).rows[0]!.id;
+      for (const x of items) await db.query(`INSERT INTO app.billing_plan_instalment (plan_id, due_date, amount_cents) VALUES ($1, $2::date, $3)`, [plan, x.due_date, x.amount_cents]);
+      await db.query(`SELECT app.record_audit('create', 'billing_plan', $1, NULL, $2)`, [plan, s.clinic_id]);
+      return { id: plan };
+    });
+    if (out === "not_found") return c.json({ error: "not_found" }, 404);
+    if (typeof out === "string") return c.json({ error: out }, 409);
+    return c.json(out, 201);
+  });
+
+  // End a plan (not kept to, or agreed otherwise): the statement falls back to its own due date.
+  r.post("/statements/:id/plan/end", async (c) => {
+    const id = c.req.param("id");
+    if (!UUID.test(id)) return c.json({ error: "not_found" }, 404);
+    const parsed = endPlanBody.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: "invalid" }, 400);
+    const ended = await run(c, async (db) => {
+      const done = await db.query<{ id: string; clinic_id: string }>(`UPDATE app.billing_plan SET ended_at = now(), ended_by = app.current_user_id(), end_reason = $2 WHERE statement_id = $1 AND ended_at IS NULL RETURNING id, clinic_id`, [id, parsed.data.reason]);
+      if (done.rows[0]) await db.query(`SELECT app.record_audit('update', 'billing_plan', $1, NULL, $2)`, [done.rows[0].id, done.rows[0].clinic_id]);
+      return done.rowCount;
+    });
+    return ended ? c.json({ ok: true }) : c.json({ error: "not_found" }, 404);
   });
 
   // More time: a new due date with a reason the clinic can read. The stages start again from it.

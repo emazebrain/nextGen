@@ -385,6 +385,8 @@ export function protocolRoutes(pool: pg.Pool) {
       if (!p.rows[0]) return "not_found" as const;
       const running = await db.query(`SELECT 1 FROM app.protocol_assignment WHERE patient_id = $1 AND status IN ('active', 'paused')`, [id]);
       if (running.rowCount) return "already_assigned" as const;
+      // A clinic whose account is restricted or suspended takes no new protocols (migration 0056).
+      if ((await db.query<{ s: string }>(`SELECT app.clinic_account_state($1) AS s`, [p.rows[0].clinic_id])).rows[0]!.s !== "active") return "clinic_restricted" as const;
       // Videos the chosen template already has may stay even if archived since (same rule as editing it).
       const fromTemplate = input.template_id
         ? (await db.query<{ video_id: string }>(`SELECT video_id FROM app.template_step WHERE template_id = $1 AND video_id IS NOT NULL`, [input.template_id])).rows.map((r) => r.video_id)
@@ -423,7 +425,7 @@ export function protocolRoutes(pool: pg.Pool) {
     });
     if (typeof result === "object" && result && "issues" in result) return c.json({ error: "invalid", issues: result.issues }, 400);
     if (result === "not_found" || result === "template_not_found") return notFound(c);
-    if (result === "already_assigned") return c.json({ error: "already_assigned" }, 409);
+    if (result === "already_assigned" || result === "clinic_restricted") return c.json({ error: result }, 409);
     return c.json({ assignment: result }, 201);
   });
 

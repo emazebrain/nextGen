@@ -262,7 +262,9 @@ export function parentRoutes(servicePool: pg.Pool, tickets?: TicketSigner) {
         [childId],
       );
 
-      return { upcoming, recent };
+      // Sessions are paused while the clinic's account is suspended; the family is not told why.
+      const paused = (await db.query<{ paused: boolean }>(`SELECT app.clinic_account_state(p.clinic_id) = 'suspended' AS paused FROM app.patient p WHERE p.id = $1`, [childId])).rows[0]?.paused ?? false;
+      return { upcoming, recent, paused };
     });
 
     if (!data) return c.json({ error: "not_found" }, 404);
@@ -358,7 +360,8 @@ export function parentRoutes(servicePool: pg.Pool, tickets?: TicketSigner) {
                 COALESCE(ps.id = ${NEXT_HOME_SQL}, false) AS is_next,
                 ps.planned_date <= ${TODAY_SQL} AS due,
                 p.id AS patient_id, p.given_name, p.family_name, p.preferred_locale, p.alert, p.colour_vision_deficiency,
-                to_char(p.date_of_birth, 'YYYY-MM-DD') AS date_of_birth, p.tone_age_group, p.tones_enabled, p.music_enabled
+                to_char(p.date_of_birth, 'YYYY-MM-DD') AS date_of_birth, p.tone_age_group, p.tones_enabled, p.music_enabled,
+                app.clinic_account_state(ps.clinic_id) AS account
            FROM app.planned_session ps
            JOIN app.protocol_assignment a ON a.id = ps.assignment_id
            JOIN app.patient p ON p.id = ps.patient_id
@@ -370,6 +373,9 @@ export function parentRoutes(servicePool: pg.Pool, tickets?: TicketSigner) {
       if (!row) return { error: "not_found" as const };
       if (row.location !== "home" && row.setting !== "mixed") return { error: "not_home_session" as const };
       if (row.assignment_status !== "active") return { error: "protocol_not_active" as const };
+      // A suspended clinic starts no sessions, at home either (migration 0056). The family is told only that
+      // sessions are paused.
+      if (row.account === "suspended") return { error: "clinic_paused" as const };
       if (row.status !== "planned" && row.status !== "in_progress") return { error: "session_closed" as const };
       if (!row.is_next) return { error: "not_next_session" as const };
       // A session opens on its planned day. A late one stays open: it is played late, or skipped.

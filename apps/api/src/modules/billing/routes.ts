@@ -113,10 +113,11 @@ export interface ClinicRow {
   not_billed: boolean;
   visible_to_clinic: boolean;
   reminders_paused_until: string | null;
+  account_state: "active" | "restricted" | "suspended";
 }
 export const CLINIC_SQL = `SELECT c.id AS clinic_id, c.name AS clinic_name, o.name AS organization_name,
           b.contact_name, b.contact_email, b.contact_phone, b.vat_number, to_char(b.billing_start, 'YYYY-MM') AS billing_start,
-          COALESCE(b.not_billed, false) AS not_billed, COALESCE(b.visible_to_clinic, false) AS visible_to_clinic, to_char(b.reminders_paused_until, 'YYYY-MM-DD') AS reminders_paused_until
+          COALESCE(b.not_billed, false) AS not_billed, COALESCE(b.visible_to_clinic, false) AS visible_to_clinic, to_char(b.reminders_paused_until, 'YYYY-MM-DD') AS reminders_paused_until, COALESCE(b.account_state, 'active') AS account_state
      FROM app.clinic c JOIN app.organization o ON o.id = c.organization_id
      LEFT JOIN app.clinic_billing b ON b.clinic_id = c.id`;
 
