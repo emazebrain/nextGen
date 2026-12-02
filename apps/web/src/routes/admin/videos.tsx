@@ -383,7 +383,7 @@ export function VideoEditorPage() {
         // Make the file smaller in the browser first; when that cannot be done the original goes up as it is.
         step({ stage: "compressing", fraction: 0 });
         const made: CompressOutcome = import.meta.env.MODE === "demo" ? { file, compressed: false, reason: "unsupported" } : await compressVideo(file, (fraction) => step({ fraction }), abort.signal);
-        step({ stage: "uploading", fraction: 0, finalBytes: made.file.size, compressed: made.compressed, keptReason: made.reason ?? null, webm: made.format === "webm" });
+        step({ stage: "uploading", fraction: 0, finalBytes: made.file.size, compressed: made.compressed, keptReason: made.reason ?? null, webm: made.format === "webm", keptDetail: made.detail ?? null });
         await uploadVideoFile(
           saved.id,
           made.file,

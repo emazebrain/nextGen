@@ -25,6 +25,8 @@ export interface UploadJob {
   keptReason: "unsupported" | "cant_read" | "cant_encode" | "small_already" | "not_smaller" | "failed" | null;
   /** Set when the compressed file is a WebM, which older iPhones and iPads do not play. */
   webm: boolean;
+  /** Technical facts about why the original is sent, for whoever looks into it. */
+  keptDetail: string | null;
   sentBytes: number;
   part: number;
   parts: number;
@@ -33,7 +35,7 @@ export interface UploadJob {
 }
 
 export const newUploadJob = (file: File, skip: UploadStage[]): UploadJob => ({
-  fileName: file.name, stage: "saving", skip, fraction: null, originalBytes: file.size, finalBytes: null, compressed: null, keptReason: null, webm: false, sentBytes: 0, part: 0, parts: 0, error: null,
+  fileName: file.name, stage: "saving", skip, fraction: null, originalBytes: file.size, finalBytes: null, compressed: null, keptReason: null, webm: false, keptDetail: null, sentBytes: 0, part: 0, parts: 0, error: null,
 });
 
 const mb = (bytes: number) => (bytes >= 1_048_576 * 100 ? Math.round(bytes / 1_048_576) : Math.round((bytes / 1_048_576) * 10) / 10);
@@ -90,7 +92,7 @@ export function VideoUploadDialog({ job, onCancel, onClose }: { job: UploadJob |
                     {s === "compressing" && job.compressed === true && job.finalBytes !== null ? (
                       <span className="app-muted"> · {t("videos.up.smaller", { from: mb(job.originalBytes), to: mb(job.finalBytes) })}{job.webm ? ` · ${t("videos.up.webm")}` : ""}</span>
                     ) : null}
-                    {s === "compressing" && job.compressed === false && job.keptReason ? <span className="app-muted"> · {t(`videos.up.kept.${job.keptReason}` as MessageId)}</span> : null}
+                    {s === "compressing" && job.compressed === false && job.keptReason ? <span className="app-muted"> · {t(`videos.up.kept.${job.keptReason}` as MessageId)}{job.keptDetail ? <span dir="ltr"> ({job.keptDetail})</span> : null}</span> : null}
                     {s === "uploading" && state === "now" && job.finalBytes ? (
                       <span className="app-muted"> · {t("videos.up.sent", { sent: mb(job.sentBytes), total: mb(job.finalBytes), part: job.part, parts: job.parts })}</span>
                     ) : null}

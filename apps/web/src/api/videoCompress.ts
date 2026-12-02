@@ -25,6 +25,8 @@ export interface CompressOutcome {
    * it has no encoder for any format we store; the file is small already; the result was no smaller; it broke.
    */
   reason?: "unsupported" | "cant_read" | "cant_encode" | "small_already" | "not_smaller" | "failed";
+  /** For "cant_read", "cant_encode" and "failed": the technical facts, e.g. "picture hevc: no · sound aac: yes". Not translated. */
+  detail?: string;
 }
 
 const MAX_LONG = 1280;
@@ -52,7 +54,9 @@ export function targetBitrate(width: number, height: number): number {
  * Never rejects for any other reason: a failure means the original is uploaded.
  */
 export async function compressVideo(file: File, onProgress: (fraction: number) => void, signal?: AbortSignal): Promise<CompressOutcome> {
-  const original = (reason: NonNullable<CompressOutcome["reason"]>): CompressOutcome => ({ file, compressed: false, reason });
+  const original = (reason: NonNullable<CompressOutcome["reason"]>, detail?: string): CompressOutcome => ({ file, compressed: false, reason, ...(detail ? { detail } : {}) });
+  const kind = file.name.includes(".") ? file.name.slice(file.name.lastIndexOf(".") + 1).toLowerCase().slice(0, 5) : "?";
+  const yn = (ok: boolean) => (ok ? "yes" : "no");
   const aborted = () => new DOMException("aborted", "AbortError");
   if (signal?.aborted) throw aborted();
   if (typeof VideoEncoder === "undefined" || typeof VideoDecoder === "undefined") return original("unsupported");
@@ -60,9 +64,12 @@ export async function compressVideo(file: File, onProgress: (fraction: number) =
     const mb = await import("mediabunny");
     const input = new mb.Input({ source: new mb.BlobSource(file), formats: mb.ALL_FORMATS });
     const track = await input.getPrimaryVideoTrack().catch(() => null);
-    if (!track || !(await track.canDecode())) return original("cant_read");
-    const sound = await input.getPrimaryAudioTrack();
-    if (sound && !(await sound.canDecode())) return original("cant_read");
+    if (!track) return original("cant_read", `${kind}: no picture found`);
+    const sound = await input.getPrimaryAudioTrack().catch(() => null);
+    const pictureOk = await track.canDecode().catch(() => false);
+    const soundOk = sound ? await sound.canDecode().catch(() => false) : true;
+    const facts = `${kind} · picture ${track.codec ?? "unknown"}: ${yn(pictureOk)}${sound ? ` · sound ${sound.codec ?? "unknown"}: ${yn(soundOk)}` : ""}`;
+    if (!pictureOk || !soundOk) return original("cant_read", facts);
     const size = targetSize(track.displayWidth, track.displayHeight);
     const bitrate = targetBitrate(size.width, size.height);
     // Already about as small as it would come out, and already an MP4: nothing to gain from encoding it again.
@@ -75,7 +82,7 @@ export async function compressVideo(file: File, onProgress: (fraction: number) =
     const voice = { numberOfChannels: 2, sampleRate: 48000 };
     const mp4 = (await mb.canEncodeVideo("avc", picture)) && (!sound || (await mb.canEncodeAudio("aac", voice)));
     const webmVideo = mp4 ? null : await mb.getFirstEncodableVideoCodec(["vp9", "vp8"], picture);
-    if (!mp4 && (!webmVideo || (sound && !(await mb.canEncodeAudio("opus", voice))))) return original("cant_encode");
+    if (!mp4 && (!webmVideo || (sound && !(await mb.canEncodeAudio("opus", voice))))) return original("cant_encode", `can make: ${(await mb.getEncodableVideoCodecs().catch(() => [])).join(" ") || "no picture"} / ${(await mb.getEncodableAudioCodecs().catch(() => [])).join(" ") || "no sound"}`);
     const format = mp4 ? "mp4" : "webm";
 
     const target = new mb.BufferTarget();
@@ -88,7 +95,7 @@ export async function compressVideo(file: File, onProgress: (fraction: number) =
       audio: { codec: mp4 ? "aac" : "opus", quality: new mb.Quality({ bitrate: AUDIO_BITRATE }), forceTranscode: true },
     });
     // A track the browser cannot carry over would be dropped silently: keep the original instead.
-    if (!conversion.isValid || conversion.discardedTracks.length > 0) return original("cant_read");
+    if (!conversion.isValid || conversion.discardedTracks.length > 0) return original("cant_read", `${facts} · left out: ${conversion.discardedTracks.map((d) => `${d.track.type} ${d.reason}`).join(", ") || "none"}`);
     conversion.onProgress = (p) => onProgress(Math.min(1, Math.max(0, p)));
     const stop = () => void conversion.cancel().catch(() => undefined);
     signal?.addEventListener("abort", stop, { once: true });
@@ -106,6 +113,6 @@ export async function compressVideo(file: File, onProgress: (fraction: number) =
     return { file: new File([buffer], name, { type: `video/${format}` }), compressed: true, format };
   } catch (err) {
     if (signal?.aborted || (err instanceof DOMException && err.name === "AbortError")) throw aborted();
-    return original("failed");
+    return original("failed", `${kind} · ${String((err as Error)?.name ?? "")} ${String((err as Error)?.message ?? "").slice(0, 120)}`);
   }
 }
