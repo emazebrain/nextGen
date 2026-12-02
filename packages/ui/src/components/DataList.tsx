@@ -54,8 +54,9 @@ export function DataList<T>({ rows, columns, getRowKey, caption, getRowHref, ren
   };
 
   if (asTable) {
+    // A wide table scrolls sideways inside its box: the box takes focus so the keyboard can scroll it.
     return (
-      <div className="emb-datalist emb-datalist--table">
+      <div className="emb-datalist emb-datalist--table" role="region" aria-label={caption} tabIndex={0}>
         <table className="emb-table">
           <caption className="emb-vh">{caption}</caption>
           <thead>

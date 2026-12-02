@@ -453,6 +453,10 @@
 }
 
 /* ------------------------------------------------------------ Data list */
+.emb-datalist--table:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+}
 .emb-datalist--table {
   overflow: auto;
   max-block-size: 480px;

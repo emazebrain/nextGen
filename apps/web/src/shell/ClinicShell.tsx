@@ -182,7 +182,8 @@ export function ClinicShell({ me }: { me: Me }) {
               type="button"
               className="cmdpal-trigger"
               onClick={openPalette}
-              aria-label={t("search.title")}
+              // The name starts with what the button shows ("Search ⌘K"), so speaking the visible label works.
+              aria-label={`${t("search.title")} ⌘K`}
               title={t("search.shortcut")}
             >
               <Search size={18} aria-hidden="true" />
