@@ -41,4 +41,6 @@ resize it on the server.
 - Until a conversion finishes, the video's file is the original: a published video in HEVC is unplayable on some
   devices for those minutes.
 - 10-bit and HDR camera footage is brought down to ordinary 8-bit; colours may look flatter than on the camera.
-- ffmpeg is now part of the server image (nixpacks). `/health/storage` reports whether it can be run.
+- ffmpeg comes with the API as the `ffmpeg-static` package (a static build, downloaded when dependencies are
+  installed), so it does not depend on how the host builds the server image; a system ffmpeg or `FFMPEG_PATH` is
+  used first when there is one. `/health/storage` reports whether it can be run.

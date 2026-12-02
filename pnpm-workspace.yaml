@@ -3,3 +3,6 @@ packages:
   - "packages/*"
   - "games/*"
   - "spikes/*"
+# Packages allowed to run their install script. ffmpeg-static downloads the ffmpeg program the API converts videos with.
+onlyBuiltDependencies:
+  - ffmpeg-static

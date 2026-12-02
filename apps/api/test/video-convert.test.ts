@@ -61,7 +61,8 @@ describe.skipIf(!ADMIN_URL || !hasFfmpeg)("video conversion on the server", () =
     const bytes = new Uint8Array(await file.arrayBuffer());
     (await import("node:fs")).writeFileSync(out, bytes);
     const probe = (await probeVideo(out))!;
-    expect(probe).toMatchObject({ video: "h264", audio: "aac", width: 1280, height: 720 });
+    expect(probe).toMatchObject({ video: "h264", audio: "aac", pixelFormat: "yuv420p" });
+    expect(execFileSync("ffmpeg", ["-hide_banner", "-i", out, "-f", "null", "-frames:v", "1", "-"], { stdio: ["ignore", "pipe", "pipe"], encoding: "utf8" }) + spawnSync("ffmpeg", ["-hide_banner", "-i", out]).stderr.toString()).toContain("1280x720");
     expect(playsEverywhere(probe)).toBe(true);
     expect(bytes.byteLength).toBeLessThan(source.byteLength);
     // The original is gone: its record, and its place in what the video takes on the server.

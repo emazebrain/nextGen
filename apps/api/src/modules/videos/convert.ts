@@ -38,27 +38,44 @@ const run = (cmd: string, args: string[], timeoutMs: number): Promise<{ code: nu
     child.on("close", (code) => { clearTimeout(timer); resolve({ code, out, err }); });
   });
 
-let ffmpegVersion: Promise<string | null> | null = null;
-/** "7.1" when ffmpeg can be run here, null when it cannot. Asked once. */
-export function ffmpegAvailable(): Promise<string | null> {
-  ffmpegVersion ??= run("ffmpeg", ["-hide_banner", "-version"], 10_000).then((r) => (r.code === 0 ? (/ffmpeg version (\S+)/.exec(r.out)?.[1] ?? "yes") : null));
-  return ffmpegVersion;
-}
-
-export interface Probe { video: string | null; audio: string | null; pixelFormat: string | null; width: number; height: number }
-
-export async function probeVideo(path: string): Promise<Probe | null> {
-  const r = await run("ffprobe", ["-v", "error", "-show_entries", "stream=codec_type,codec_name,pix_fmt,width,height", "-of", "json", path], 30_000);
-  if (r.code !== 0) return null;
-  try {
-    const streams = (JSON.parse(r.out) as { streams?: { codec_type?: string; codec_name?: string; pix_fmt?: string; width?: number; height?: number }[] }).streams ?? [];
-    const v = streams.find((s) => s.codec_type === "video");
-    const a = streams.find((s) => s.codec_type === "audio");
-    if (!v) return null;
-    return { video: v.codec_name ?? null, audio: a?.codec_name ?? null, pixelFormat: v.pix_fmt ?? null, width: v.width ?? 0, height: v.height ?? 0 };
-  } catch {
+/**
+ * The ffmpeg program to run: FFMPEG_PATH if set, else one installed on the machine, else the one that comes with the
+ * `ffmpeg-static` package (so the server image needs nothing added to it).
+ */
+let found: Promise<{ path: string; version: string } | null> | null = null;
+function ffmpeg(): Promise<{ path: string; version: string } | null> {
+  found ??= (async () => {
+    const candidates = [process.env.FFMPEG_PATH, "ffmpeg"];
+    try {
+      const bundled = (await import("ffmpeg-static")).default as unknown as string | null;
+      if (bundled) candidates.push(bundled);
+    } catch {
+      // not installed: only a system ffmpeg will do
+    }
+    for (const path of candidates) {
+      if (!path) continue;
+      const r = await run(path, ["-hide_banner", "-version"], 10_000);
+      if (r.code === 0) return { path, version: /ffmpeg version (\S+)/.exec(r.out)?.[1] ?? "yes" };
+    }
     return null;
-  }
+  })();
+  return found;
+}
+/** "7.1" when ffmpeg can be run here, null when it cannot. Asked once. */
+export const ffmpegAvailable = (): Promise<string | null> => ffmpeg().then((f) => f?.version ?? null);
+
+export interface Probe { video: string | null; audio: string | null; pixelFormat: string | null }
+
+/** What ffmpeg says the file's first picture and sound streams are. Null when it finds no picture. */
+export async function probeVideo(path: string): Promise<Probe | null> {
+  const f = await ffmpeg();
+  if (!f) return null;
+  // With no output named, ffmpeg describes the input on stderr and exits with an error: that description is the answer.
+  const r = await run(f.path, ["-hide_banner", "-nostdin", "-i", path], 30_000);
+  const video = /Stream #\d+:\d+[^\n]*: Video: (\w+)[^\n]*/.exec(r.err);
+  if (!video) return null;
+  const audio = /Stream #\d+:\d+[^\n]*: Audio: (\w+)/.exec(r.err);
+  return { video: video[1] ?? null, audio: audio?.[1] ?? null, pixelFormat: /, ((?:yuv|yuvj|yuva|gbr|nv|rgb|bgr|gray)\w*)/.exec(video[0])?.[1] ?? null };
 }
 
 /** True when the file already is what a conversion would produce in kind: H.264 picture (8-bit 4:2:0) and AAC or no sound. */
@@ -97,7 +114,8 @@ export async function convertVideo(pool: pg.Pool, files: FileStore, videoId: str
     asUser(by, (db) => db.query(`UPDATE app.video SET conversion = $3 WHERE id = $1 AND file_id = $2 AND conversion = 'pending'`, [videoId, cur.file_id, to])).catch(() => undefined);
 
   const from = files.localPath?.(cur.key);
-  if (!from || !(await ffmpegAvailable())) {
+  const tool = await ffmpeg();
+  if (!from || !tool) {
     await settle("failed");
     return "failed";
   }
@@ -106,11 +124,12 @@ export async function convertVideo(pool: pg.Pool, files: FileStore, videoId: str
   try {
     const probe = await probeVideo(from);
     if (!probe) throw new Error("the file could not be read");
-    const made = await run("ffmpeg", ffmpegArgs(from, tmp), TWO_HOURS);
+    const made = await run(tool.path, ffmpegArgs(from, tmp), TWO_HOURS);
     if (made.code !== 0) throw new Error(`ffmpeg: ${made.err.trim().split("\n").pop() ?? made.code}`);
     const size = (await stat(tmp)).size;
     // Already a format every device plays, and no smaller for the work: keep what was uploaded.
     if (size === 0 || (playsEverywhere(probe) && size >= Number(cur.bytes) * 0.9)) {
+      console.log(`[videos] conversion kept the upload: ${probe.video}/${probe.audio ?? "no sound"}, ${cur.bytes} -> ${size} bytes`);
       await settle(null);
       return "kept";
     }
