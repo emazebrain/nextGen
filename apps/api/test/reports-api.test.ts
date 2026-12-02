@@ -86,7 +86,9 @@ describe.skipIf(!ADMIN_URL)("reports & review queue", () => {
       { jti: randomUUID(), psid: ps[0]!, asid: s.assignment_step_id, pid: patient, gid: s.game_id, sub: yael.userId, dev: device, allowed: allowedParamsFor(s.params, { min: 1, max: 5 }) },
       OFFLINE_TICKET_TTL_S,
     );
-    const e = envelope({ ...s.params }, 0.85);
+    // Played yesterday (the shared fixture's date is fixed, and the summary counts by "last 30 days" and "this month").
+    const played = Date.now() - 24 * 60 * 60_000;
+    const e = { ...envelope({ ...s.params }, 0.85), started_at: new Date(played).toISOString(), ended_at: new Date(played + 5 * 60_000).toISOString() };
     const res = await yael.api("/v1/results", { method: "POST", body: { ticket, envelope: e } });
     expect(res.body.outcome).toBe("accepted");
     return { patient, session: e.session_id };
