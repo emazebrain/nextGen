@@ -191,7 +191,7 @@ export async function loadLaunchRows(db: pg.PoolClient, id: string): Promise<Lau
             CASE WHEN s.step_type = 'video'
                  THEN EXISTS (SELECT 1 FROM app.video_view w WHERE w.planned_session_id = $2 AND w.assignment_step_id = s.id)
                  ELSE EXISTS (SELECT 1 FROM app.game_session g WHERE g.planned_session_id = $2 AND g.assignment_step_id = s.id) END AS done
-       FROM app.assignment_step s WHERE s.assignment_id = $1 ORDER BY s.ordinal`,
+       FROM app.assignment_step s WHERE s.assignment_id = $1 AND s.removed_at IS NULL ORDER BY s.ordinal`,
     [row.assignment_id, id],
   );
   // Videos are played by the app itself: no ticket, just what it needs to show (and later keep) the file.
@@ -765,8 +765,9 @@ async function closeIfComplete(db: pg.PoolClient, psid: string): Promise<string 
     `WITH missing AS (
        SELECT count(*) AS n FROM app.assignment_step s
         JOIN app.planned_session x ON x.assignment_id = s.assignment_id AND x.id = $1
-        WHERE (s.step_type = 'game'  AND NOT EXISTS (SELECT 1 FROM app.game_session g WHERE g.planned_session_id = $1 AND g.assignment_step_id = s.id))
-           OR (s.step_type = 'video' AND NOT EXISTS (SELECT 1 FROM app.video_view w WHERE w.planned_session_id = $1 AND w.assignment_step_id = s.id)))
+        WHERE s.removed_at IS NULL -- a step taken out of the protocol (its video was deleted) is not waited for
+          AND ((s.step_type = 'game'  AND NOT EXISTS (SELECT 1 FROM app.game_session g WHERE g.planned_session_id = $1 AND g.assignment_step_id = s.id))
+            OR (s.step_type = 'video' AND NOT EXISTS (SELECT 1 FROM app.video_view w WHERE w.planned_session_id = $1 AND w.assignment_step_id = s.id))))
      UPDATE app.planned_session ps
         SET status = CASE WHEN (SELECT n FROM missing) = 0 THEN 'done' ELSE 'in_progress' END,
             completed_at = CASE WHEN (SELECT n FROM missing) = 0 THEN now() ELSE NULL END

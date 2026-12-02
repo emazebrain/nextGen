@@ -389,7 +389,7 @@ export function parentRoutes(servicePool: pg.Pool, tickets?: TicketSigner) {
                 CASE WHEN s.step_type = 'video'
                      THEN EXISTS (SELECT 1 FROM app.video_view w WHERE w.planned_session_id = $2 AND w.assignment_step_id = s.id)
                      ELSE EXISTS (SELECT 1 FROM app.game_session g WHERE g.planned_session_id = $2 AND g.assignment_step_id = s.id) END AS done
-           FROM app.assignment_step s WHERE s.assignment_id = $1 ORDER BY s.ordinal`,
+           FROM app.assignment_step s WHERE s.assignment_id = $1 AND s.removed_at IS NULL ORDER BY s.ordinal`,
         [row.assignment_id, sessionId],
       );
 

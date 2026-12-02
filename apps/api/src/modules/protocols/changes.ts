@@ -28,7 +28,7 @@ export async function templateImpact(db: pg.PoolClient, templateId: string): Pro
 
 export type ChangeKind = "template_changed" | "video_changed" | "video_removed";
 
-export interface Recipient { user_id: string; email: string; locale: string; protocols: number }
+export interface Recipient { user_id: string; email: string; locale: string; protocols: number; templates?: number }
 export interface Recorded { noticeId: string; recipients: Recipient[] }
 
 /**
@@ -37,27 +37,46 @@ export interface Recorded { noticeId: string; recipients: Recipient[] }
  * told, so emails can follow once the change is safely saved; null when no protocol was changed.
  */
 export async function rebuildUnstarted(db: pg.PoolClient, templateId: string): Promise<Recorded | null> {
-  const noticeId = (await db.query<{ id: string | null }>(`SELECT app.template_rebuild_unstarted($1) AS id`, [templateId])).rows[0]?.id;
+  return recipientsOf(db, (await db.query<{ id: string | null }>(`SELECT app.template_rebuild_unstarted($1) AS id`, [templateId])).rows[0]?.id);
+}
+
+/** Who a recorded message went to (the admin may read these: staff, never patients). */
+export async function recipientsOf(db: pg.PoolClient, noticeId: string | null | undefined): Promise<Recorded | null> {
   if (!noticeId) return null;
   const { rows } = await db.query<Recipient>(
-    `SELECT r.user_id, u.email, u.preferred_locale::text AS locale, r.protocols
+    `SELECT r.user_id, u.email, u.preferred_locale::text AS locale, r.protocols, r.templates
        FROM app.change_notice_recipient r JOIN app.app_user u ON u.id = r.user_id WHERE r.notice_id = $1`,
     [noticeId],
   );
   return { noticeId, recipients: rows };
 }
 
+/** One sentence on what the change did to this person's work, for the email and (in the same words) the app. */
+function effect(kind: ChangeKind, protocols: number, templates: number, he: boolean): string[] {
+  const n = (count: number, one: string, many: string) => (count === 1 ? one : many.replace("#", String(count)));
+  const out: string[] = [];
+  if (kind === "template_changed") {
+    out.push(he ? n(protocols, "פרוטוקול אחד שלכם שעדיין לא התחיל עודכן בהתאם.", "# פרוטוקולים שלכם שעדיין לא התחילו עודכנו בהתאם.") : n(protocols, "One of your protocols that had not started yet was updated to match.", "# of your protocols that had not started yet were updated to match."));
+    out.push(he ? "פרוטוקולים שכבר התחילו נשארו כפי שהיו." : "Protocols already under way were left as they were.");
+  } else if (kind === "video_changed") {
+    out.push(he ? n(protocols, "פרוטוקול אחד שלכם משתמש בו ויציג את הגרסה המעודכנת.", "# פרוטוקולים שלכם משתמשים בו ויציגו את הגרסה המעודכנת.") : n(protocols, "One of your protocols uses it and will show the updated version.", "# of your protocols use it and will show the updated version."));
+  } else {
+    if (protocols > 0) out.push(he ? n(protocols, "הוא הוסר מפרוטוקול אחד שלכם.", "הוא הוסר מ־# פרוטוקולים שלכם.") : n(protocols, "It was taken out of one of your protocols.", "It was taken out of # of your protocols."));
+    if (templates > 0) out.push(he ? n(templates, "הוא הוסר מתבנית אחת שלכם.", "הוא הוסר מ־# תבניות שלכם.") : n(templates, "It was taken out of one of your templates.", "It was taken out of # of your templates."));
+    out.push(he ? "מפגשים שכבר התקיימו נשארים רשומים כפי שהיו." : "Sessions already played stay on record as they were.");
+  }
+  return out;
+}
+
 /** The email for a change. Names the template or video and a count; nothing about any patient (invariant 7). */
-export function changeEmail(kind: ChangeKind, subject: string, protocols: number, locale: string, appUrl?: string): { subject: string; text: string; html: string } {
+export function changeEmail(kind: ChangeKind, subject: string, counts: { protocols: number; templates?: number }, locale: string, appUrl?: string): { subject: string; text: string; html: string } {
   const he = locale === "he";
   const what = {
     template_changed: he ? `תבנית הפרוטוקול "${subject}" עודכנה` : `The protocol template "${subject}" was changed`,
     video_changed: he ? `הסרטון "${subject}" עודכן` : `The video "${subject}" was changed`,
     video_removed: he ? `הסרטון "${subject}" הוסר` : `The video "${subject}" was removed`,
   }[kind];
-  const lines = he
-    ? [`${what} על ידי מנהל המערכת.`, protocols === 1 ? `פרוטוקול אחד שלכם שעדיין לא התחיל עודכן בהתאם.` : `${protocols} פרוטוקולים שלכם שעדיין לא התחילו עודכנו בהתאם.`, `פרוטוקולים שכבר התחילו נשארו כפי שהיו.`, ``, `היכנסו למערכת כדי לעבור על הפרוטוקולים.`]
-    : [`${what} by the system admin.`, protocols === 1 ? `One of your protocols that had not started yet was updated to match.` : `${protocols} of your protocols that had not started yet were updated to match.`, `Protocols already under way were left as they were.`, ``, `Sign in to look over your protocols.`];
+  const lines = [he ? `${what} על ידי מנהל המערכת.` : `${what} by the system admin.`, ...effect(kind, counts.protocols, counts.templates ?? 0, he), ``, he ? `היכנסו למערכת כדי לעבור על הפרוטוקולים.` : `Sign in to look over your protocols.`];
   if (appUrl) lines.push(appUrl);
   const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   return { subject: what, text: lines.join("\n"), html: `<div dir="${he ? "rtl" : "ltr"}">${lines.map((l) => (l ? `<p>${esc(l)}</p>` : "")).join("")}</div>` };
@@ -71,7 +90,7 @@ export async function emailChange(pool: pg.Pool, mailer: Mailer | undefined, app
   let sent = 0;
   for (const r of recorded.recipients) {
     try {
-      if (await send(r.email, changeEmail(kind, subject, r.protocols, r.locale, appUrl))) {
+      if (await send(r.email, changeEmail(kind, subject, { protocols: r.protocols, templates: r.templates ?? 0 }, r.locale, appUrl))) {
         sent++;
         await pool.query(`UPDATE app.change_notice_recipient SET emailed = true WHERE notice_id = $1 AND user_id = $2`, [recorded.noticeId, r.user_id]);
       }

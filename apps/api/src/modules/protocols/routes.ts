@@ -102,7 +102,7 @@ type RawItem = { kind: "game" | "video"; game_id: string | null; video_id: strin
 export const ITEMS_SQL = (table: "template_step" | "assignment_step", key: string, owner: string) => `
   COALESCE((SELECT json_agg(json_build_object('kind', s.step_type, 'game_id', s.game_id, 'video_id', s.video_id,
                     'titles', (SELECT jsonb_object_agg(i.locale, i.title) FROM app.video_i18n i WHERE i.video_id = s.video_id)) ORDER BY s.ordinal)
-              FROM app.${table} s WHERE s.${key} = ${owner}), '[]') AS items`;
+              FROM app.${table} s WHERE s.${key} = ${owner}${table === "assignment_step" ? " AND s.removed_at IS NULL" : ""}), '[]') AS items`;
 export function toItems(raw: RawItem[], lang: string): StepItem[] {
   return raw.map((r) => (r.kind === "video" ? { kind: "video", video_id: r.video_id!, title: pick(r.titles ?? {}, lang) ?? "" } : { kind: "game", game_id: r.game_id! }));
 }
@@ -134,7 +134,7 @@ export async function loadAssignment(db: pg.PoolClient, patientId: string): Prom
   const a = rows[0];
   if (!a) return null;
   const [steps, sessions] = await Promise.all([
-    db.query(`SELECT id, ordinal, ${STEP_COLUMNS}, current_difficulty, sessions_completed FROM app.assignment_step WHERE assignment_id = $1 ORDER BY ordinal`, [a.id]).then((r) => ({ rows: r.rows.map(cleanStep) })),
+    db.query(`SELECT id, ordinal, ${STEP_COLUMNS}, current_difficulty, sessions_completed FROM app.assignment_step WHERE assignment_id = $1 AND removed_at IS NULL ORDER BY ordinal`, [a.id]).then((r) => ({ rows: r.rows.map(cleanStep) })),
     // days_late: for a finished or skipped session, how many days after its planned day that happened (the clinic's calendar).
     db.query(
       `SELECT ps.id, ps.seq, ps.week, to_char(ps.planned_date, 'YYYY-MM-DD') AS planned_date, ps.status,
@@ -332,7 +332,7 @@ export function protocolRoutes(pool: pg.Pool, mailer?: Mailer, appUrl?: string) 
   r.get("/notices", async (c) => {
     const notices = await run(c, async (db) => {
       const { rows } = await db.query(
-        `SELECT n.id, n.kind, n.subject, r.protocols, n.created_at
+        `SELECT n.id, n.kind, n.subject, r.protocols, r.templates, n.created_at
            FROM app.change_notice_recipient r JOIN app.change_notice n ON n.id = r.notice_id
           WHERE r.user_id = app.current_user_id() AND r.seen_at IS NULL ORDER BY n.created_at`,
       );

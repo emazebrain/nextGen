@@ -2,6 +2,7 @@
  * The video library for platform admins (ADR 0018): add a YouTube link or upload a file, give it titles, tag the
  * brain regions it works on, publish. Therapists pick published videos into protocols.
  */
+import { VideoReachDialog, videoInUse } from "./video-reach.tsx";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { Eye, EyeOff, Film, Trash2 } from "lucide-react";
@@ -9,7 +10,7 @@ import { Alert, Button, Card, Chip, ConfirmDialog, DataList, EmptyState, MazeLoa
 import { youtubeId, type VideoInput, type VideoSummary } from "@emb/contracts";
 import { ApiError } from "../../api/http.ts";
 import { TemporaryFilesNotice } from "../music.tsx";
-import { uploadVideoFile, useBrainRegions, useConvertVideo, useDeleteVideo, useMe, useSaveVideo, useSetVideoStatus, useVideo, useVideoAudienceOptions, useVideos } from "../../api/queries.ts";
+import { uploadVideoFile, useBrainRegions, useConvertVideo, videoImpact, type VideoImpact, useDeleteVideo, useMe, useSaveVideo, useSetVideoStatus, useVideo, useVideoAudienceOptions, useVideos } from "../../api/queries.ts";
 import { usePrefs, useT, type MessageId } from "../../i18n/index.tsx";
 import { useTitle } from "../../lib/title.ts";
 import { LoadError } from "../shared.tsx";
@@ -94,12 +95,27 @@ export function VideosAdminPage() {
   const videos = useVideos({ lang: locale, all: true }, !!me.data?.is_platform_admin);
   const setStatus = useSetVideoStatus();
   const remove = useDeleteVideo();
-  const [ask, setAsk] = useState<{ video: VideoSummary; what: "deactivate" | "delete" | "inUse" } | null>(null);
+  const [ask, setAsk] = useState<{ video: VideoSummary; what: "deactivate" | "delete" } | null>(null);
+  // Deleting a video that templates or protocols use: what it reaches is shown first (ADR 0033).
+  const [reach, setReach] = useState<{ video: VideoSummary; impact: VideoImpact } | null>(null);
+  const [checking, setChecking] = useState<string | null>(null);
+  const askDelete = async (v: VideoSummary) => {
+    setChecking(v.id);
+    try {
+      const impact = await videoImpact(v.id);
+      if (videoInUse(impact)) setReach({ video: v, impact });
+      else setAsk({ video: v, what: "delete" });
+    } catch {
+      setFailed(t("videos.err.save"));
+    } finally {
+      setChecking(null);
+    }
+  };
   const [failed, setFailed] = useState<string | null>(null);
   useTitle(t("videos.title"));
   if (!me.data?.is_platform_admin) return <NotAllowed />;
   const used = (v: VideoSummary) => (v.usage ? v.usage.templates + v.usage.protocols + v.usage.views : 0);
-  const done = { onSuccess: () => setAsk(null), onError: (err: unknown) => { setAsk(null); setFailed(t(err instanceof ApiError && err.code === "in_use" ? "videos.deleteDraft.inUse" : err instanceof ApiError && err.code === "needs_file" ? "videos.err.file" : "videos.err.save")); } };
+  const done = { onSuccess: () => setAsk(null), onError: (err: unknown) => { setAsk(null); setFailed(t(err instanceof ApiError && err.code === "needs_file" ? "videos.err.file" : "videos.err.save")); } };
   const statusTone = { published: "success", draft: "neutral", archived: "warning" } as const;
   const columns: Column<VideoSummary>[] = [
     { id: "title", header: t("videos.col.title"), primary: true, cell: (v) => v.title },
@@ -139,7 +155,7 @@ export function VideosAdminPage() {
           {v.status === "archived" && (
             <Button variant="ghost" className="video-actions__btn" aria-label={t("videos.activate.name", { title: v.title })} title={t("videos.activate")} loading={setStatus.isPending && setStatus.variables?.id === v.id} onClick={() => setStatus.mutate({ id: v.id, status: "published" }, done)} icon={<Eye size={18} aria-hidden="true" />} />
           )}
-          <Button variant="ghost" className="video-actions__btn" aria-label={t("videos.delete.name", { title: v.title })} title={t("videos.delete")} onClick={() => setAsk({ video: v, what: used(v) > 0 ? "inUse" : "delete" })} icon={<Trash2 size={18} aria-hidden="true" />} />
+          <Button variant="ghost" className="video-actions__btn" aria-label={t("videos.delete.name", { title: v.title })} title={t("videos.delete")} loading={checking === v.id} onClick={() => void askDelete(v)} icon={<Trash2 size={18} aria-hidden="true" />} />
         </span>
       ),
     },
@@ -176,22 +192,18 @@ export function VideosAdminPage() {
         cancelLabel={t("common.cancel")}
         busy={remove.isPending}
         onCancel={() => setAsk(null)}
-        onConfirm={() => ask && remove.mutate(ask.video.id, done)}
+        onConfirm={() => ask && remove.mutate({ id: ask.video.id }, done)}
       >
         {t("videos.delete.body")}
       </ConfirmDialog>
-      {/* In use: it cannot be deleted, so the dialog offers what can be done instead. */}
-      <ConfirmDialog
-        open={ask?.what === "inUse"}
-        title={t("videos.inUse.title", { title: ask?.video.title ?? "" })}
-        confirmLabel={ask?.video.status === "archived" ? t("common.close") : t("videos.deactivate")}
-        cancelLabel={t("common.cancel")}
-        busy={setStatus.isPending}
-        onCancel={() => setAsk(null)}
-        onConfirm={() => (ask && ask.video.status !== "archived" ? setStatus.mutate({ id: ask.video.id, status: "archived" }, done) : setAsk(null))}
-      >
-        {t("videos.inUse.body", { protocols: ask?.video.usage?.protocols ?? 0, templates: ask?.video.usage?.templates ?? 0, views: ask?.video.usage?.views ?? 0 })}
-      </ConfirmDialog>
+      <VideoReachDialog
+        impact={reach?.impact ?? null}
+        what="delete"
+        title={reach?.video.title ?? ""}
+        busy={remove.isPending}
+        onCancel={() => setReach(null)}
+        onConfirm={(notify) => reach && remove.mutate({ id: reach.video.id, notify }, { onSuccess: () => setReach(null), onError: () => { setReach(null); setFailed(t("videos.err.save")); } })}
+      />
       {videos.isPending ? (
         <MazeLoader label={t("common.loading")} />
       ) : videos.isError ? (
@@ -354,6 +366,12 @@ export function VideoEditorPage() {
   if (id && existing.isPending) return <MazeLoader label={t("common.loading")} />;
   if (id && existing.isError) return <LoadError error={existing.error} retry={() => void existing.refetch()} />;
 
+  // Saving a video that templates or protocols use: what it reaches is shown first, and the admin may have the
+  // people affected emailed (ADR 0033). `approved` carries their answer into the save that follows.
+  const [reach, setReach] = useState<VideoImpact | null>(null);
+  const approved = useRef<boolean | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -372,6 +390,16 @@ export function VideoEditorPage() {
       setIssues({ duration_s: t("videos.err.duration_s") });
       return;
     }
+    if (id && approved.current === null) {
+      try {
+        const impact = await videoImpact(id);
+        if (videoInUse(impact)) return setReach(impact);
+      } catch {
+        return setError(t("videos.err.save"));
+      }
+    }
+    const notify = approved.current ?? false;
+    approved.current = null;
     const uploading = !!file && draft.source === "upload";
     const plan = savePlan({ want: draft.status, hasFile, pendingFile: uploading });
     const step = (patch: Partial<UploadJob>) => setJob((j) => (j ? { ...j, ...patch } : j));
@@ -379,7 +407,7 @@ export function VideoEditorPage() {
     aborter.current = abort;
     if (uploading) setJob(newUploadJob(file, plan.publishAfter ? [] : ["publishing"]));
     try {
-      const saved = await save.mutateAsync({ id: vid, input: { ...input, status: plan.first }, lang: locale });
+      const saved = await save.mutateAsync({ id: vid, input: { ...input, status: plan.first }, lang: locale, notify });
       savedId.current = saved.id;
       if (uploading) {
         // Make the file smaller in the browser first; when that cannot be done the original goes up as it is.
@@ -430,7 +458,19 @@ export function VideoEditorPage() {
       <TemporaryFilesNotice />
       <StorageLine />
       <VideoUploadDialog job={job} onCancel={() => aborter.current?.abort()} onClose={() => setJob(null)} />
-      <form className="video-editor" onSubmit={onSubmit} noValidate>
+      <VideoReachDialog
+        impact={reach}
+        what="edit"
+        title={existing.data?.title ?? ""}
+        busy={false}
+        onCancel={() => setReach(null)}
+        onConfirm={(notify) => {
+          approved.current = notify;
+          setReach(null);
+          formRef.current?.requestSubmit();
+        }}
+      />
+      <form ref={formRef} className="video-editor" onSubmit={onSubmit} noValidate>
         {error && <Alert tone="danger">{error}</Alert>}
         <Card>
           <fieldset className="choice choice--row">
@@ -613,7 +653,6 @@ export function VideoEditorPage() {
             </Button>
           )}
         </div>
-        {inUse && usage && <p className="app-muted">{t("videos.inUse.body", { protocols: usage.protocols, templates: usage.templates, views: usage.views })}</p>}
       </form>
       <ConfirmDialog
         open={confirmDelete}
@@ -625,11 +664,11 @@ export function VideoEditorPage() {
         onCancel={() => setConfirmDelete(false)}
         onConfirm={() =>
           id &&
-          remove.mutate(id, {
+          remove.mutate({ id }, {
             onSuccess: () => navigate("/admin/videos"),
             onError: (err) => {
               setConfirmDelete(false);
-              setError(t(err instanceof ApiError && err.status === 409 ? "videos.deleteDraft.inUse" : "videos.deleteDraft.failed"));
+              setError(t("videos.deleteDraft.failed"));
             },
           })
         }

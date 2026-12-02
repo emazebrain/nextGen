@@ -634,13 +634,23 @@ export function useVideo(id: string | null, lang: string) {
 export function useSaveVideo() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, input, lang }: { id: string | null; input: VideoInput; lang: string }) =>
-      apiSend<{ video: VideoSummary }>(id ? "PUT" : "POST", id ? `/v1/admin/videos/${id}?lang=${lang}` : `/v1/admin/videos?lang=${lang}`, input).then((r) => r.video),
+    // `notify`: email the people whose protocols play this video (ADR 0033).
+    mutationFn: ({ id, input, lang, notify }: { id: string | null; input: VideoInput; lang: string; notify?: boolean }) =>
+      apiSend<{ video: VideoSummary }>(id ? "PUT" : "POST", id ? `/v1/admin/videos/${id}?lang=${lang}${notify ? "&notify=1" : ""}` : `/v1/admin/videos?lang=${lang}`, input).then((r) => r.video),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["videos"] }),
   });
 }
 
-/** Deletes a draft video (the server refuses one that is published, archived or in use). */
+/** What changing or deleting a video would reach: templates and running protocols that use it. Platform admin only. */
+export interface VideoImpact {
+  templates: number;
+  not_started: number;
+  in_progress: number;
+  clinics: number;
+  organizations: number;
+}
+export const videoImpact = (id: string) => apiGet<{ impact: VideoImpact }>(`/v1/admin/videos/${id}/impact`).then((r) => r.impact);
+
 /** Deactivate a video (it leaves the library; protocols that use it keep playing it) or bring it back. */
 export function useSetVideoStatus() {
   const qc = useQueryClient();
@@ -672,8 +682,11 @@ export const useVideoAudienceOptions = (enabled: boolean) =>
 export function useDeleteVideo() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => apiSend<{ ok: true }>("DELETE", `/v1/admin/videos/${id}`),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ["videos"] }),
+    mutationFn: ({ id, notify }: { id: string; notify?: boolean }) => apiSend<{ ok: true }>("DELETE", `/v1/admin/videos/${id}${notify ? "?notify=1" : ""}`),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["videos"] });
+      void qc.invalidateQueries({ queryKey: ["templates"] });
+    },
   });
 }
 

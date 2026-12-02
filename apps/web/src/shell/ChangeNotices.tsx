@@ -15,6 +15,7 @@ export interface ChangeNotice {
   kind: "template_changed" | "video_changed" | "video_removed";
   subject: string;
   protocols: number;
+  templates?: number;
   created_at: string;
 }
 
@@ -56,12 +57,19 @@ export function ChangeNotices() {
           {notices.map((n) => (
             <li key={n.id}>
               <p className="change-notices__what">{t(`notices.${n.kind}`, { name: n.subject })}</p>
-              <p className="app-muted">{t("notices.protocols", { count: n.protocols })}</p>
+              {n.kind === "template_changed" && <p className="app-muted">{t("notices.protocols", { count: n.protocols })} {t("notices.kept")}</p>}
+              {n.kind === "video_changed" && <p className="app-muted">{t("notices.videoUses", { count: n.protocols })}</p>}
+              {n.kind === "video_removed" && (
+                <p className="app-muted">
+                  {n.protocols > 0 && <>{t("notices.removedProtocols", { count: n.protocols })}. </>}
+                  {(n.templates ?? 0) > 0 && <>{t("notices.removedTemplates", { count: n.templates ?? 0 })}. </>}
+                  {t("notices.removedKept")}
+                </p>
+              )}
             </li>
           ))}
         </ul>
       )}
-      <p className="emb-field__hint">{t("notices.kept")}</p>
       <div className="emb-dialog__actions">
         <Link to="/patients" className="app-textlink" onClick={done}>
           {t("notices.look")}

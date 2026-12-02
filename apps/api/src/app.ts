@@ -267,7 +267,7 @@ export function createApp(info: AppInfo, deps?: AppDeps) {
       const storage = (await fileStore.usage?.(UPLOAD_PARTS_PREFIX).catch(() => null)) ?? null;
       return c.json({ durable: filesDurable, folder: plan?.dir ?? null, started_at: STARTED_AT, storage, recent_errors: recentErrors, videos });
     });
-    const videos = videoRoutes(deps.pool, fileStore);
+    const videos = videoRoutes(deps.pool, fileStore, mailer, deps.publicAppUrl);
     v1.route("/", videos);
     const music = musicRoutes(deps.pool, fileStore);
     v1.route("/", music);

@@ -20,6 +20,8 @@ import { withUser, type Env } from "../../context.ts";
 import { FileTooLarge, StorageFull, UPLOAD_PART_MAX_BYTES, clearStaleParts, joinParts, type FileStore } from "../../files.ts";
 import { parseBody } from "../../validate.ts";
 import { enqueueConversion, ffmpegAvailable } from "./convert.ts";
+import { emailChange, recipientsOf, type Recorded } from "../protocols/changes.ts";
+import type { Mailer } from "../../email.ts";
 import { UUID } from "../patients/routes.ts";
 
 class NeedsFile extends Error {}
@@ -118,7 +120,10 @@ export function parseRange(header: string | undefined, size: number): { start: n
 
 const VIDEO_MAX_PARTS = 2048;
 
-export function videoRoutes(pool: pg.Pool, files: FileStore) {
+/** The name a message about this video uses: English if there is one. */
+const titleOf = (input: { titles: Record<string, string | undefined> }): string => input.titles.en ?? Object.values(input.titles).find((t) => !!t) ?? "";
+
+export function videoRoutes(pool: pg.Pool, files: FileStore, mailer?: Mailer, appUrl?: string) {
   const r = new Hono<Env>();
   const run = <T>(c: Context<Env>, fn: (db: pg.PoolClient) => Promise<T>) => withUser(pool, c.get("user").id, c.get("requestId"), fn);
   const notFound = (c: Context) => c.json({ error: "not_found" }, 404);
@@ -155,7 +160,7 @@ export function videoRoutes(pool: pg.Pool, files: FileStore) {
       const like = q ? `%${q.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%` : null;
       const { rows } = await db.query<Row>(
         `${SUMMARY_SQL}
-          WHERE (v.status = 'published' OR ($1 AND app.is_platform_admin()))
+          WHERE (v.status = 'published' OR ($1 AND app.is_platform_admin() AND v.status <> 'deleted'))
             AND ($2::uuid IS NULL OR EXISTS (
                   SELECT 1 FROM app.video_region vr JOIN app.brain_region t ON t.id = vr.region_id, app.brain_region f
                    WHERE vr.video_id = v.id AND f.id = $2::uuid
@@ -282,9 +287,10 @@ export function videoRoutes(pool: pg.Pool, files: FileStore) {
     const body = await parseBody(c, videoInput);
     if (!body.ok) return body.response;
     const input = body.data;
+    const told: { changed: Recorded | null } = { changed: null };
     const result = await run(c, async (db) => {
       if (!(await isAdmin(db))) return "forbidden" as const;
-      const cur = await db.query<{ source: string; youtube_id: string | null }>(`SELECT source, youtube_id FROM app.video WHERE id = $1 FOR UPDATE`, [id]);
+      const cur = await db.query<{ source: string; youtube_id: string | null }>(`SELECT source, youtube_id FROM app.video WHERE id = $1 AND status <> 'deleted' FOR UPDATE`, [id]);
       const old = cur.rows[0];
       if (!old) return "not_found" as const;
       const yt = input.source === "youtube" ? youtubeId(input.youtube_url!) : null;
@@ -299,6 +305,8 @@ export function videoRoutes(pool: pg.Pool, files: FileStore) {
       if (input.audience) await writeAudience(db, id, input.audience);
       const after = await db.query<{ ok: boolean }>(`SELECT NOT (source = 'upload' AND status = 'published' AND file_id IS NULL) AS ok FROM app.video WHERE id = $1`, [id]);
       if (!after.rows[0]!.ok) throw new NeedsFile(); // rolls the whole edit back
+      // The people whose running protocols play this video get a one-time message (ADR 0033).
+      told.changed = await recipientsOf(db, (await db.query<{ id: string | null }>(`SELECT app.video_changed_notice($1, $2) AS id`, [id, titleOf(input)])).rows[0]?.id);
       return loadVideo(db, id, langOf(c));
     }).catch((err: unknown) => {
       if (err instanceof NeedsFile) return "needs_file" as const;
@@ -307,7 +315,16 @@ export function videoRoutes(pool: pg.Pool, files: FileStore) {
     if (result === "needs_file") return c.json({ error: "invalid", issues: [{ path: "status", code: "needs_file" }] }, 400);
     if (result === "forbidden") return c.json({ error: "forbidden" }, 403);
     if (result === "not_found" || !result) return notFound(c);
-    return c.json({ video: result });
+    const emailed = told.changed && c.req.query("notify") === "1" ? await emailChange(pool, mailer, appUrl, "video_changed", titleOf(input), told.changed) : 0;
+    return c.json({ video: result, change: told.changed ? { people: told.changed.recipients.length, emailed } : null });
+  });
+
+  // What changing or deleting this video would reach: counts only. Platform admin only.
+  r.get("/admin/videos/:id/impact", async (c) => {
+    const id = c.req.param("id");
+    if (!UUID.test(id)) return notFound(c);
+    const impact = await run(c, async (db) => ((await isAdmin(db)) ? ((await db.query(`SELECT * FROM app.video_impact($1)`, [id])).rows[0] ?? null) : null));
+    return impact ? c.json({ impact }) : c.json({ error: "forbidden" }, 403);
   });
 
   // For the editor's "who may use this video": every organisation with its clinics.
@@ -387,21 +404,29 @@ export function videoRoutes(pool: pg.Pool, files: FileStore) {
   r.delete("/admin/videos/:id", async (c) => {
     const id = c.req.param("id");
     if (!UUID.test(id)) return notFound(c);
-    let result: "forbidden" | "not_found" | "in_use" | { keys: string[] };
+    let result: "forbidden" | "not_found" | "in_use" | { keys: string[]; title: string; told: Recorded | null };
     try {
       result = await run(c, async (db) => {
         if (!(await isAdmin(db))) return "forbidden" as const;
-        const cur = (await db.query<{ status: string }>(`SELECT status FROM app.video WHERE id = $1 FOR UPDATE`, [id])).rows[0];
+        const cur = (await db.query<{ status: string }>(`SELECT status FROM app.video WHERE id = $1 AND status <> 'deleted' FOR UPDATE`, [id])).rows[0];
         if (!cur) return "not_found" as const;
+        const keys = (await db.query<{ storage_key: string }>(`SELECT storage_key FROM app.file_object WHERE video_id = $1`, [id])).rows.map((r) => r.storage_key);
+        const title = (await db.query<{ title: string }>(`SELECT title FROM app.video_i18n WHERE video_id = $1 ORDER BY (locale = 'en') DESC LIMIT 1`, [id])).rows[0]?.title ?? "";
         // Counted across every clinic, including ones this user cannot read.
         const used = (await db.query<{ n: number }>(`SELECT (u.templates + u.protocols + u.views) AS n FROM app.video_usage($1) u`, [id])).rows[0];
-        if (!used || used.n > 0) return "in_use" as const;
-        const keys = (await db.query<{ storage_key: string }>(`SELECT storage_key FROM app.file_object WHERE video_id = $1`, [id])).rows.map((r) => r.storage_key);
+        if (!used) return "in_use" as const;
+        if (used.n > 0) {
+          // In use: its step leaves templates and running protocols, the people affected are told, and the video
+          // stays as a 'deleted' record without a file, because past sessions point at it (ADR 0033).
+          const notice = (await db.query<{ id: string | null }>(`SELECT app.video_remove($1, $2) AS id`, [id, title])).rows[0]?.id;
+          await db.query(`SELECT app.record_audit('delete', 'video', $1)`, [id]);
+          return { keys, title, told: await recipientsOf(db, notice) };
+        }
         await db.query(`UPDATE app.video SET file_id = NULL WHERE id = $1`, [id]);
         await db.query(`DELETE FROM app.file_object WHERE video_id = $1`, [id]);
         await db.query(`DELETE FROM app.video WHERE id = $1`, [id]);
         await db.query(`SELECT app.record_audit('delete', 'video', $1)`, [id]);
-        return { keys };
+        return { keys, title, told: null };
       });
     } catch (err) {
       // Used somewhere this user cannot see (another clinic's protocol): the database still refuses.
@@ -413,7 +438,8 @@ export function videoRoutes(pool: pg.Pool, files: FileStore) {
     if (result === "in_use") return c.json({ error: result }, 409);
     // The records are gone; the files follow. A file that cannot be removed now is only wasted space.
     for (const key of result.keys) await files.remove(key).catch(() => undefined);
-    return c.json({ ok: true });
+    const emailed = result.told && c.req.query("notify") === "1" ? await emailChange(pool, mailer, appUrl, "video_removed", result.title, result.told) : 0;
+    return c.json({ ok: true, change: result.told ? { people: result.told.recipients.length, emailed } : null });
   });
 
   r.put("/admin/videos/:id/file", async (c) => {

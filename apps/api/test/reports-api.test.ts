@@ -146,9 +146,13 @@ describe.skipIf(!ADMIN_URL)("reports & review queue", () => {
     const after = await yael.api("/v1/reports/summary");
     expect(after.body.total_sessions).toBe(prevTotal + 1);
     expect(after.body.active_patients).toBeGreaterThanOrEqual(1);
-    // The test session is dated a little in the past, so in the first days of a month it belongs to the month before.
-    const thisMonth = (await env.db.query<{ yes: boolean }>(`SELECT ended_at >= date_trunc('month', CURRENT_DATE) AS yes FROM app.game_session WHERE id = $1`, [made.session])).rows[0]!.yes;
-    expect(after.body.sessions_this_month).toBeGreaterThanOrEqual(thisMonth ? 1 : 0);
+    // The test session is dated a little in the past, so around the turn of a month it may belong to the month
+    // before (and which side it falls on depends on the connection's time zone): only a session clearly inside this
+    // month must be counted.
+    const inside = (await env.db.query<{ yes: boolean }>(`SELECT ended_at >= date_trunc('month', CURRENT_DATE) + interval '1 day' AS yes FROM app.game_session WHERE id = $1`, [made.session])).rows[0]!.yes;
+    const added = after.body.sessions_this_month - before.body.sessions_this_month;
+    expect([0, 1]).toContain(added);
+    if (inside) expect(added).toBe(1);
   });
 
   it("reports summary respects RLS — Noam sees nothing", async () => {

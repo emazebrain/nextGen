@@ -224,7 +224,7 @@ describe.skipIf(!ADMIN_URL)("videos API", () => {
     expect(check).toMatchObject({ title: "Lost", version: 3, on_disk: false });
   });
 
-  it("a video that was never used can be deleted for good, with its files; not one in use, and only by the library manager", async () => {
+  it("a video can be deleted for good, with its files, in use or not, and only by the library manager", async () => {
     const id = (await admin("/v1/admin/videos", { method: "POST", body: video({ source: "upload", youtube_url: undefined, titles: { en: "Scrap" }, status: "draft" }) })).body.video.id;
     await upload(id, new Uint8Array(32).fill(1));
     const key = (await env.db.query<{ storage_key: string }>(`SELECT storage_key FROM app.file_object WHERE video_id = $1`, [id])).rows[0]!.storage_key;
@@ -235,15 +235,18 @@ describe.skipIf(!ADMIN_URL)("videos API", () => {
     const template = randomUUID();
     await env.db.query(`INSERT INTO app.protocol_template (id, clinic_id, owner_user_id, name, weeks, sessions_per_week) VALUES ($1, $2, $3, 'Mine', 1, 1)`, [template, clinics.clinic, yaelId]);
     await env.db.query(`INSERT INTO app.template_step (template_id, ordinal, step_type, video_id) VALUES ($1, 1, 'video', $2)`, [template, pub]);
-    const refused = await admin(`/v1/admin/videos/${pub}`, { method: "DELETE" });
-    expect(refused.status).toBe(409);
-    expect(refused.body).toEqual({ error: "in_use" });
     // The library manager sees how much it is used, across all clinics.
     expect((await admin("/v1/videos?all=1")).body.videos.find((v: { id: string }) => v.id === pub).usage).toEqual({ templates: 1, protocols: 0, views: 0 });
+    expect((await admin(`/v1/admin/videos/${pub}/impact`)).body.impact).toEqual({ templates: 1, not_started: 0, in_progress: 0, clinics: 0, organizations: 0 });
+    expect((await yael(`/v1/admin/videos/${pub}/impact`)).status).toBe(403);
     expect((await yael(`/v1/videos/${pub}`)).body.video.usage).toBeUndefined();
-    // Once nothing uses it, even a published video can be deleted.
-    await env.db.query(`DELETE FROM app.template_step WHERE template_id = $1`, [template]);
-    expect((await admin(`/v1/admin/videos/${pub}`, { method: "DELETE" })).status).toBe(200);
+    // A video in use can be deleted too: its step leaves the template, and the template's maker is told (ADR 0033).
+    const gone = await admin(`/v1/admin/videos/${pub}`, { method: "DELETE" });
+    expect(gone.status, JSON.stringify(gone.body)).toBe(200);
+    expect(gone.body.change).toEqual({ people: 1, emailed: 0 });
+    expect((await env.db.query(`SELECT 1 FROM app.template_step WHERE template_id = $1`, [template])).rows).toEqual([]);
+    expect((await yael("/v1/notices")).body.notices).toEqual([expect.objectContaining({ kind: "video_removed", subject: "Live", protocols: 0, templates: 1 })]);
+    expect((await admin("/v1/videos?all=1")).body.videos.some((v: { id: string }) => v.id === pub)).toBe(false);
     const del = await admin(`/v1/admin/videos/${id}`, { method: "DELETE" });
     expect(del.status).toBe(200);
     expect((await admin(`/v1/videos/${id}`)).status).toBe(404);

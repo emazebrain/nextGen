@@ -28,11 +28,22 @@ they open the app.
   and an **email** only when the box was ticked.
 - **Messages name the template and give a count — never a patient** (invariant 7).
 
-## Not yet built (same decision, next slices)
+## Videos (second slice, migration 0064)
 
-- The same warning, notice and email when a **video** is edited, deactivated or deleted. The owner also decided a
-  video in use can be deleted: its step is taken out of templates and of protocols not yet played, while past
-  session records keep showing it was watched.
+- **Editing a video** that running protocols play changes nothing in those protocols; they play the edited video.
+  The admin is shown what uses it first, the people whose protocols play it get the one-time message, and the
+  email is optional. **Deactivating** tells nobody: protocols that use the video keep playing it.
+- **A video in use can be deleted.** Its step is deleted from every template (the rest are renumbered and the
+  template's version goes up). In a protocol that is still running, the step is **marked removed**
+  (`assignment_step.removed_at`) rather than deleted, because viewings may be recorded against it; every reader of
+  a protocol's steps skips removed steps, and a session no longer waits for them.
+- **The video itself stays as a `deleted` record** with no file and no audience, hidden from every list, because
+  past session records point at it (invariant 4). A video nothing ever used is still deleted outright.
+- **Who is told** now includes whoever made an affected template; a message can say "taken out of N of your
+  protocols" and "N of your templates".
+
+## Not yet built
+
 - Template visibility: private to the organisation by default; "general" templates offered to everyone after the
   system admin approves them.
 
@@ -40,5 +51,7 @@ they open the app.
 
 - A therapist can find an unstarted protocol changed without having touched it; the one-time message is how they
   learn of it.
+- A template whose only step was the deleted video is left with no steps; it has to be given a step before it can
+  be used again.
 - Emails go out after the save is committed; a failed email never undoes the change, and the in-app message is
   there regardless.

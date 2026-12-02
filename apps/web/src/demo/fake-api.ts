@@ -979,6 +979,10 @@ async function handle(path: string, method: string, q: URLSearchParams, body: Re
     return v ? json({ video: { ...localized(v, "en"), conversion: "pending" } }) : notFound();
   }
   if (r0 === "notices") return json(method === "POST" ? { ok: true } : { notices: [] });
+  if (r0 === "admin" && r1 === "videos" && r3 === "impact") {
+    const u = videoUsage(r2 ?? "");
+    return json({ impact: { templates: u.templates, not_started: Math.ceil(u.protocols / 2), in_progress: Math.floor(u.protocols / 2), clinics: u.protocols ? 2 : 0, organizations: u.protocols ? 1 : 0 } });
+  }
   if (r0 === "admin" && r1 === "templates" && r3 === "impact") return json({ impact: { not_started: 3, in_progress: 2, clinics: 2, organizations: 1 } });
   if (r0 === "admin" && r1 === "video-audience-options") {
     return json({
@@ -1020,8 +1024,6 @@ async function handle(path: string, method: string, q: URLSearchParams, body: Re
       return done(json({ video: localized(v, lang) }));
     }
     if (!r3 && method === "DELETE") {
-      const u = videoUsage(v.id);
-      if (u.templates + u.protocols + u.views > 0) return json({ error: "in_use" }, 409);
       db.videos.splice(db.videos.indexOf(v), 1);
       return done(json({ ok: true }));
     }
