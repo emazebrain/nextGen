@@ -110,7 +110,40 @@ export function createApp(info: AppInfo, deps?: AppDeps) {
     for (const e of await readdir(plan.dir, { withFileTypes: true }).catch(() => [])) if (e.isDirectory()) top[e.name] = await measure(join(plan.dir, e.name));
     const beside: Record<string, number> = {};
     for (const e of await readdir(dirname(plan.dir), { withFileTypes: true }).catch(() => [])) beside[e.isDirectory() ? `${e.name}/` : e.name] = e.isDirectory() ? (await measure(join(dirname(plan.dir), e.name))).bytes : ((await stat(join(dirname(plan.dir), e.name)).catch(() => null))?.size ?? 0);
+    // What the newest stored videos are made of: the codec tags inside each MP4 (avc1 = H.264, hvc1/hev1 = HEVC,
+    // mp4a = AAC …). Says why a browser could or could not read a file, without the file leaving the server.
+    const { createReadStream } = await import("node:fs");
+    const codecsOf = async (path: string): Promise<string[]> => {
+      const found: string[] = [];
+      let tail = Buffer.alloc(0);
+      for await (const chunk of createReadStream(path) as AsyncIterable<Buffer>) {
+        const buf = Buffer.concat([tail, chunk]);
+        let i = -1;
+        while ((i = buf.indexOf("stsd", i + 1, "latin1")) !== -1 && i + 20 <= buf.length) {
+          const tag = buf.subarray(i + 16, i + 20).toString("latin1");
+          if (/^[\x20-\x7e]{4}$/.test(tag) && !found.includes(tag)) found.push(tag);
+        }
+        tail = buf.subarray(Math.max(0, buf.length - 24));
+        if (found.length >= 4) break;
+      }
+      return found;
+    };
+    const newest: { bytes: number; age_s: number; kind: string; codecs: string[] }[] = [];
+    const collect = async (dir: string, depth = 0): Promise<{ p: string; size: number; m: number }[]> => {
+      const out: { p: string; size: number; m: number }[] = [];
+      for (const e of await readdir(dir, { withFileTypes: true }).catch(() => [])) {
+        const p = join(dir, e.name);
+        if (e.isDirectory()) { if (depth < 4) out.push(...(await collect(p, depth + 1))); continue; }
+        const info = await stat(p).catch(() => null);
+        if (info) out.push({ p, size: info.size, m: info.mtimeMs });
+      }
+      return out;
+    };
+    for (const f of (await collect(join(plan.dir, "videos"))).sort((a, b) => b.m - a.m).slice(0, 4)) {
+      newest.push({ bytes: f.size, age_s: Math.round((now - f.m) / 1000), kind: f.p.slice(f.p.lastIndexOf(".") + 1), codecs: await codecsOf(f.p).catch(() => []) });
+    }
     return c.json({
+      newest_videos: newest,
       durable: plan.durable,
       uptime_s: Math.round(process.uptime()),
       disk: disk ? { total: Number(disk.blocks) * Number(disk.bsize), free: Number(disk.bavail) * Number(disk.bsize), used: (Number(disk.blocks) - Number(disk.bfree)) * Number(disk.bsize), block_size: Number(disk.bsize) } : null,
