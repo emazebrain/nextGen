@@ -309,18 +309,29 @@ export function protocolRoutes(pool: pg.Pool) {
           WHERE a.template_id = $1 AND a.status = 'active'`,
         [id],
       );
-      for (const a of activeAssignments) {
-        if (!a.has_progress) {
-          // No sessions started: fully rebuild steps from the updated template.
-          await db.query(`DELETE FROM app.assignment_step WHERE assignment_id = $1`, [a.id]);
-          for (const [i, s] of input.steps.entries()) {
-            await db.query(
-              `INSERT INTO app.assignment_step (assignment_id, patient_id, ordinal, ${STEP_COLUMNS}, current_difficulty)
-               VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$8)`,
-              [a.id, a.patient_id, i + 1, ...stepValues(s)],
-            );
+      // OPEN DECISION (2026-12-02): the database gives the app no right to delete a patient's protocol steps (0006:
+      // a patient's copy is stable), so this rebuild is refused by the database. Until the owner decides whether a
+      // template edit should reach protocols already given out, the refusal leaves the patient's copy as it was and
+      // the template itself is still saved (before this, the whole save failed with "forbidden").
+      await db.query("SAVEPOINT propagate");
+      try {
+        for (const a of activeAssignments) {
+          if (!a.has_progress) {
+            // No sessions started: fully rebuild steps from the updated template.
+            await db.query(`DELETE FROM app.assignment_step WHERE assignment_id = $1`, [a.id]);
+            for (const [i, s] of input.steps.entries()) {
+              await db.query(
+                `INSERT INTO app.assignment_step (assignment_id, patient_id, ordinal, ${STEP_COLUMNS}, current_difficulty)
+                 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$8)`,
+                [a.id, a.patient_id, i + 1, ...stepValues(s)],
+              );
+            }
           }
         }
+        await db.query("RELEASE SAVEPOINT propagate");
+      } catch (err) {
+        if ((err as { code?: string }).code !== "42501") throw err;
+        await db.query("ROLLBACK TO SAVEPOINT propagate");
       }
 
       return loadTemplate(db, id, langOf(c));

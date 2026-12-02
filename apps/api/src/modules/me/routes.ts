@@ -69,13 +69,19 @@ export function meRoutes(pool: pg.Pool, auth?: Auth) {
       if (currentStatus !== "invited") {
         return { ok: false, currentStatus };
       }
-      // The SECURITY DEFINER function (app.self_activate) could not be created
-      // on Supabase (CREATE FUNCTION blocked for the postgres role). The guard
-      // is enforced here instead: only invited → active, own row only (I1/I2).
-      // RLS user_self_activate policy further constrains the UPDATE.
-      await db.query(
-        `UPDATE app.app_user SET status = 'active' WHERE id = app.current_user_id()`,
-      );
+      // app.self_activate() (migration 0020) does it outside row-level security: own row only, invited → active
+      // only. Where that function is missing, a plain UPDATE is tried instead, which the row policies then govern.
+      await db.query("SAVEPOINT activate");
+      try {
+        await db.query(`SELECT app.self_activate()`);
+      } catch (err) {
+        if ((err as { code?: string }).code !== "42883") throw err;
+        await db.query("ROLLBACK TO SAVEPOINT activate");
+        await db.query(`UPDATE app.app_user SET status = 'active' WHERE id = app.current_user_id()`);
+      }
+      // Never say "active" unless it is: an UPDATE that row-level security filters out changes nothing, silently.
+      const now = await db.query<{ status: string }>(`SELECT status FROM app.app_user WHERE id = app.current_user_id()`);
+      if (now.rows[0]?.status !== "active") throw new Error("self-activation changed nothing");
       return { ok: true };
     });
 

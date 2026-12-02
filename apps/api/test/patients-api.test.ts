@@ -113,7 +113,7 @@ describe.skipIf(!ADMIN_URL)("patients, guardians and consent API", () => {
   it("only a legal guardian can sign", async () => {
     const g = await yael(`/v1/patients/${patientId}/guardians`, {
       method: "POST",
-      body: { full_name: "Savta Levi", relationship: "grandparent", is_legal_guardian: false, preferred_locale: "he" },
+      body: { full_name: "Savta Levi", relationship: "grandparent", is_legal_guardian: false, preferred_locale: "he", phone: "+972500000009" },
     });
     const res = await yael(`/v1/patients/${patientId}/consents`, {
       method: "POST",

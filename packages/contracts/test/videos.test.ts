@@ -32,7 +32,7 @@ describe("steps", () => {
 
   it("a video step holds only the video", () => {
     const s = stepInput.parse({ step_type: "video", video_id: VIDEO });
-    expect(s).toEqual({ step_type: "video", video_id: VIDEO });
+    expect(s).toEqual({ step_type: "video", video_id: VIDEO, tones_enabled: false }); // background tones are off unless asked for
     expect(isVideoStep(s)).toBe(true);
     expect(stepInput.safeParse({ step_type: "video", video_id: VIDEO, session_mode: "timed" }).success).toBe(false);
     expect(stepInput.safeParse({ step_type: "video", video_id: "nope" }).success).toBe(false);

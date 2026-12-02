@@ -182,7 +182,7 @@ describe.skipIf(!ADMIN_URL)("videos API", () => {
   const upload = async (id: string, bytes: Uint8Array<ArrayBuffer>) =>
     (await admin.raw(`/v1/admin/videos/${id}/file`, { method: "PUT", headers: { "content-type": "video/mp4" }, body: bytes })).json();
 
-  it("serves the file for the version asked, and 404 for a version that never existed", async () => {
+  it("serves the file for the version asked, and the current file for a version without one", async () => {
     const id = (await admin("/v1/admin/videos", { method: "POST", body: video({ source: "upload", youtube_url: undefined, titles: { en: "Versions" }, status: "draft" }) })).body.video.id;
     const a = new Uint8Array(32).fill(1);
     const b = new Uint8Array(48).fill(2);
@@ -194,7 +194,10 @@ describe.skipIf(!ADMIN_URL)("videos API", () => {
     const v2part = await admin.raw(`/v1/videos/${id}/file?v=2`, { headers: { range: "bytes=0-3" } });
     expect(v2part.headers.get("content-range")).toBe("bytes 0-3/32");
     expect(new Uint8Array(await (await admin.raw(`/v1/videos/${id}/file?v=3`)).arrayBuffer())).toEqual(b);
-    expect((await admin.raw(`/v1/videos/${id}/file?v=9`)).status).toBe(404);
+    // A version that has no file of its own gets the current file (a player handed an older address still plays);
+    // only an address that is not a version number at all is refused.
+    expect(new Uint8Array(await (await admin.raw(`/v1/videos/${id}/file?v=9`)).arrayBuffer())).toEqual(b);
+    expect((await admin.raw(`/v1/videos/${id}/file?v=abc`)).status).toBe(404);
     const current = await admin.raw(`/v1/videos/${id}/file`);
     expect(new Uint8Array(await current.arrayBuffer())).toEqual(b);
     expect(current.headers.get("cache-control")).not.toContain("immutable");

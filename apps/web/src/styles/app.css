@@ -3996,7 +3996,7 @@ a.gamecard:hover {
   }
 }
 
-/* On paper only the document is left: no navigation, no background, no glass, no toolbar. */
+/* On paper only the document remains, with no navigation, no background, no glass, no toolbar. */
 @page {
   size: A4;
   margin: 14mm;
