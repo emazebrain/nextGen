@@ -3,7 +3,7 @@
  * Templates: platform library + clinic templates (private or shared).
  * Assigning copies the steps onto the patient and lays out the schedule.
  */
-import { emailChange, rebuildUnstarted, templateImpact, type Recorded } from "./changes.ts";
+import { emailChange, rebuildUnstarted, reviewEmail, sendNote, tellAdmins, templateImpact, type Recorded } from "./changes.ts";
 import type { Mailer } from "../../email.ts";
 import { Hono, type Context } from "hono";
 import type pg from "pg";
@@ -111,10 +111,13 @@ const langOf = (c: Context) => (LANGS.has(c.req.query("lang") ?? "") ? c.req.que
 
 const SUMMARY_SQL = `
   SELECT t.id, t.clinic_id, t.organization_id, t.name, t.description, t.weeks, t.sessions_per_week, t.setting, t.visibility, t.version,
+         t.general_status, cl.name AS clinic_name, og.name AS organization_name,
+         (t.organization_id IS NOT NULL AND app.in_organization(t.organization_id)) AS in_my_organization,
          u.full_name AS owner_name, app.can_edit_template(t.id) AS can_edit,
          COALESCE((SELECT array_agg(s.game_id ORDER BY s.ordinal) FILTER (WHERE s.step_type = 'game') FROM app.template_step s WHERE s.template_id = t.id), '{}') AS games,
          ${ITEMS_SQL("template_step", "template_id", "t.id")}
-    FROM app.protocol_template t LEFT JOIN app.app_user u ON u.id = t.owner_user_id`;
+    FROM app.protocol_template t LEFT JOIN app.app_user u ON u.id = t.owner_user_id
+    LEFT JOIN app.clinic cl ON cl.id = t.clinic_id LEFT JOIN app.organization og ON og.id = t.organization_id`;
 
 async function loadTemplate(db: pg.PoolClient, id: string, lang = "en"): Promise<TemplateDetail | null> {
   const { rows } = await db.query(`${SUMMARY_SQL} WHERE t.id = $1 AND t.deleted_at IS NULL`, [id]);
@@ -152,10 +155,11 @@ export async function loadAssignment(db: pg.PoolClient, patientId: string): Prom
 /** Templates the caller may use (their clinic's and platform ones), with steps in order. */
 export async function listTemplates(db: pg.PoolClient, clinic: string | null, lang: string, isAdmin = false): Promise<TemplateSummary[]> {
   const { rows } = await db.query<TemplateSummary>(
+    // Row-level security decides what is seen: the reader's organisation's templates (all its clinics), the system
+    // admin's, and general ones that were approved (0065). The reader's own clinic's come first.
     isAdmin
       ? `${SUMMARY_SQL} WHERE t.deleted_at IS NULL ORDER BY (t.visibility = 'platform'), t.name`
-      : `${SUMMARY_SQL} WHERE t.deleted_at IS NULL AND ($1::uuid IS NULL OR t.clinic_id IS NULL OR t.clinic_id = $1::uuid)
-          ORDER BY (t.visibility = 'platform'), t.name`,
+      : `${SUMMARY_SQL} WHERE t.deleted_at IS NULL ORDER BY (t.visibility = 'platform'), (t.clinic_id IS DISTINCT FROM $1::uuid), t.name`,
     isAdmin ? [] : [clinic],
   );
   return rows.map((t) => ({ ...t, items: toItems(t.items as unknown as RawItem[], lang) }));
@@ -231,6 +235,7 @@ export function protocolRoutes(pool: pg.Pool, mailer?: Mailer, appUrl?: string) 
     const issues = gameIssues(input.steps);
     if (issues.length) return c.json({ error: "invalid", issues }, 400);
     const me = c.get("user").id;
+    const asked: { name: string | null } = { name: null };
     const result = await run(c, async (db) => {
       const vIssues = [...(await videoIssues(db, input.steps)), ...(await regionIssues(db, input.steps))];
       if (vIssues.length) return { issues: vIssues };
@@ -260,9 +265,14 @@ export function protocolRoutes(pool: pg.Pool, mailer?: Mailer, appUrl?: string) 
         [id, orgId, input.clinic_id, me, input.name, input.description ?? null, input.weeks, input.sessions_per_week, input.setting, input.visibility],
       );
       await insertTemplateSteps(db, id, input.steps);
+      if (input.general && input.clinic_id) {
+        await db.query(`UPDATE app.protocol_template SET general_status = 'pending', general_requested_at = now() WHERE id = $1`, [id]);
+        asked.name = input.name;
+      }
       return loadTemplate(db, id, langOf(c));
     });
     if (result && "issues" in result) return c.json({ error: "invalid", issues: result.issues }, 400);
+    if (result && asked.name) void tellAdmins(pool, mailer, appUrl, asked.name);
     return result ? c.json({ template: result }, 201) : c.json({ error: "forbidden" }, 403);
   });
 
@@ -275,7 +285,7 @@ export function protocolRoutes(pool: pg.Pool, mailer?: Mailer, appUrl?: string) 
     const input = body.data;
     const issues = gameIssues(input.steps);
     if (issues.length) return c.json({ error: "invalid", issues }, 400);
-    const out: { changed: Recorded | null } = { changed: null };
+    const out: { changed: Recorded | null; asked: string | null } = { changed: null, asked: null };
     const result = await run(c, async (db) => {
       const had = await db.query<{ video_id: string }>(`SELECT video_id FROM app.template_step WHERE template_id = $1 AND video_id IS NOT NULL`, [id]);
       input.steps = await carryRegions(db, "template_step", id, input.steps);
@@ -300,6 +310,20 @@ export function protocolRoutes(pool: pg.Pool, mailer?: Mailer, appUrl?: string) 
         [id, orgId, input.clinic_id, input.name, input.description ?? null, input.weeks, input.sessions_per_week, input.setting, input.visibility],
       );
       if (upd.rowCount === 0) return null;
+      // Being made general (0065). The maker puts it forward or takes it back; any edit of theirs to a template
+      // that was already put forward sends it back to the system admin, because what was approved has changed.
+      // The admin's own edits leave where it stands.
+      const actsAsAdmin = (await db.query<{ a: boolean }>(`SELECT app.is_platform_admin() AS a`)).rows[0]!.a;
+      if (!actsAsAdmin && input.clinic_id) {
+        const was = (await db.query<{ general_status: string | null }>(`SELECT general_status FROM app.protocol_template WHERE id = $1`, [id])).rows[0]!.general_status;
+        const want = input.general ?? was !== null;
+        if (want) {
+          await db.query(`UPDATE app.protocol_template SET general_status = 'pending', general_requested_at = now(), general_decided_at = NULL, general_decided_by = NULL WHERE id = $1`, [id]);
+          if (was !== "pending") out.asked = input.name;
+        } else if (was !== null) {
+          await db.query(`UPDATE app.protocol_template SET general_status = NULL, general_requested_at = NULL, general_decided_at = NULL, general_decided_by = NULL WHERE id = $1`, [id]);
+        }
+      }
       await db.query(`DELETE FROM app.template_step WHERE template_id = $1`, [id]);
       await insertTemplateSteps(db, id, input.steps);
 
@@ -315,6 +339,7 @@ export function protocolRoutes(pool: pg.Pool, mailer?: Mailer, appUrl?: string) 
     if (result && "issues" in result) return c.json({ error: "invalid", issues: result.issues }, 400);
     if (!result) return notFound(c);
     // The change is saved; the emails follow only if the admin asked for them. The one-time message is always left.
+    if (out.asked) void tellAdmins(pool, mailer, appUrl, out.asked);
     const changed = out.changed;
     const emailed = changed && c.req.query("notify") === "1" ? await emailChange(pool, mailer, appUrl, "template_changed", input.name, changed) : 0;
     return c.json({ template: result, change: changed ? { people: changed.recipients.length, emailed } : null });
@@ -326,6 +351,78 @@ export function protocolRoutes(pool: pg.Pool, mailer?: Mailer, appUrl?: string) 
     if (!UUID.test(id)) return notFound(c);
     const impact = await run(c, (db) => templateImpact(db, id));
     return impact ? c.json({ impact }) : c.json({ error: "forbidden" }, 403);
+  });
+
+  // ---- Templates put forward to be made general: the system admin's queue, decisions and the notes on each.
+  r.get("/admin/template-reviews", async (c) => {
+    const list = await run(c, async (db) => {
+      if (!(await db.query<{ a: boolean }>(`SELECT app.is_platform_admin() AS a`)).rows[0]!.a) return null;
+      const { rows } = await db.query(`${SUMMARY_SQL} WHERE t.deleted_at IS NULL AND t.general_status = 'pending' ORDER BY t.general_requested_at`);
+      return rows.map((t) => ({ ...t, items: toItems(t.items as unknown as RawItem[], langOf(c)) }));
+    });
+    return list ? c.json({ templates: list }) : c.json({ error: "forbidden" }, 403);
+  });
+
+  r.post("/admin/templates/:id/review", async (c) => {
+    const id = c.req.param("id");
+    if (!UUID.test(id)) return notFound(c);
+    const body = (await c.req.json().catch(() => null)) as { decision?: unknown; comment?: unknown } | null;
+    const decision = body?.decision;
+    if (decision !== "approved" && decision !== "changes_requested" && decision !== "declined") return c.json({ error: "invalid", issues: [{ path: "decision", code: "invalid" }] }, 400);
+    const comment = typeof body?.comment === "string" ? body.comment.trim().slice(0, 2000) : "";
+    // Asking for changes without saying which is no use to the maker.
+    if (decision === "changes_requested" && !comment) return c.json({ error: "invalid", issues: [{ path: "comment", code: "required" }] }, 400);
+    const me = c.get("user").id;
+    const done = await run(c, async (db) => {
+      if (!(await db.query<{ a: boolean }>(`SELECT app.is_platform_admin() AS a`)).rows[0]!.a) return "forbidden" as const;
+      const t = (await db.query<{ name: string; owner_user_id: string | null; general_status: string | null }>(`SELECT name, owner_user_id, general_status FROM app.protocol_template WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`, [id])).rows[0];
+      if (!t) return "not_found" as const;
+      if (t.general_status === null) return "not_asked" as const;
+      await db.query(`UPDATE app.protocol_template SET general_status = $2, general_decided_at = now(), general_decided_by = $3 WHERE id = $1`, [id, decision, me]);
+      await db.query(`INSERT INTO app.template_review_note (template_id, author_user_id, decision, body) VALUES ($1,$2,$3,$4)`, [id, me, decision, comment || null]);
+      // The maker is told the next time they open the app (and by email, below).
+      let owner: { user_id: string; email: string; locale: string } | null = null;
+      if (t.owner_user_id && t.owner_user_id !== me) {
+        owner = (await db.query<{ user_id: string; email: string; locale: string }>(`SELECT id AS user_id, email, preferred_locale::text AS locale FROM app.app_user WHERE id = $1 AND kind = 'staff' AND deleted_at IS NULL`, [t.owner_user_id])).rows[0] ?? null;
+        if (owner) {
+          const n = await db.query<{ id: string }>(`INSERT INTO app.change_notice (kind, subject, created_by) VALUES ($1,$2,$3) RETURNING id`, [`template_${decision}`, t.name.slice(0, 200), me]);
+          await db.query(`INSERT INTO app.change_notice_recipient (notice_id, user_id, templates) VALUES ($1,$2,1)`, [n.rows[0]!.id, owner.user_id]);
+        }
+      }
+      return { template: await loadTemplate(db, id, langOf(c)), owner, name: t.name };
+    });
+    if (done === "forbidden") return c.json({ error: "forbidden" }, 403);
+    if (done === "not_found") return notFound(c);
+    if (done === "not_asked") return c.json({ error: "not_asked" }, 409);
+    if (done.owner) void sendNote(mailer, done.owner.email, reviewEmail(decision, done.name, comment, done.owner.locale, appUrl));
+    return c.json({ template: done.template });
+  });
+
+  r.get("/templates/:id/review-notes", async (c) => {
+    const id = c.req.param("id");
+    if (!UUID.test(id)) return notFound(c);
+    const notes = await run(c, async (db) => {
+      const { rows } = await db.query(
+        `SELECT n.id, u.full_name AS author_name, n.decision, n.body, n.created_at,
+                app.user_is_platform_admin(n.author_user_id) AS by_admin
+           FROM app.template_review_note n LEFT JOIN app.app_user u ON u.id = n.author_user_id WHERE n.template_id = $1 ORDER BY n.created_at`,
+        [id],
+      );
+      return rows;
+    });
+    return c.json({ notes });
+  });
+
+  // A plain comment or reply, from the maker's side or the admin's.
+  r.post("/templates/:id/review-notes", async (c) => {
+    const id = c.req.param("id");
+    if (!UUID.test(id)) return notFound(c);
+    const body = (await c.req.json().catch(() => null)) as { body?: unknown } | null;
+    const text = typeof body?.body === "string" ? body.body.trim().slice(0, 2000) : "";
+    if (!text) return c.json({ error: "invalid", issues: [{ path: "body", code: "required" }] }, 400);
+    // Row-level security refuses anyone who cannot change the template (42501 → 403).
+    await run(c, (db) => db.query(`INSERT INTO app.template_review_note (template_id, author_user_id, body) VALUES ($1,$2,$3)`, [id, c.get("user").id, text]));
+    return c.json({ ok: true }, 201);
   });
 
   // ---- One-time messages about a change that reached my protocols.

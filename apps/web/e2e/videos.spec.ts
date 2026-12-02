@@ -87,7 +87,7 @@ test("Videos in protocols: a therapist filters videos by Brodmann area and adds 
   await expect(page.getByRole("button", { name: "Edit Step 2" })).toHaveCount(0); // nothing to set on a video
   await page.getByRole("button", { name: "Save template" }).click();
   await expect(page.getByText("Template saved.")).toBeVisible();
-  await expect(page.getByRole("region", { name: "My templates" }).getByText("Tunnel Rush → ▶ Colour shapes → Block Crasher")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Your organization's templates" }).getByText("Tunnel Rush → ▶ Colour shapes → Block Crasher")).toBeVisible();
   await context.close();
 });
 

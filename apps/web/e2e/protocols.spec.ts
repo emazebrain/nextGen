@@ -68,7 +68,7 @@ test("Tal builds a template from the library and assigns it", async ({ page }) =
   await expect(page.locator(".step")).toHaveCount(2);
   await page.getByRole("button", { name: "Save template" }).click();
   await expect(page.getByText("Template saved.")).toBeVisible();
-  await expect(page.getByRole("region", { name: "My templates" }).getByText("Attention, both sides")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Your organization's templates" }).getByText("Attention, both sides")).toBeVisible();
 
   // Assign it to a patient who has no protocol yet.
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Patients" }).click();

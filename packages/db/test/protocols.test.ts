@@ -35,7 +35,7 @@ describe.skipIf(!ADMIN_URL)("protocols", () => {
   const visible = (user: string) =>
     asUser(db, user, async (c) => (await c.query<{ id: string }>(`SELECT id FROM app.protocol_template ORDER BY name`)).rows.map((r) => r.id).sort(), { rollback: true });
 
-  it("a clinic's templates are seen by its staff and by no other clinic; platform templates are for everyone", async () => {
+  it("an organisation's templates are private to it; the admin's are for everyone or one organisation; general ones need approval", async () => {
     await asUser(db, ids.yael, async (c) => {
       for (const [id, vis, name] of [[ids.privateT, "private", "Mine"], [ids.clinicT, "clinic", "Shared"]] as const) {
         await c.query(
@@ -46,12 +46,35 @@ describe.skipIf(!ADMIN_URL)("protocols", () => {
       }
     });
     expect(await visible(ids.yael)).toEqual([ids.platform, ids.privateT, ids.clinicT].sort());
-    // Since migration 0021 every therapist of the clinic sees all of the clinic's templates, "private" ones too
-    // (only the owner and managers can change them). Whether "private" should hide a template from colleagues is
-    // an open question with the product owner (2026-12-02); this records what the database does today.
+    // A template made in an organisation is private to that organisation: its colleagues, its managers and its
+    // other clinics see it (only the owner and managers can change it); another organisation does not (0065).
     expect(await visible(ids.dana)).toEqual([ids.platform, ids.privateT, ids.clinicT].sort());
-    expect(await visible(ids.ronit)).toEqual([ids.platform, ids.privateT, ids.clinicT].sort()); // managers see the clinic's templates
-    expect(await visible(ids.outsider)).toEqual([ids.platform]);
+    expect(await visible(ids.ronit)).toEqual([ids.platform, ids.privateT, ids.clinicT].sort());
+    expect(await visible(ids.outsider)).toEqual([ids.platform, ids.privateT, ids.clinicT].sort()); // same organisation, other clinic
+
+    const org2 = randomUUID(), clinic2 = randomUUID(), stranger = randomUUID(), admin = randomUUID(), forOrg = randomUUID();
+    await db.query(`INSERT INTO app.organization (id, name, region) VALUES ($1,'Other org','il')`, [org2]);
+    await db.query(`INSERT INTO app.clinic (id, organization_id, name, country_code, timezone) VALUES ($1,$2,'Elsewhere','IL','Asia/Jerusalem')`, [clinic2, org2]);
+    await db.query(`INSERT INTO app.app_user (id, email, full_name, kind, status) VALUES ($1,'s@synthetic.test','s','staff','active'), ($2,'a@synthetic.test','a','staff','active')`, [stranger, admin]);
+    await db.query(`INSERT INTO app.membership (user_id, organization_id, clinic_id, role) VALUES ($1,$2,$3,'therapist'), ($4,$5,NULL,'platform_admin')`, [stranger, org2, clinic2, admin, ids.org]);
+    expect(await visible(stranger)).toEqual([ids.platform]);
+
+    // A template the admin made for one organisation is for that organisation only.
+    await db.query(`INSERT INTO app.protocol_template (id, organization_id, name, weeks, sessions_per_week, visibility) VALUES ($1,$2,'For Org',4,2,'platform')`, [forOrg, ids.org]);
+    expect(await visible(ids.dana)).toContain(forOrg);
+    expect(await visible(stranger)).not.toContain(forOrg);
+
+    // Made general: staff can only put it forward; it is shared once the system admin approves it.
+    const set = (user: string, status: string | null) =>
+      asUser(db, user, async (c) => (await c.query(`UPDATE app.protocol_template SET general_status = $2 WHERE id = $1`, [ids.clinicT, status])).rowCount);
+    await expect(set(ids.yael, "approved")).rejects.toThrow(/only the system admin/);
+    expect(await set(ids.yael, "pending")).toBe(1);
+    expect(await visible(stranger)).toEqual([ids.platform]);
+    expect(await set(admin, "approved")).toBe(1);
+    expect(await visible(stranger)).toEqual([ids.platform, ids.clinicT].sort());
+    expect(await set(ids.yael, null)).toBe(1); // the maker takes it back
+    expect(await visible(stranger)).toEqual([ids.platform]);
+    await db.query(`UPDATE app.protocol_template SET deleted_at = now() WHERE id = $1`, [forOrg]);
   });
 
   it("only the owner or a manager edits; nobody edits platform templates; steps obey the mode rules", async () => {

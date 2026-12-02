@@ -100,3 +100,60 @@ export async function emailChange(pool: pg.Pool, mailer: Mailer | undefined, app
   }
   return sent;
 }
+
+// ---- Templates put forward to be made general (ADR 0034).
+
+/** One email through the mailer's general "send this message" call. Never throws. */
+export async function sendNote(mailer: Mailer | undefined, to: string, message: { subject: string; text: string; html: string }): Promise<boolean> {
+  try {
+    return (await mailer?.sendBillingNote?.(to, message)) ?? false;
+  } catch {
+    return false;
+  }
+}
+
+const page = (lines: string[], he: boolean) => {
+  const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return { text: lines.join("\n"), html: `<div dir="${he ? "rtl" : "ltr"}">${lines.map((l) => (l ? `<p>${esc(l)}</p>` : "")).join("")}</div>` };
+};
+
+/** Tells the system admins that a template is waiting for them. After the save; never throws. */
+export async function tellAdmins(pool: pg.Pool, mailer: Mailer | undefined, appUrl: string | undefined, templateName: string): Promise<number> {
+  try {
+    const { rows } = await pool.query<{ email: string; locale: string }>(
+      `SELECT DISTINCT u.email, u.preferred_locale::text AS locale FROM app.app_user u JOIN app.membership m ON m.user_id = u.id AND m.status = 'active' AND m.role = 'platform_admin'
+        WHERE u.kind = 'staff' AND u.status <> 'disabled' AND u.deleted_at IS NULL`,
+    );
+    let sent = 0;
+    for (const r of rows) {
+      const he = r.locale === "he";
+      const subject = he ? `תבנית ממתינה לאישורכם: "${templateName}"` : `A template is waiting for your approval: "${templateName}"`;
+      const lines = [he ? `התבנית "${templateName}" הוגשה כדי להפוך לכללית, לשימוש כל הארגונים.` : `The template "${templateName}" was put forward to be made general, for every organization to use.`, he ? `היא נשארת פרטית לארגון שיצר אותה עד שתאשרו.` : `It stays private to the organization that made it until you approve it.`, ``, he ? `היכנסו ל"פרוטוקולים" כדי לעבור עליה.` : `Open Protocols to go through it.`];
+      if (appUrl) lines.push(appUrl);
+      if (await sendNote(mailer, r.email, { subject, ...page(lines, he) })) sent++;
+    }
+    return sent;
+  } catch {
+    return 0;
+  }
+}
+
+/** The email to a template's maker about the system admin's answer. */
+export function reviewEmail(decision: "approved" | "changes_requested" | "declined", templateName: string, comment: string, locale: string, appUrl?: string): { subject: string; text: string; html: string } {
+  const he = locale === "he";
+  const subject = {
+    approved: he ? `התבנית "${templateName}" אושרה ככללית` : `Your template "${templateName}" was approved as general`,
+    changes_requested: he ? `התבקשו שינויים בתבנית "${templateName}"` : `Changes were asked for in your template "${templateName}"`,
+    declined: he ? `התבנית "${templateName}" לא אושרה ככללית` : `Your template "${templateName}" was not approved as general`,
+  }[decision];
+  const what = {
+    approved: he ? `מעכשיו כל מי שמשתמש במערכת יכול לראות אותה ולהשתמש בה.` : `Everyone who uses the platform can now see it and use it.`,
+    changes_requested: he ? `היא נשארת פרטית לארגון שלכם. עדכנו אותה ושמרו כדי להגיש אותה שוב.` : `It stays private to your organization. Update it and save to put it forward again.`,
+    declined: he ? `היא נשארת פרטית לארגון שלכם וממשיכה לעבוד כרגיל.` : `It stays private to your organization and keeps working as before.`,
+  }[decision];
+  const lines = [`${subject}.`, what];
+  if (comment) lines.push(``, he ? `הערת מנהל המערכת:` : `The system admin wrote:`, comment);
+  if (appUrl) lines.push(``, appUrl);
+  return { subject, ...page(lines, he) };
+}
+

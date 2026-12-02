@@ -12,7 +12,7 @@ import { useT } from "../i18n/index.tsx";
 
 export interface ChangeNotice {
   id: string;
-  kind: "template_changed" | "video_changed" | "video_removed";
+  kind: "template_changed" | "video_changed" | "video_removed" | "template_approved" | "template_changes_requested" | "template_declined";
   subject: string;
   protocols: number;
   templates?: number;
@@ -59,6 +59,7 @@ export function ChangeNotices() {
               <p className="change-notices__what">{t(`notices.${n.kind}`, { name: n.subject })}</p>
               {n.kind === "template_changed" && <p className="app-muted">{t("notices.protocols", { count: n.protocols })} {t("notices.kept")}</p>}
               {n.kind === "video_changed" && <p className="app-muted">{t("notices.videoUses", { count: n.protocols })}</p>}
+              {n.kind.startsWith("template_") && n.kind !== "template_changed" && <p className="app-muted">{t("notices.templateAnswer")}</p>}
               {n.kind === "video_removed" && (
                 <p className="app-muted">
                   {n.protocols > 0 && <>{t("notices.removedProtocols", { count: n.protocols })}. </>}
@@ -71,8 +72,8 @@ export function ChangeNotices() {
         </ul>
       )}
       <div className="emb-dialog__actions">
-        <Link to="/patients" className="app-textlink" onClick={done}>
-          {t("notices.look")}
+        <Link to={notices.every((n) => n.kind.startsWith("template_") && n.kind !== "template_changed") ? "/protocols" : "/patients"} className="app-textlink" onClick={done}>
+          {t(notices.every((n) => n.kind.startsWith("template_") && n.kind !== "template_changed") ? "notices.lookTemplates" : "notices.look")}
         </Link>
         <Button onClick={done}>{t("notices.gotIt")}</Button>
       </div>

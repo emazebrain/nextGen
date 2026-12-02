@@ -5138,3 +5138,16 @@ a.gamecard:hover {
 .change-notices__what { font-weight: 600; margin: 0; }
 .change-notices .emb-dialog__actions { align-items: center; }
 
+/* Making a template general: the notes between its maker and the system admin, and the admin's decision. */
+.sharing-notes { display: grid; gap: var(--space-3); margin-block-start: var(--space-3); }
+.sharing-notes__list { display: grid; gap: var(--space-2); }
+.sharing-note { padding-block: var(--space-2); padding-inline: var(--space-3); border-radius: var(--radius-control); background: var(--bg-subtle); }
+.sharing-note--admin { background: var(--brand-primary-subtle); }
+.sharing-note__who { margin: 0; font-size: var(--text-14); }
+.sharing-note__body { margin: var(--space-1) 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.sharing-notes__form { display: grid; gap: var(--space-2); justify-items: start; }
+.sharing-notes__form .emb-field { inline-size: 100%; }
+.sharing-review { margin-block-end: var(--space-4); }
+.sharing-review__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-block-start: var(--space-3); }
+.sharing-queue { padding: var(--space-4); border-radius: var(--radius-control); background: var(--status-warning-subtle); }
+

@@ -89,6 +89,11 @@ export const templateInput = z
     organization_id: z.string().uuid().nullable().optional(),
     ...planFields,
     visibility: z.enum(["private", "clinic", "platform"]),
+    /**
+     * Put the template forward to be made general (offered to every organisation once the system admin approves
+     * it), or take it back. Left out: no change. Only for a template made in an organisation.
+     */
+    general: z.boolean().optional(),
     steps: z.array(stepInput).min(1).max(12),
   })
   .superRefine((v, ctx) => {
@@ -114,6 +119,18 @@ export interface TemplateSummary {
   sessions_per_week: number;
   setting: "clinic" | "home" | "mixed";
   visibility: "private" | "clinic" | "platform";
+  /**
+   * Where a template made in an organisation stands on being made general: null = private to its organisation;
+   * "approved" = offered to everyone. The system admin's own templates are always null.
+   */
+  general_status?: GeneralStatus | null;
+  /** The clinic it was made in; null for the system admin's own templates. */
+  clinic_id?: string | null;
+  /** Made in the reader's own organisation (false for another organisation's template that was made general). */
+  in_my_organization?: boolean;
+  /** The clinic and organisation it was made in, where the reader may know them. */
+  clinic_name?: string | null;
+  organization_name?: string | null;
   version: number;
   owner_name: string | null;
   can_edit: boolean;
@@ -121,6 +138,19 @@ export interface TemplateSummary {
   games: string[];
   /** Every step in order, games and videos. */
   items: StepItem[];
+}
+
+export type GeneralStatus = "pending" | "approved" | "changes_requested" | "declined";
+
+/** One entry in what was said about a template put forward to be made general. */
+export interface TemplateReviewNote {
+  id: string;
+  author_name: string | null;
+  /** True when the system admin wrote it. */
+  by_admin: boolean;
+  decision: Exclude<GeneralStatus, "pending"> | null;
+  body: string | null;
+  created_at: string;
 }
 
 export type StepItem = { kind: "game"; game_id: string } | { kind: "video"; video_id: string; title: string };

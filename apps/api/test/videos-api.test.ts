@@ -270,8 +270,9 @@ describe.skipIf(!ADMIN_URL)("videos API", () => {
     // Gone from everyone's library...
     expect(await inLibrary(yael)).toBe(false);
     expect(await inLibrary(noam)).toBe(false);
-    expect((await noam(`/v1/videos/${id}`)).status).toBe(404);
-    // ...but Yael, whose template uses it, can still open it.
+    // ...but whoever has a template that uses it can still open it: Yael, who made the template, and Noam, who is in
+    // the same organisation and so shares its templates (0065).
+    expect((await noam(`/v1/videos/${id}`)).status).toBe(200);
     expect((await yael(`/v1/videos/${id}`)).status).toBe(200);
     // Back again.
     expect((await admin(`/v1/admin/videos/${id}/status`, { method: "POST", body: { status: "published" } })).body.video.status).toBe("published");
@@ -322,7 +323,7 @@ describe.skipIf(!ADMIN_URL)("videos API", () => {
     await env.db.query(`INSERT INTO app.protocol_template (id, clinic_id, owner_user_id, name, weeks, sessions_per_week) VALUES ($1, $2, $3, 'Uses it', 1, 1)`, [template, clinics.clinic, yaelId]);
     await env.db.query(`INSERT INTO app.template_step (template_id, ordinal, step_type, video_id) VALUES ($1, 1, 'video', $2)`, [template, id]);
     expect((await yael(`/v1/videos/${id}`)).status).toBe(200);
-    expect((await noam(`/v1/videos/${id}`)).status).toBe(404);
+    expect((await noam(`/v1/videos/${id}`)).status).toBe(200); // same organisation: the template is his to use too
     // Both lists empty: for everyone again.
     await admin(`/v1/admin/videos/${id}`, { method: "PUT", body: video({ titles: { en: "Renamed" }, audience: { organization_ids: [], clinic_ids: [] } }) });
     expect(await finds(noam)).toBe(true);

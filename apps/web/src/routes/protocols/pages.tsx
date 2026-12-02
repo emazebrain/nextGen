@@ -2,6 +2,7 @@
  * Protocols (design doc §5.4–5.5, journey T2): browse templates, build or
  * edit one, and assign a protocol to a patient (template → adjust → assign).
  */
+import { ReviewPanel, SharingCard, SharingChip, useTemplateReviews } from "./sharing.tsx";
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { useIntl } from "react-intl";
@@ -48,7 +49,7 @@ function TemplateCard({ t: tpl, actions, footer }: { t: TemplateSummary; actions
         </p>
         <p className="tplcard__games">{stepNames(tpl, names, locale)}</p>
         <p className="app-muted tplcard__meta">
-          <Chip>{t("protocols.visibility", { v: tpl.visibility })}</Chip>
+          <SharingChip tpl={tpl} />
           {tpl.owner_name && <span>{t("protocols.by", { name: tpl.owner_name })}</span>}
         </p>
       </div>
@@ -111,6 +112,10 @@ function AssignPicker({ templateId, templateName }: { templateId: string; templa
 export function ProtocolsPage() {
   const t = useT();
   const { clinicId } = useClinic();
+  const me = useMe();
+  const isAdmin = !!me.data?.is_platform_admin;
+  // Templates put forward to be made general, waiting for the system admin (ADR 0034).
+  const waiting = useTemplateReviews(isAdmin);
   const templates = useTemplates(clinicId);
   const remove = useDeleteTemplate();
   const [deleting, setDeleting] = useState<TemplateSummary | null>(null);
@@ -122,11 +127,14 @@ export function ProtocolsPage() {
 
   const groups = (() => {
     const all = (templates.data ?? []).filter(matches);
+    // An organisation's own templates (private to it), other organisations' that were made general, and the system
+    // admin's. The admin sees every organisation's in the first group.
+    const made = (x: TemplateSummary) => x.clinic_id != null;
     return [
-      { id: "mine", title: t("protocols.mine"), items: all.filter((x) => x.visibility === "private") },
-      { id: "clinic", title: t("protocols.clinic"), items: all.filter((x) => x.visibility === "clinic") },
-      { id: "platform", title: t("protocols.platform"), items: all.filter((x) => x.visibility === "platform") },
-    ];
+      { id: "mine", title: t(isAdmin ? "protocols.orgs" : "protocols.mine"), items: all.filter((x) => made(x) && (isAdmin || x.in_my_organization !== false)) },
+      ...(isAdmin ? [] : [{ id: "general", title: t("protocols.general"), items: all.filter((x) => made(x) && x.in_my_organization === false) }]),
+      { id: "platform", title: t("protocols.platform"), items: all.filter((x) => !made(x)) },
+    ].filter((g) => g.id !== "general" || g.items.length > 0);
   })();
 
   return (
@@ -147,6 +155,27 @@ export function ProtocolsPage() {
         </div>
       )}
       {(templates.data?.length ?? 0) > 5 && <TemplateSearch value={query} onChange={setQuery} />}
+      {isAdmin && (waiting.data?.length ?? 0) > 0 && (
+        <section className="tplgroup sharing-queue" aria-labelledby="tpl-waiting">
+          <h2 id="tpl-waiting" className="app-sectiontitle">
+            {t("sharing.queue.title", { count: waiting.data!.length })}
+          </h2>
+          <p className="app-muted">{t("sharing.queue.lead")}</p>
+          <ul className="tplgrid">
+            {waiting.data!.map((tpl) => (
+              <TemplateCard
+                key={tpl.id}
+                t={tpl}
+                actions={
+                  <Link to={`/protocols/${tpl.id}/edit`} className="emb-btn emb-btn--primary" aria-label={`${t("sharing.queue.review")}: ${tpl.name}`}>
+                    <span>{t("sharing.queue.review")}</span>
+                  </Link>
+                }
+              />
+            ))}
+          </ul>
+        </section>
+      )}
       {templates.isPending ? (
         <MazeLoader label={t("common.loading")} />
       ) : templates.isError ? (
@@ -213,7 +242,7 @@ export function ProtocolsPage() {
 
 // ------------------------------------------------------------------ plan fields
 
-function PlanFields({ plan, onChange, visibility }: { plan: Plan; onChange: (p: Plan) => void; visibility?: { value: "private" | "clinic"; onChange: (v: "private" | "clinic") => void } }) {
+function PlanFields({ plan, onChange }: { plan: Plan; onChange: (p: Plan) => void }) {
   const t = useT();
   return (
     <div className="pform">
@@ -243,15 +272,6 @@ function PlanFields({ plan, onChange, visibility }: { plan: Plan; onChange: (p: 
         options={(["clinic", "home", "mixed"] as const).map((s) => ({ value: s, label: t("builder.settingValue", { s }) }))}
       />
       <p className="app-muted protocol-where__hint">{t("builder.settingHint")}</p>
-      {visibility && (
-        <Segmented
-          legend={t("builder.visibility")}
-          name="visibility"
-          value={visibility.value}
-          onChange={visibility.onChange}
-          options={(["private", "clinic"] as const).map((v) => ({ value: v, label: t("protocols.visibility", { v }) }))}
-        />
-      )}
     </div>
   );
 }
@@ -397,7 +417,10 @@ function Builder({ existing, copyOf, onSaved }: { existing?: TemplateDetail | un
     sessions_per_week: base?.sessions_per_week ?? 2,
     setting: base?.setting ?? "clinic",
   });
-  const [visibility, setVisibility] = useState<"private" | "clinic">(existing && existing.visibility !== "platform" ? existing.visibility : "private");
+  const visibility: "private" | "clinic" = existing && existing.visibility !== "platform" ? existing.visibility : "private";
+  // Private to the organisation unless its maker ticks "make it general"; a request that was answered still counts
+  // as wanting it until they untick the box (ADR 0034).
+  const [general, setGeneral] = useState<boolean>(!!existing?.general_status);
   const [steps, setSteps] = useState<StepInput[]>(base ? stripIds(base.steps) : []);
   const [error, setError] = useState<MessageId | null>(null);
 
@@ -453,7 +476,7 @@ function Builder({ existing, copyOf, onSaved }: { existing?: TemplateDetail | un
         const effVisibility = scope.kind === "clinic" ? visibility : "platform";
         await save.mutateAsync({ clinic_id: effClinicId, organization_id: effOrgId, ...plan, description: plan.description.trim() || null, visibility: effVisibility, steps, notify: withNotify });
       } else {
-        await save.mutateAsync({ clinic_id: clinicId!, ...plan, description: plan.description.trim() || null, visibility, steps });
+        await save.mutateAsync({ clinic_id: existing?.clinic_id ?? clinicId!, ...plan, description: plan.description.trim() || null, visibility, general, steps });
       }
       setReach(null);
       onSaved();
@@ -493,6 +516,7 @@ function Builder({ existing, copyOf, onSaved }: { existing?: TemplateDetail | un
         {t("nav.protocols")}
       </Link>
       <PageHeader title={title} />
+      {isAdmin && existing?.general_status && <ReviewPanel template={existing} onDone={onSaved} />}
       <form className="builder" onSubmit={(e) => void submit(e)} noValidate>
         {error && <Alert tone="danger">{t(error)}</Alert>}
         {isAdmin && (
@@ -507,11 +531,7 @@ function Builder({ existing, copyOf, onSaved }: { existing?: TemplateDetail | un
           <h2 id="b-plan" className="app-cardtitle">
             {t("builder.plan")}
           </h2>
-          {scope.kind === "clinic" || !isAdmin ? (
-            <PlanFields plan={plan} onChange={setPlan} visibility={{ value: visibility, onChange: setVisibility }} />
-          ) : (
-            <PlanFields plan={plan} onChange={setPlan} />
-          )}
+          <PlanFields plan={plan} onChange={setPlan} />
         </Card>
         <Card as="section" labelledBy="b-steps">
           <h2 id="b-steps" className="app-cardtitle">
@@ -520,6 +540,7 @@ function Builder({ existing, copyOf, onSaved }: { existing?: TemplateDetail | un
           <p className="app-muted steps__hint">{t("builder.stepsHint")}</p>
           <StepList steps={steps} onChange={setSteps} />
         </Card>
+        {!isAdmin && <SharingCard existing={existing} general={general} onGeneral={setGeneral} />}
         {offline && <NeedsConnection />}
         <div className="pform__actions">
           <Link to="/protocols" className="emb-btn emb-btn--secondary">
