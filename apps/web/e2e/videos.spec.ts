@@ -18,6 +18,8 @@ test("Videos admin: a platform admin adds a YouTube video and tags it with Brodm
   await page.getByLabel("Title in Hebrew").fill("נשימת בלון");
   const regions = page.getByRole("group", { name: "Brain regions" });
   await regions.getByRole("tab", { name: "Left hemisphere" }).click();
+  // Each lobe is a drop-down that opens on demand.
+  await regions.getByRole("button", { name: "Frontal lobe" }).click();
   await regions.getByRole("checkbox", { name: "Brodmann area 44 (BA44)" }).check();
   await regions.getByRole("checkbox", { name: "Brodmann area 46 (BA46)" }).check();
   await page.getByRole("radio", { name: "Published" }).check();
@@ -61,8 +63,8 @@ test("Videos in protocols: a therapist filters videos by Brodmann area and adds 
   await picker.getByLabel("Area").selectOption({ label: "Brodmann area 44 (BA44)" });
   await expect(picker.getByRole("button", { name: /Colour shapes/ })).toBeVisible();
   await expect(picker.getByRole("button", { name: /Spiral zoom/ })).toHaveCount(0);
-  await picker.getByLabel("Area").selectOption({ label: "Brodmann area 4 (BA4)" });
-  await expect(picker.getByText("No videos match these filters.")).toBeVisible();
+  // Areas that have no video are not offered, so a filter can't end in an empty list.
+  await expect(picker.getByLabel("Area").getByRole("option", { name: "Brodmann area 4 (BA4)" })).toHaveCount(0);
   await picker.getByLabel("Area").selectOption({ label: "Any" });
   // An area in either hemisphere: Spiral zoom is tagged BA17 on both sides, Colour shapes only on the left frontal lobe.
   await picker.getByLabel("Hemisphere").selectOption({ label: "Both hemispheres" });
