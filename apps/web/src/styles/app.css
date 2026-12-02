@@ -5130,3 +5130,11 @@ a.gamecard:hover {
 .video-audience__org > .video-audience__pick {
   padding-inline-start: var(--space-4);
 }
+
+/* "What this change reaches" before the system admin saves a template; one-time messages after it. */
+.builder-reach { display: grid; gap: var(--space-3); text-align: start; }
+.builder-reach ul { margin: 0; padding-inline-start: var(--space-4); display: grid; gap: var(--space-1); }
+.change-notices__list { display: grid; gap: var(--space-3); margin-block: var(--space-3); }
+.change-notices__what { font-weight: 600; margin: 0; }
+.change-notices .emb-dialog__actions { align-items: center; }
+

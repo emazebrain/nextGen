@@ -229,14 +229,24 @@ export function useTemplate(id: string | null) {
 export function useSaveTemplate(id?: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: TemplateInput) =>
-      (id ? apiSend<{ template: TemplateDetail }>("PUT", `/v1/templates/${id}`, body) : apiSend<{ template: TemplateDetail }>("POST", "/v1/templates", body)).then((r) => r.template),
+    // `notify`: the system admin asked for an email to everyone whose protocols the edit reaches (ADR 0033).
+    mutationFn: ({ notify, ...body }: TemplateInput & { notify?: boolean }) =>
+      (id ? apiSend<{ template: TemplateDetail }>("PUT", `/v1/templates/${id}${notify ? "?notify=1" : ""}`, body) : apiSend<{ template: TemplateDetail }>("POST", "/v1/templates", body)).then((r) => r.template),
     onSuccess: (t) => {
       void qc.invalidateQueries({ queryKey: ["templates"] });
       qc.setQueryData(["template", t.id], t);
     },
   });
 }
+
+/** What saving a template would reach: protocols already given from it. Platform admin only. */
+export interface TemplateImpact {
+  not_started: number;
+  in_progress: number;
+  clinics: number;
+  organizations: number;
+}
+export const templateImpact = (id: string) => apiGet<{ impact: TemplateImpact }>(`/v1/admin/templates/${id}/impact`).then((r) => r.impact);
 
 export function useDeleteTemplate() {
   const qc = useQueryClient();

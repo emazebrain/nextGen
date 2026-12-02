@@ -232,7 +232,7 @@ export function createApp(info: AppInfo, deps?: AppDeps) {
     const mailer = deps.mailer ?? createMailer({});
     v1.route("/patients", patientRoutes(deps.pool, mailer, deps.publicAppUrl));
     v1.route("/clinics", clinicRoutes(deps.pool));
-    v1.route("/", protocolRoutes(deps.pool));
+    v1.route("/", protocolRoutes(deps.pool, mailer, deps.publicAppUrl));
     const sessions = sessionRoutes(deps.pool, deps.tickets ?? ticketSigner());
     v1.route("/", sessions);
     v1.route("/", reportRoutes(deps.pool));

@@ -39,6 +39,7 @@ import { useOptionalDevice } from "../device/session.tsx";
 import { OfflineBanner } from "../device/OfflineBanner.tsx";
 import { SyncStatus } from "../device/SyncStatus.tsx";
 import { CommandPalette, useCommandPaletteShortcut } from "./CommandPalette.tsx";
+import { ChangeNotices } from "./ChangeNotices.tsx";
 
 const NAV: Array<{ id: string; path: string; label: MessageId; icon: ShellNavItem["icon"] }> = [
   { id: "today", path: "/today", label: "nav.today", icon: House },
@@ -270,6 +271,7 @@ export function ClinicShell({ me }: { me: Me }) {
       <Outlet />
       <AppFooter />
       <CommandPalette open={paletteOpen} onClose={closePalette} />
+      <ChangeNotices />
     </AppShell>
   );
 }

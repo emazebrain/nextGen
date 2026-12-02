@@ -3,6 +3,8 @@
  * Templates: platform library + clinic templates (private or shared).
  * Assigning copies the steps onto the patient and lays out the schedule.
  */
+import { emailChange, rebuildUnstarted, templateImpact, type Recorded } from "./changes.ts";
+import type { Mailer } from "../../email.ts";
 import { Hono, type Context } from "hono";
 import type pg from "pg";
 import {
@@ -198,7 +200,7 @@ export async function todayItems(db: pg.PoolClient, clinic: string | null, date:
   return rows.map((r) => ({ ...r, games: r.games ?? [], items: toItems((r as unknown as { items: RawItem[] }).items, lang) }));
 }
 
-export function protocolRoutes(pool: pg.Pool) {
+export function protocolRoutes(pool: pg.Pool, mailer?: Mailer, appUrl?: string) {
   const r = new Hono<Env>();
   const run = <T>(c: Context<Env>, fn: (db: pg.PoolClient) => Promise<T>) => withUser(pool, c.get("user").id, c.get("requestId"), fn);
   const notFound = (c: Context) => c.json({ error: "not_found" }, 404);
@@ -273,6 +275,7 @@ export function protocolRoutes(pool: pg.Pool) {
     const input = body.data;
     const issues = gameIssues(input.steps);
     if (issues.length) return c.json({ error: "invalid", issues }, 400);
+    const out: { changed: Recorded | null } = { changed: null };
     const result = await run(c, async (db) => {
       const had = await db.query<{ video_id: string }>(`SELECT video_id FROM app.template_step WHERE template_id = $1 AND video_id IS NOT NULL`, [id]);
       input.steps = await carryRegions(db, "template_step", id, input.steps);
@@ -300,44 +303,48 @@ export function protocolRoutes(pool: pg.Pool) {
       await db.query(`DELETE FROM app.template_step WHERE template_id = $1`, [id]);
       await insertTemplateSteps(db, id, input.steps);
 
-      // Propagate template changes to active assignments that haven't started yet.
-      // Assignments already in progress keep their steps to avoid clinical disruption.
-      const { rows: activeAssignments } = await db.query<{ id: string; patient_id: string; has_progress: boolean }>(
-        `SELECT a.id, a.patient_id,
-                EXISTS (SELECT 1 FROM app.planned_session ps WHERE ps.assignment_id = a.id AND ps.status IN ('completed', 'in_progress')) AS has_progress
-           FROM app.protocol_assignment a
-          WHERE a.template_id = $1 AND a.status = 'active'`,
-        [id],
-      );
-      // OPEN DECISION (2026-12-02): the database gives the app no right to delete a patient's protocol steps (0006:
-      // a patient's copy is stable), so this rebuild is refused by the database. Until the owner decides whether a
-      // template edit should reach protocols already given out, the refusal leaves the patient's copy as it was and
-      // the template itself is still saved (before this, the whole save failed with "forbidden").
-      await db.query("SAVEPOINT propagate");
-      try {
-        for (const a of activeAssignments) {
-          if (!a.has_progress) {
-            // No sessions started: fully rebuild steps from the updated template.
-            await db.query(`DELETE FROM app.assignment_step WHERE assignment_id = $1`, [a.id]);
-            for (const [i, s] of input.steps.entries()) {
-              await db.query(
-                `INSERT INTO app.assignment_step (assignment_id, patient_id, ordinal, ${STEP_COLUMNS}, current_difficulty)
-                 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$8)`,
-                [a.id, a.patient_id, i + 1, ...stepValues(s)],
-              );
-            }
-          }
-        }
-        await db.query("RELEASE SAVEPOINT propagate");
-      } catch (err) {
-        if ((err as { code?: string }).code !== "42501") throw err;
-        await db.query("ROLLBACK TO SAVEPOINT propagate");
-      }
+      // A system admin's edit reaches protocols already given out that nobody has started: their steps are rebuilt
+      // from the template. Protocols under way keep the steps they started with. Anyone else's edit changes the
+      // template only (ADR 0033).
+      const isAdmin = (await db.query<{ a: boolean }>(`SELECT app.is_platform_admin() AS a`)).rows[0]!.a;
+      const recorded = isAdmin ? await rebuildUnstarted(db, id) : null;
+      out.changed = recorded;
 
       return loadTemplate(db, id, langOf(c));
     });
     if (result && "issues" in result) return c.json({ error: "invalid", issues: result.issues }, 400);
-    return result ? c.json({ template: result }) : notFound(c);
+    if (!result) return notFound(c);
+    // The change is saved; the emails follow only if the admin asked for them. The one-time message is always left.
+    const changed = out.changed;
+    const emailed = changed && c.req.query("notify") === "1" ? await emailChange(pool, mailer, appUrl, "template_changed", input.name, changed) : 0;
+    return c.json({ template: result, change: changed ? { people: changed.recipients.length, emailed } : null });
+  });
+
+  // What saving this template would reach. Platform admin only.
+  r.get("/admin/templates/:id/impact", async (c) => {
+    const id = c.req.param("id");
+    if (!UUID.test(id)) return notFound(c);
+    const impact = await run(c, (db) => templateImpact(db, id));
+    return impact ? c.json({ impact }) : c.json({ error: "forbidden" }, 403);
+  });
+
+  // ---- One-time messages about a change that reached my protocols.
+  r.get("/notices", async (c) => {
+    const notices = await run(c, async (db) => {
+      const { rows } = await db.query(
+        `SELECT n.id, n.kind, n.subject, r.protocols, n.created_at
+           FROM app.change_notice_recipient r JOIN app.change_notice n ON n.id = r.notice_id
+          WHERE r.user_id = app.current_user_id() AND r.seen_at IS NULL ORDER BY n.created_at`,
+      );
+      return rows;
+    });
+    return c.json({ notices });
+  });
+  r.post("/notices/seen", async (c) => {
+    const body = (await c.req.json().catch(() => null)) as { ids?: unknown } | null;
+    const ids = Array.isArray(body?.ids) ? body.ids.filter((x): x is string => typeof x === "string" && UUID.test(x)) : [];
+    if (ids.length) await run(c, (db) => db.query(`UPDATE app.change_notice_recipient SET seen_at = now() WHERE user_id = app.current_user_id() AND notice_id = ANY($1::uuid[]) AND seen_at IS NULL`, [ids]));
+    return c.json({ ok: true });
   });
 
   r.delete("/templates/:id", async (c) => {

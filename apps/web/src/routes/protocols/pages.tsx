@@ -7,9 +7,9 @@ import { Link, useLocation, useNavigate, useParams, useSearchParams } from "reac
 import { useIntl } from "react-intl";
 import { ArrowLeft, Copy, FilePlus2, Pencil, Plus, Route as RouteIcon, Search, Trash2, UserPlus } from "lucide-react";
 import type { StepInput, StepItem, TemplateDetail, TemplateSummary } from "@emb/contracts";
-import { Alert, Button, Card, Chip, ConfirmDialog, EmptyState, MazeLoader, PageHeader, Segmented, SelectField, TextAreaField, TextField } from "@emb/ui";
+import { Alert, Button, Card, CheckboxField, Chip, ConfirmDialog, EmptyState, MazeLoader, PageHeader, Segmented, SelectField, TextAreaField, TextField } from "@emb/ui";
 import { ApiError } from "../../api/http.ts";
-import { useAssign, useDeleteTemplate, useMe, usePatient, usePatients, useSaveTemplate, useTemplate, useTemplates } from "../../api/queries.ts";
+import { useAssign, useDeleteTemplate, useMe, usePatient, usePatients, useSaveTemplate, useTemplate, useTemplates, templateImpact, type TemplateImpact } from "../../api/queries.ts";
 import { useAdminOrgs, useAdminClinics, type AdminOrg, type AdminClinic } from "../../api/admin.ts";
 import { findGame, localText } from "../../games/registry.ts";
 import { useT, usePrefs, type MessageId } from "../../i18n/index.tsx";
@@ -416,26 +416,75 @@ function Builder({ existing, copyOf, onSaved }: { existing?: TemplateDetail | un
   const title = existing ? t("builder.editTitle") : t("builder.newTitle");
   useTitle(title);
 
+  // The system admin's edit reaches protocols already given from this template: they are told how many before it
+  // is saved, and may have everyone affected emailed (ADR 0033).
+  const [reach, setReach] = useState<TemplateImpact | null>(null);
+  const [notify, setNotify] = useState(false);
+  const [checking, setChecking] = useState(false);
+
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!plan.name.trim()) return setError("errors.fieldsInvalid");
     if (steps.length === 0 || stepProblems(steps).length) return setError("errors.fieldsInvalid");
     setError(null);
+    if (isAdmin && existing) {
+      setChecking(true);
+      try {
+        const impact = await templateImpact(existing.id);
+        if (impact.not_started + impact.in_progress > 0) {
+          setNotify(false);
+          return setReach(impact);
+        }
+      } catch {
+        return setError("errors.generic");
+      } finally {
+        setChecking(false);
+      }
+    }
+    await doSave(false);
+  };
+
+  const doSave = async (withNotify: boolean) => {
     try {
       if (isAdmin) {
         // Admin scope: derive clinic_id, organization_id and visibility from scope
         const effClinicId = scope.kind === "clinic" ? scope.clinicId : null;
         const effOrgId = scope.kind === "org" ? scope.orgId : null;
         const effVisibility = scope.kind === "clinic" ? visibility : "platform";
-        await save.mutateAsync({ clinic_id: effClinicId, organization_id: effOrgId, ...plan, description: plan.description.trim() || null, visibility: effVisibility, steps });
+        await save.mutateAsync({ clinic_id: effClinicId, organization_id: effOrgId, ...plan, description: plan.description.trim() || null, visibility: effVisibility, steps, notify: withNotify });
       } else {
         await save.mutateAsync({ clinic_id: clinicId!, ...plan, description: plan.description.trim() || null, visibility, steps });
       }
+      setReach(null);
       onSaved();
     } catch (err) {
+      setReach(null);
       setError(err instanceof ApiError && err.status === 400 ? "errors.fieldsInvalid" : err instanceof ApiError && err.status === 403 ? "errors.forbidden" : "errors.generic");
     }
   };
+  const reachDialog = (
+    <ConfirmDialog
+      open={!!reach}
+      title={t("builder.reach.title")}
+      confirmLabel={t("builder.reach.save")}
+      cancelLabel={t("common.cancel")}
+      busy={save.isPending}
+      onCancel={() => setReach(null)}
+      onConfirm={() => void doSave(notify)}
+    >
+      {reach && (
+        <div className="builder-reach">
+          <p>{t("builder.reach.lead", { clinics: reach.clinics, organizations: reach.organizations })}</p>
+          <ul>
+            {reach.not_started > 0 && <li>{t("builder.reach.notStarted", { count: reach.not_started })}</li>}
+            {reach.in_progress > 0 && <li>{t("builder.reach.inProgress", { count: reach.in_progress })}</li>}
+          </ul>
+          <p className="app-muted">{t("builder.reach.message")}</p>
+          <CheckboxField label={t("builder.reach.notify")} hint={t("builder.reach.notifyHint")} checked={notify} onChange={(e) => setNotify(e.target.checked)} />
+        </div>
+      )}
+    </ConfirmDialog>
+  );
 
   return (
     <div className="app-page app-page--narrow">
@@ -476,11 +525,12 @@ function Builder({ existing, copyOf, onSaved }: { existing?: TemplateDetail | un
           <Link to="/protocols" className="emb-btn emb-btn--secondary">
             {t("common.cancel")}
           </Link>
-          <Button type="submit" size="lg" loading={save.isPending} disabled={offline}>
+          <Button type="submit" size="lg" loading={save.isPending || checking} disabled={offline}>
             {t("builder.save")}
           </Button>
         </div>
       </form>
+      {reachDialog}
     </div>
   );
 }
