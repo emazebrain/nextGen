@@ -9,7 +9,7 @@ import { Alert, Button, Card, Chip, ConfirmDialog, DataList, EmptyState, MazeLoa
 import { youtubeId, type VideoInput, type VideoSummary } from "@emb/contracts";
 import { ApiError } from "../../api/http.ts";
 import { TemporaryFilesNotice } from "../music.tsx";
-import { uploadVideoFile, useBrainRegions, useDeleteVideo, useMe, useSaveVideo, useSetVideoStatus, useVideo, useVideoAudienceOptions, useVideos } from "../../api/queries.ts";
+import { uploadVideoFile, useBrainRegions, useConvertVideo, useDeleteVideo, useMe, useSaveVideo, useSetVideoStatus, useVideo, useVideoAudienceOptions, useVideos } from "../../api/queries.ts";
 import { usePrefs, useT, type MessageId } from "../../i18n/index.tsx";
 import { useTitle } from "../../lib/title.ts";
 import { LoadError } from "../shared.tsx";
@@ -111,6 +111,7 @@ export function VideosAdminPage() {
         <>
           <Chip tone={statusTone[v.status]}>{t(`videos.status.${v.status}`)}</Chip>
           {v.file_missing && <> <Chip tone="danger">{t("videos.fileMissing")}</Chip></>}
+          {v.conversion && <> <Chip tone={v.conversion === "pending" ? "warning" : "danger"}>{t(`videos.conversion.${v.conversion}`)}</Chip></>}
         </>
       ),
     },
@@ -308,6 +309,7 @@ export function VideoEditorPage() {
   const regions = useBrainRegions(locale);
   const tree = useRegionTree(regions.data);
   const save = useSaveVideo();
+  const convert = useConvertVideo();
   // A video still saved as a draft can be deleted (not one that is published or archived, or in use).
   const remove = useDeleteVideo();
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -389,6 +391,8 @@ export function VideoEditorPage() {
           made.file,
           (p) => step(p.phase === "joining" ? { stage: "joining", fraction: null, sentBytes: p.sentBytes } : { stage: "uploading", fraction: p.fraction, sentBytes: p.sentBytes, part: p.part, parts: p.parts }),
           abort.signal,
+          // The browser could not make it smaller: the server does, after the upload.
+          !made.compressed && made.reason !== "small_already" && made.reason !== "not_smaller",
         );
         savedHasFile.current = true;
         setFile(null);
@@ -479,6 +483,24 @@ export function VideoEditorPage() {
                 {existing.data?.has_file ? t("videos.fileReplace") : t("videos.fileHint")}
               </p>
               {issues.file && <p className="emb-field__error">{issues.file}</p>}
+              {id && existing.data?.has_file && !file && (
+                <div className="video-editor__convert">
+                  {existing.data.conversion === "pending" ? (
+                    <p className="emb-field__hint" role="status">
+                      {t("videos.conversion.pendingLong")}
+                    </p>
+                  ) : (
+                    <>
+                      {existing.data.conversion === "failed" && <p className="emb-field__error">{t("videos.conversion.failedLong")}</p>}
+                      {convert.isError && <p className="emb-field__error">{t(convert.error instanceof ApiError && convert.error.code === "converter_unavailable" ? "videos.conversion.unavailable" : "videos.err.save")}</p>}
+                      <Button type="button" variant="secondary" loading={convert.isPending} onClick={() => convert.mutate(id)}>
+                        {t("videos.conversion.start")}
+                      </Button>
+                      <p className="emb-field__hint">{t("videos.conversion.hint")}</p>
+                    </>
+                  )}
+                </div>
+              )}
             </div>
           )}
         </Card>

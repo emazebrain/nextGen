@@ -4,7 +4,8 @@
 # dist/ built first. `pnpm build` runs turbo which cascades to all deps.
 
 [phases.setup]
-nixPkgs = ["nodejs_22"]
+# ffmpeg: the server makes an uploaded video smaller when the browser could not (ADR 0032).
+nixPkgs = ["nodejs_22", "ffmpeg-headless"]
 
 [phases.install]
 cmds = ["npm i -g pnpm@10.28.0", "pnpm install --frozen-lockfile"]

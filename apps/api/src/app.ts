@@ -143,6 +143,7 @@ export function createApp(info: AppInfo, deps?: AppDeps) {
       newest.push({ bytes: f.size, age_s: Math.round((now - f.m) / 1000), kind: f.p.slice(f.p.lastIndexOf(".") + 1), codecs: await codecsOf(f.p).catch(() => []) });
     }
     return c.json({
+      ffmpeg: await (await import("./modules/videos/convert.ts")).ffmpegAvailable(),
       newest_videos: newest,
       durable: plan.durable,
       uptime_s: Math.round(process.uptime()),

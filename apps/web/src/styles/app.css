@@ -1650,6 +1650,7 @@ a.gamecard:hover {
 .choice--row .choice__option { flex: 1 1 10rem; }
 .video-editor { display: grid; gap: var(--space-4, 16px); max-inline-size: 60rem; }
 .video-editor__pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: var(--space-3, 12px); }
+.video-editor__convert { display: grid; gap: var(--space-2); justify-items: start; margin-block-start: var(--space-3); }
 /* Titles side by side, descriptions side by side under them. */
 @media (min-width: 640px) { .video-editor__pair--two { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .video-editor__actions { display: flex; flex-wrap: wrap; gap: var(--space-2, 8px); }

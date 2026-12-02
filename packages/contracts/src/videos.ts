@@ -94,6 +94,8 @@ export interface VideoSummary {
   audience?: { organization_ids: string[]; clinic_ids: string[] };
   /** Library managers only: how much the video is used across all clinics. A video used anywhere cannot be deleted. */
   usage?: { templates: number; protocols: number; views: number };
+  /** System admin only: the server is making the uploaded file smaller ("pending"), or could not ("failed"). */
+  conversion?: "pending" | "failed";
   /** System admin only: what the video's uploaded files take on the server, every kept version together. */
   stored_bytes?: number;
   /** YouTube videos stream from YouTube and cannot be kept on the device. */

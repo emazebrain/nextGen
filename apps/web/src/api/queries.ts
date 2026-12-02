@@ -606,6 +606,8 @@ export function useVideos(f: VideoFilters, enabled = true) {
     },
     enabled,
     retry,
+    // While the server is making a video smaller, look again every few seconds so the list shows when it is done.
+    refetchInterval: (query) => (query.state.data?.some((v) => v.conversion === "pending") ? 8000 : false),
   });
 }
 
@@ -615,6 +617,7 @@ export function useVideo(id: string | null, lang: string) {
     queryFn: ({ signal }) => apiGet<{ video: VideoSummary }>(`/v1/videos/${id}?lang=${lang}`, { signal }).then((r) => r.video),
     enabled: !!id,
     retry,
+    refetchInterval: (query) => (query.state.data?.conversion === "pending" ? 8000 : false),
   });
 }
 
@@ -634,6 +637,17 @@ export function useSetVideoStatus() {
   return useMutation({
     mutationFn: (v: { id: string; status: "published" | "archived" }) => apiSend<{ video: VideoSummary }>("POST", `/v1/admin/videos/${v.id}/status`, { status: v.status }),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["videos"] }),
+  });
+}
+/** Asks the server to make a video's current file smaller (a small MP4 every device plays). */
+export function useConvertVideo() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => apiSend<{ video: VideoSummary }>("POST", `/v1/admin/videos/${id}/convert`),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["videos"] });
+      void qc.invalidateQueries({ queryKey: ["video"] });
+    },
   });
 }
 export interface AudienceOrg {
@@ -659,7 +673,8 @@ export interface VideoUploadProgress extends PartProgress {
   phase: "sending" | "joining";
   fraction: number;
 }
-export function uploadVideoFile(id: string, file: File, onProgress: (p: VideoUploadProgress) => void, signal?: AbortSignal): Promise<VideoSummary> {
+/** `convert`: the browser could not make the file smaller, so the server is asked to do it after the upload. */
+export function uploadVideoFile(id: string, file: File, onProgress: (p: VideoUploadProgress) => void, signal?: AbortSignal, convert = false): Promise<VideoSummary> {
   // The demo build answers in the browser (fetch is patched there), so it can't use XMLHttpRequest.
   if (import.meta.env.MODE === "demo")
     return fetch(`/v1/admin/videos/${id}/file`, { method: "PUT", body: file, headers: { "content-type": file.type } }).then(async (r) => {
@@ -668,16 +683,16 @@ export function uploadVideoFile(id: string, file: File, onProgress: (p: VideoUpl
       if (!r.ok) throw new ApiError(r.status, body?.error ?? "unknown");
       return body.video as VideoSummary;
     });
-  return uploadInParts(id, file, onProgress, signal);
+  return uploadInParts(id, file, onProgress, signal, convert);
 }
 
 /** Sends the file in parts and then asks the server to put them together (see api/upload.ts). */
-async function uploadInParts(id: string, file: File, onProgress: (p: VideoUploadProgress) => void, signal?: AbortSignal): Promise<VideoSummary> {
+async function uploadInParts(id: string, file: File, onProgress: (p: VideoUploadProgress) => void, signal?: AbortSignal, convert = false): Promise<VideoSummary> {
   const uploadId = crypto.randomUUID();
   try {
     const parts = await sendInParts(file, (i) => `/v1/admin/videos/${id}/file/parts/${uploadId}/${i}`, (fraction, at) => onProgress({ phase: "sending", fraction, ...at }), signal);
     onProgress({ phase: "joining", fraction: 1, sentBytes: file.size, totalBytes: file.size, part: parts, parts });
-    const done = await apiSend<{ video: VideoSummary }>("POST", `/v1/admin/videos/${id}/file/complete`, { upload_id: uploadId, parts, mime: file.type || "video/mp4" });
+    const done = await apiSend<{ video: VideoSummary }>("POST", `/v1/admin/videos/${id}/file/complete`, { upload_id: uploadId, parts, mime: file.type || "video/mp4", ...(convert ? { convert: true } : {}) });
     return done.video;
   } catch (err) {
     // Given up: ask the server to clear the pieces now rather than leave them for the hourly sweep.

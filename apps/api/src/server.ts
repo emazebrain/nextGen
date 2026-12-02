@@ -9,6 +9,7 @@ import pg from "pg";
 import { migrate } from "@emb/db";
 import { createApp } from "./app.ts";
 import { startBillingJob } from "./modules/billing/job.ts";
+import { resumeConversions } from "./modules/videos/convert.ts";
 import { createAuth } from "./auth.ts";
 import { ticketSigner } from "./tickets.ts";
 import { clearStaleParts, clearUnreferenced, fileStorePlan, localFileStore } from "./files.ts";
@@ -85,6 +86,8 @@ void sweepFiles();
 setInterval(() => void sweepFiles(), 60 * 60_000).unref();
 
 // Billing by the clock: last month's drafts and the reminders that are due (ADR 0029). BILLING_JOB=off stops it.
+// Videos that were waiting to be made smaller when the server stopped are carried on with.
+void resumeConversions(pool, files).then((n) => n && console.log(`[videos] carrying on with ${n} waiting conversion(s)`));
 if (process.env.BILLING_JOB !== "off") startBillingJob(pool, mailer, process.env.PUBLIC_APP_URL);
 
 serve({ fetch: app.fetch, port }, (s) => {

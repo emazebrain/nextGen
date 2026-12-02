@@ -974,6 +974,10 @@ async function handle(path: string, method: string, q: URLSearchParams, body: Re
     const v = db.videos.find((x) => x.id === r1);
     return v ? json({ video: { ...localized(v, q.get("lang") ?? "en"), audience: v.audience ?? { organization_ids: [], clinic_ids: [] }, usage: videoUsage(v.id) } }) : notFound();
   }
+  if (r0 === "admin" && r1 === "videos" && r2 && r3 === "convert" && method === "POST") {
+    const v = db.videos.find((x) => x.id === r2);
+    return v ? json({ video: { ...localized(v, "en"), conversion: "pending" } }) : notFound();
+  }
   if (r0 === "admin" && r1 === "video-audience-options") {
     return json({
       organizations: [

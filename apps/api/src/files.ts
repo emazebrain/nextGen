@@ -43,6 +43,8 @@ export interface FileStore {
   removeOlderThan?(prefix: string, maxAgeMs: number): Promise<{ files: number; bytes: number }>;
   /** Removes everything under the key prefix. */
   removeUnder?(prefix: string): Promise<void>;
+  /** Where the file is on this machine's disk, for a tool that has to read it as a file (video conversion). */
+  localPath?(key: string): string;
   /**
    * Removes files nothing refers to: every file outside `skipPrefix` whose key is not in `keep` and that was last
    * written more than maxAgeMs ago (so a file still on its way in is left alone). Returns how many and how large.
@@ -112,6 +114,7 @@ export function localFileStore(dir: string): FileStore {
       await walk(pathOf(prefix));
       return out;
     },
+    localPath: (key) => pathOf(key),
     async removeUnreferenced(keep, skipPrefix, maxAgeMs) {
       const before = Date.now() - maxAgeMs;
       const skip = pathOf(skipPrefix);

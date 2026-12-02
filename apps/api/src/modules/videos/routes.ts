@@ -19,6 +19,7 @@ import {
 import { withUser, type Env } from "../../context.ts";
 import { FileTooLarge, StorageFull, UPLOAD_PART_MAX_BYTES, clearStaleParts, joinParts, type FileStore } from "../../files.ts";
 import { parseBody } from "../../validate.ts";
+import { enqueueConversion, ffmpegAvailable } from "./convert.ts";
 import { UUID } from "../patients/routes.ts";
 
 class NeedsFile extends Error {}
@@ -61,7 +62,10 @@ async function addAdminFacts(db: pg.PoolClient, list: VideoSummary[]): Promise<v
   const aud = await db.query<{ video_id: string; organization_id: string | null; clinic_id: string | null }>(`SELECT video_id, organization_id, clinic_id FROM app.video_audience WHERE video_id = ANY($1::uuid[])`, [ids]);
   const use = await db.query<{ id: string; templates: number; protocols: number; views: number }>(`SELECT v.id, u.templates, u.protocols, u.views FROM unnest($1::uuid[]) AS v(id) CROSS JOIN LATERAL app.video_usage(v.id) u`, [ids]);
   const size = await db.query<{ video_id: string; bytes: string }>(`SELECT video_id, sum(bytes) AS bytes FROM app.file_object WHERE video_id = ANY($1::uuid[]) GROUP BY video_id`, [ids]);
+  const conv = await db.query<{ id: string; conversion: "pending" | "failed" }>(`SELECT id, conversion FROM app.video WHERE id = ANY($1::uuid[]) AND conversion IS NOT NULL`, [ids]);
   for (const v of list) {
+    const c = conv.rows.find((r) => r.id === v.id)?.conversion;
+    if (c) v.conversion = c;
     v.stored_bytes = Number(size.rows.find((s) => s.video_id === v.id)?.bytes ?? 0);
     v.audience = {
       organization_ids: aud.rows.filter((a) => a.video_id === v.id && a.organization_id).map((a) => a.organization_id!),
@@ -370,7 +374,8 @@ export function videoRoutes(pool: pg.Pool, files: FileStore) {
         `INSERT INTO app.file_object (storage_key, sha256, bytes, mime, created_by, video_id, video_version) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
         [key, stored.sha256, stored.bytes, mime, c.get("user").id, id, next.rows[0]!.version],
       );
-      await db.query(`UPDATE app.video SET file_id = $2 WHERE id = $1`, [id, f.rows[0]!.id]);
+      // A new file starts clean: whatever was being done to the old one no longer applies.
+      await db.query(`UPDATE app.video SET file_id = $2, conversion = NULL WHERE id = $1`, [id, f.rows[0]!.id]);
       return loadVideo(db, id, langOf(c));
     });
 
@@ -436,6 +441,15 @@ export function videoRoutes(pool: pg.Pool, files: FileStore) {
     return c.json({ video: await saveVersion(c, id, key, stored, mime) });
   });
 
+  /** Marks the video's current file for conversion and starts it. False when this server cannot convert. */
+  const startConversion = async (c: Context<Env>, id: string): Promise<boolean> => {
+    if (!files.localPath || !(await ffmpegAvailable())) return false;
+    const marked = await run(c, (db) => db.query(`UPDATE app.video SET conversion = 'pending', conversion_by = $2 WHERE id = $1 AND source = 'upload' AND file_id IS NOT NULL RETURNING id`, [id, c.get("user").id]));
+    if (!marked.rows[0]) return false;
+    void enqueueConversion(pool, files, id, c.get("user").id);
+    return true;
+  };
+
   // ---- Upload in parts.
   // The hosted app reaches this API through a proxy that drops a single long upload (a 70 MB video over five minutes
   // came back 502 after the last byte). So the app cuts the file into parts of a few megabytes, sends each as its own
@@ -478,7 +492,7 @@ export function videoRoutes(pool: pg.Pool, files: FileStore) {
     const id = c.req.param("id");
     const target = await uploadTarget(c, id);
     if ("fail" in target) return target.fail;
-    const body = (await c.req.json().catch(() => null)) as { upload_id?: unknown; parts?: unknown; mime?: unknown } | null;
+    const body = (await c.req.json().catch(() => null)) as { upload_id?: unknown; parts?: unknown; mime?: unknown; convert?: unknown } | null;
     const upload = typeof body?.upload_id === "string" ? body.upload_id : "";
     const parts = typeof body?.parts === "number" ? body.parts : 0;
     const mime = typeof body?.mime === "string" ? body.mime.split(";")[0]!.trim().toLowerCase() : "";
@@ -499,7 +513,25 @@ export function videoRoutes(pool: pg.Pool, files: FileStore) {
       await files.remove(key);
       return c.json({ error: "empty_file" }, 400);
     }
-    return c.json({ video: await saveVersion(c, id, key, stored, mime) });
+    const video = await saveVersion(c, id, key, stored, mime);
+    // The browser could not make this file smaller: the server does it, after answering (it takes minutes).
+    const converting = body?.convert === true && (await startConversion(c, id));
+    return c.json({ video: video && converting ? { ...video, conversion: "pending" as const } : video });
+  });
+
+  // Converts the file a video already has (one uploaded before the server could do this, or whose conversion failed).
+  r.post("/admin/videos/:id/convert", async (c) => {
+    const id = c.req.param("id");
+    const target = await uploadTarget(c, id);
+    if ("fail" in target) return target.fail;
+    if (!(await startConversion(c, id))) return c.json({ error: files.localPath && (await ffmpegAvailable()) ? "needs_file" : "converter_unavailable" }, 409);
+    return c.json({
+      video: await run(c, async (db) => {
+        const v = await loadVideo(db, id, langOf(c));
+        if (v) await addAdminFacts(db, [v]);
+        return v;
+      }),
+    });
   });
 
   return Object.assign(r, { getFile });

@@ -65,7 +65,7 @@ describe("the upload dialog", () => {
     show({ ...newUploadJob(file, ["publishing"]), stage: "uploading", fraction: 0, finalBytes: 1, compressed: false, keptReason: "unsupported" });
     const steps = screen.getAllByRole("listitem", { hidden: true }).map((s) => s.textContent);
     expect(steps).toHaveLength(4);
-    expect(steps[1]).toBe("Making the file smaller · this browser can't do it, so the original is sent");
+    expect(steps[1]).toBe("Making the file smaller · this browser can't do it: the original is sent and the server makes it smaller afterwards");
   });
 
   it("on a failure shows what went wrong at the stage it happened, with Close instead of Cancel", async () => {
