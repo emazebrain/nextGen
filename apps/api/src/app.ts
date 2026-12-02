@@ -157,6 +157,24 @@ export function createApp(info: AppInfo, deps?: AppDeps) {
 
   // Diagnostic: which migrations have been applied, and try to run pending ones
   if (deps) {
+    // Diagnostic: which database roles the server and its helper functions run as, and whether row-level security
+    // applies to them. Names and counts only.
+    app.get("/health/roles", async (c) => {
+      const client = await deps.pool.connect();
+      try {
+        const roles = await client.query(`SELECT rolname, rolsuper, rolbypassrls FROM pg_roles WHERE rolname IN (current_user, session_user, 'postgres', 'emb_app', 'emb_rls_helper')`);
+        const owners = await client.query(
+          `SELECT p.proname, r.rolname AS owner, p.prosecdef AS definer FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace JOIN pg_roles r ON r.oid = p.proowner
+            WHERE n.nspname = 'app' AND p.proname IN ('has_clinic_role', 'can_see_patient', 'video_usage', 'video_in_use_by_me', 'is_platform_admin', 'self_activate', 'set_billing_contact') ORDER BY 1`,
+        );
+        const sees = await client.query(`SELECT (SELECT count(*) FROM app.protocol_assignment)::int AS assignments, (SELECT count(*) FROM app.patient)::int AS patients, (SELECT count(*) FROM app.video)::int AS videos, current_user AS me`);
+        return c.json({ roles: roles.rows, functions: owners.rows, pool_sees: sees.rows[0] });
+      } catch (err) {
+        return c.json({ error: (err as Error).message.slice(0, 200) }, 500);
+      } finally {
+        client.release();
+      }
+    });
     app.get("/health/migrations", async (c) => {
       const client = await deps.pool.connect();
       try {
