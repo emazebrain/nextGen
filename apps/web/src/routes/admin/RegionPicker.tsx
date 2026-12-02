@@ -4,6 +4,7 @@
  * and checkboxes, so it works with a keyboard and a screen reader.
  */
 import { useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { ChevronDown, X } from "lucide-react";
 import { SelectField } from "@emb/ui";
 import type { BrainRegion, RegionRef } from "@emb/contracts";
 import { useT, type MessageId } from "../../i18n/index.tsx";
@@ -84,11 +85,36 @@ export function RegionTagPicker({ tree, value, onChange }: { tree: RegionTree; v
     tabs.current[next]?.focus();
   };
   const count = (hemiId: string) => tree.lobesOf(hemiId).reduce((sum, l) => sum + tree.areasOf(l.id).filter((a) => chosen.has(a.id)).length, 0);
+  // Each lobe is a drop-down that stays shut until asked for, so the whole picker is a few rows tall. Its tick boxes
+  // are only built while it is open.
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  const flip = (id: string) =>
+    setOpen((cur) => {
+      const next = new Set(cur);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  const chip = useRegionChip();
+  const picked = value.map((id) => tree.byId.get(id)).filter((r): r is BrainRegion => !!r);
   return (
     <div role="group" aria-labelledby={`${base}-label`} className="region-picker">
       <p id={`${base}-label`} className="emb-field__label">
         {t("regions.label")}
       </p>
+      {picked.length === 0 ? (
+        <p className="emb-field__hint">{t("regions.noneYet")}</p>
+      ) : (
+        <ul className="region-picker__picked" aria-label={t("regions.chosen")}>
+          {picked.map((r) => (
+            <li key={r.id} className="region-picker__chip">
+              <span>{chip(r, tree)}</span>
+              <button type="button" className="region-picker__remove" aria-label={t("regions.remove", { name: chip(r, tree) })} onClick={() => toggle(r.id, false)}>
+                <X size={14} aria-hidden="true" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       <div role="tablist" aria-label={t("regions.hemisphere")} className="region-picker__tabs" onKeyDown={onKey}>
         {tree.hemispheres.map((h, i) => (
           <button
@@ -112,19 +138,31 @@ export function RegionTagPicker({ tree, value, onChange }: { tree: RegionTree; v
       </div>
       {tree.hemispheres.map((h, i) => (
         <div key={h.id} role="tabpanel" id={`${base}-panel-${i}`} aria-labelledby={`${base}-tab-${i}`} hidden={i !== active} className="region-picker__panel">
-          {tree.lobesOf(h.id).map((lobe) => (
-            <fieldset key={lobe.id} className="region-picker__lobe">
-              <legend>{lobe.label}</legend>
-              <div className="region-picker__areas">
-                {tree.areasOf(lobe.id).map((a) => (
-                  <label key={a.id} className="region-picker__area">
-                    <input type="checkbox" checked={chosen.has(a.id)} onChange={(e) => toggle(a.id, e.target.checked)} />
-                    <span>{a.label}</span>
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-          ))}
+          {i === active &&
+            tree.lobesOf(h.id).map((lobe) => {
+              const areas = tree.areasOf(lobe.id);
+              const n = areas.filter((a) => chosen.has(a.id)).length;
+              const isOpen = open.has(lobe.id);
+              return (
+                <div key={lobe.id} className={isOpen ? "region-picker__lobe is-open" : "region-picker__lobe"}>
+                  <button type="button" className="region-picker__toggle" aria-expanded={isOpen} aria-controls={`${base}-lobe-${lobe.id}`} onClick={() => flip(lobe.id)}>
+                    <span className="region-picker__lobe-name">{lobe.label}</span>
+                    {n > 0 && <span className="region-picker__count">{t("regions.selected", { count: n })}</span>}
+                    <ChevronDown size={18} aria-hidden="true" className="region-picker__chevron" />
+                  </button>
+                  {isOpen && (
+                    <div id={`${base}-lobe-${lobe.id}`} role="group" aria-label={lobe.label} className="region-picker__areas">
+                      {areas.map((a) => (
+                        <label key={a.id} className="region-picker__area">
+                          <input type="checkbox" checked={chosen.has(a.id)} onChange={(e) => toggle(a.id, e.target.checked)} />
+                          <span>{a.label}</span>
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
         </div>
       ))}
     </div>

@@ -1,6 +1,6 @@
 /** Video tagging and the library filter offer sub-lobes as well as Brodmann areas (brain-region filters spec 2026-11-09). */
 import { describe, expect, it } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { BrainRegion } from "@emb/contracts";
 import { PrefsProvider } from "../src/i18n/index.tsx";
 import { buildRegionTree, RegionFilter, RegionTagPicker } from "../src/routes/admin/RegionPicker.tsx";
@@ -22,9 +22,25 @@ describe("region pickers", () => {
         <RegionTagPicker tree={buildRegionTree(REGIONS)} value={[]} onChange={() => {}} />
       </PrefsProvider>,
     );
+    // A lobe is a drop-down that starts shut.
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Temporal lobe" }));
     const lobe = screen.getByRole("group", { name: "Temporal lobe" });
     expect(within(lobe).getByRole("checkbox", { name: "Superior temporal" })).toBeTruthy();
     expect(within(lobe).getByRole("checkbox", { name: "Brodmann area 22 (BA22)" })).toBeTruthy();
+  });
+
+  it("shows what is chosen above the drop-downs, and lets it be taken off there", () => {
+    let now: string[] = ["ba22"];
+    render(
+      <PrefsProvider initialLocale="en">
+        <RegionTagPicker tree={buildRegionTree(REGIONS)} value={now} onChange={(ids) => (now = ids)} />
+      </PrefsProvider>,
+    );
+    expect(screen.getByText("Left · BA22")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Temporal lobe/ }).textContent).toContain("1 selected");
+    fireEvent.click(screen.getByRole("button", { name: "Remove Left · BA22" }));
+    expect(now).toEqual([]);
   });
 
   it("the library filter offers sub-lobes in the area list", () => {

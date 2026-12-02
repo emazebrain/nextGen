@@ -1650,6 +1650,8 @@ a.gamecard:hover {
 .choice--row .choice__option { flex: 1 1 10rem; }
 .video-editor { display: grid; gap: var(--space-4, 16px); max-inline-size: 60rem; }
 .video-editor__pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: var(--space-3, 12px); }
+/* Titles side by side, descriptions side by side under them. */
+@media (min-width: 640px) { .video-editor__pair--two { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .video-editor__actions { display: flex; flex-wrap: wrap; gap: var(--space-2, 8px); }
 /* Deleting sits apart from saving, at the far end of the row. */
 .video-editor__delete { margin-inline-start: auto; }
@@ -1661,11 +1663,24 @@ a.gamecard:hover {
 .region-picker__tab:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
 .region-picker__count { font-weight: 500; font-size: 0.85em; padding-inline: 0.5em; border-radius: 999px; background: var(--brand-primary-subtle); }
 .region-picker__panel[hidden] { display: none; }
-.region-picker__panel { display: grid; gap: var(--space-3, 12px); }
-.region-picker__lobe { border: 1px solid var(--border-decorative); border-radius: 12px; padding-block: var(--space-2, 8px); padding-inline: var(--space-3, 12px); margin: 0; }
-.region-picker__lobe legend { font-weight: 600; padding-inline: var(--space-1, 4px); }
-.region-picker__areas { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: var(--space-1, 4px) var(--space-3, 12px); }
+.region-picker__panel { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: var(--space-2, 8px); align-items: start; }
+.region-picker__lobe { border: 1px solid var(--border-decorative); border-radius: var(--radius-control); min-inline-size: 0; }
+/* An open lobe takes the full row, so its tick boxes have room for several columns. */
+.region-picker__lobe.is-open { grid-column: 1 / -1; }
+.region-picker__toggle { appearance: none; background: none; border: 0; inline-size: 100%; min-block-size: 44px; padding-block: var(--space-2, 8px); padding-inline: var(--space-3, 12px); display: flex; align-items: center; gap: var(--space-2, 8px); font: inherit; font-weight: 600; color: inherit; text-align: start; cursor: pointer; border-radius: var(--radius-control); }
+.region-picker__toggle:hover { background: var(--bg-subtle); }
+.region-picker__toggle:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
+.region-picker__lobe-name { flex: 1; min-inline-size: 0; }
+.region-picker__chevron { flex: none; transition: transform 150ms ease-out; }
+.region-picker__toggle[aria-expanded="true"] .region-picker__chevron { transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) { .region-picker__chevron { transition: none; } }
+.region-picker__areas { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr)); gap: var(--space-1, 4px) var(--space-3, 12px); padding-block: var(--space-1, 4px) var(--space-3, 12px); padding-inline: var(--space-3, 12px); border-block-start: 1px solid var(--border-decorative); }
 .region-picker__area { display: flex; align-items: center; gap: var(--space-2, 8px); min-block-size: 36px; cursor: pointer; }
+.region-picker__picked { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-2, 8px); }
+.region-picker__chip { display: inline-flex; align-items: center; gap: var(--space-1, 4px); padding-inline-start: var(--space-3, 12px); border-radius: 999px; background: var(--brand-primary-subtle); font-size: var(--text-14); font-weight: 500; }
+.region-picker__remove { appearance: none; background: none; border: 0; color: inherit; cursor: pointer; inline-size: 32px; block-size: 32px; display: inline-grid; place-items: center; border-radius: 999px; }
+.region-picker__remove:hover { background: var(--bg-subtle); }
+.region-picker__remove:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 1px; }
 .region-picker__area input { inline-size: 18px; block-size: 18px; }
 .region-filter { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: var(--space-3, 12px); }
 .steps__add { display: flex; flex-wrap: wrap; gap: var(--space-2, 8px); }

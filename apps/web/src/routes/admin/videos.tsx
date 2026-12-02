@@ -483,11 +483,11 @@ export function VideoEditorPage() {
           )}
         </Card>
         <Card>
-          <div className="video-editor__pair">
+          <div className="video-editor__pair video-editor__pair--two">
             <TextField label={t("videos.titleEn")} dir="ltr" value={draft.title_en} onChange={(e) => set("title_en", e.target.value)} error={issues.titles} maxLength={160} />
             <TextField label={t("videos.titleHe")} dir="rtl" value={draft.title_he} onChange={(e) => set("title_he", e.target.value)} maxLength={160} />
-            <TextAreaField label={t("videos.descEn")} dir="ltr" rows={3} value={draft.description_en} onChange={(e) => set("description_en", e.target.value)} maxLength={2000} />
-            <TextAreaField label={t("videos.descHe")} dir="rtl" rows={3} value={draft.description_he} onChange={(e) => set("description_he", e.target.value)} maxLength={2000} />
+            <TextAreaField label={t("videos.descEn")} dir="ltr" rows={2} value={draft.description_en} onChange={(e) => set("description_en", e.target.value)} maxLength={2000} />
+            <TextAreaField label={t("videos.descHe")} dir="rtl" rows={2} value={draft.description_he} onChange={(e) => set("description_he", e.target.value)} maxLength={2000} />
           </div>
           <div className="video-editor__pair">
             <SelectField label={t("videos.ageMin")} value={draft.age_min} onChange={(e) => set("age_min", e.target.value)}>
