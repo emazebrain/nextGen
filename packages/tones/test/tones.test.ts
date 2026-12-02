@@ -8,7 +8,7 @@ import {
   TONE_AGE_GROUPS,
   RIGHT_EAR_CARRIER_HZ,
   LEFT_EAR_CARRIER_HZ,
-} from "../src/index.ts";
+} from "../src/index.js";
 
 describe("ageInYears", () => {
   it("computes age correctly", () => {

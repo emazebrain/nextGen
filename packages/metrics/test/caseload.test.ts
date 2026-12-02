@@ -91,10 +91,10 @@ describe("caseloadSummary", () => {
 
   it("flags home sessions the family skipped", () => {
     const planned = [
-      { planned_date: date(3), location: "home" as const, status: "skipped" },
-      { planned_date: date(2), location: "home" as const, status: "skipped" },
-      { planned_date: date(2), location: "clinic" as const, status: "skipped" },
-      { planned_date: date(20), location: "home" as const, status: "skipped" },
+      { planned_date: date(3), location: "home" as const, status: "skipped" as const },
+      { planned_date: date(2), location: "home" as const, status: "skipped" as const },
+      { planned_date: date(2), location: "clinic" as const, status: "skipped" as const },
+      { planned_date: date(20), location: "home" as const, status: "skipped" as const },
     ];
     expect(caseloadSummary(input({ sessions: [session(1, 0.5)], planned }), GAMES, NOW).reasons).toEqual([{ kind: "skipped_home", count: 2 }]);
   });
