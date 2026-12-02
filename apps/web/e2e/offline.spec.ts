@@ -122,7 +122,8 @@ async function playSession(page: Page, child: string) {
   await expect(page.getByRole("heading", { name: "Next: Colour shapes" })).toBeVisible();
   await page.getByRole("button", { name: "Start now" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Colour shapes" })).toBeVisible();
-  await expect(page.locator("video.videostep__video")).toHaveAttribute("src", /\/v1\/videos\/[0-9a-f-]+\/file\?v=2$/);
+  // The video plays from the copy kept on the device (a blob), or straight from the server when there is none yet.
+  await expect(page.locator("video.videostep__video")).toHaveAttribute("src", /^blob:|\/v1\/videos\/[0-9a-f-]+\/file\?v=2$/);
   await expect(page.getByRole("button", { name: "Continue" })).toBeVisible({ timeout: 25_000 });
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByRole("heading", { level: 1, name: /Well done/ })).toBeVisible();

@@ -27,7 +27,8 @@ test("Maya reads Ella's progress: trend, skill view, table, difficulty change, h
 
   // Hover shows the session; the keyboard does the same and announces it.
   const box = (await chart.boundingBox())!;
-  await page.mouse.move(box.x + box.width - 60, box.y + 120);
+  // hover() brings the chart into view first; a bare mouse move misses it when the chart is below the fold.
+  await chart.hover({ position: { x: box.width - 60, y: 120 } });
   await expect(chart.locator(".trend__tip")).toContainText("Session 12");
   await shot(page, "61-progress-hover");
   await chart.screenshot({ path: "test-results/screens/61b-progress-chart.png" });

@@ -33,7 +33,7 @@ test("a therapist adds a patient, with clear errors and a duplicate warning", as
   await expect(page.getByRole("heading", { level: 1, name: CHILD })).toBeVisible();
   await expect(page.getByRole("status").filter({ hasText: "Patient added." })).toBeVisible();
   await expect(page.getByText("Prefers short breaks between games")).toBeVisible();
-  await expect(page.getByText("Waiting for consent")).toBeVisible();
+  await expect(page.getByText("Awaiting consent").first()).toBeVisible(); // the status chip in the header
   await axe(page, "new patient");
   await shot(page, "21-patient-new");
 
@@ -71,6 +71,7 @@ test.describe("as Dana", () => {
     await page.getByRole("button", { name: "Add parent or guardian" }).click();
     const form2 = page.getByRole("form", { name: "Add parent or guardian" });
     await form2.getByLabel("Full name").fill("Rina Shalev");
+    await form2.getByLabel("Mobile phone").fill("+972 50 000 5678"); // a phone number is required for every guardian
     await form2.getByLabel("Relationship to the child").selectOption({ label: "Grandparent" });
     await form2.getByLabel("Legal guardian, can give consent").uncheck();
     await form2.getByRole("button", { name: "Add" }).click();
@@ -78,7 +79,7 @@ test.describe("as Dana", () => {
     await axe(page, "family");
     await shot(page, "22-family");
 
-    await page.getByRole("link", { name: "Record consent" }).first().click();
+    await page.getByRole("link", { name: "Record in clinic" }).first().click(); // consent in the clinic, on this tablet
     await expect(page.getByRole("navigation")).toHaveCount(0); // no app navigation while the parent holds the tablet
     await expect(page.getByRole("radio", { name: /Rina/ })).toHaveCount(0); // only legal guardians can sign
     await page.getByRole("button", { name: "Hand the tablet to Orit Shalev" }).click();
@@ -100,7 +101,7 @@ test.describe("as Dana", () => {
     await shot(page, "24-consent-done");
 
     await page.getByRole("link", { name: "Back to Tamar" }).click();
-    await expect(page.getByText("Waiting for consent")).toHaveCount(0);
+    await expect(page.getByText("Awaiting consent")).toHaveCount(0);
     const consent = page.getByRole("region", { name: "Consent" });
     await expect(consent.getByRole("listitem").filter({ hasText: "Clinic sessions" })).toContainText("Given");
     await expect(consent.getByRole("listitem").filter({ hasText: "Home program" })).toContainText("Given");

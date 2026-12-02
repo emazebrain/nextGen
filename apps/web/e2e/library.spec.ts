@@ -365,10 +365,10 @@ test("Picture Trail: pictures one at a time along the line, then the answer run 
   await page.waitForTimeout(1200);
   await expect(timer).toHaveText(before!); // nothing runs until the child taps
   await start.click();
-  await expect(game.getByText("Watch!")).toBeVisible();
+  await expect(game.getByText("Watch and memorize")).toBeVisible();
   await shot(page, "36-picture-trail-question");
   // After the question run, the answer run starts with its cue.
-  await expect(game.getByText("Tap the one you saw!")).toBeVisible({ timeout: 15_000 });
+  await expect(game.getByText("Find it!")).toBeVisible({ timeout: 15_000 });
   await shot(page, "37-picture-trail-answer");
   await expect(timer).not.toHaveText(before!);
   await stopFromPauseMenu(page);
