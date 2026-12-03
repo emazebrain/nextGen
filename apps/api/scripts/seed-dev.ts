@@ -287,12 +287,14 @@ async function seedVideos(db: pg.Client, createdBy: string) {
   const ids: Record<string, string> = {};
   for (const c of clips) {
     const id = uuidv7();
-    const bytes = await readFile(fileURLToPath(new URL(`../../web/public/demo-videos/${c.file}`, import.meta.url)));
-    const key = `videos/${id}/2-seed.mp4`;
+    // The WebM (VP9) copy of each clip: every Chromium build plays it, including the open-source one the browser
+    // journeys run in, which has no H.264 decoder and showed "this video can't be played" for the MP4s.
+    const bytes = await readFile(fileURLToPath(new URL(`./sample-videos/${c.file.replace(/\.mp4$/, ".webm")}`, import.meta.url)));
+    const key = `videos/${id}/2-seed.webm`;
     const stored = await store.put(key, new Blob([bytes]).stream(), bytes.length + 1);
     await db.query(`INSERT INTO app.video (id, source, duration_s, age_min, age_max, status, version, created_by) VALUES ($1,'upload',$2,$3,$4,'draft',2,$5)`, [id, c.seconds, c.ages[0], c.ages[1], createdBy]);
     const f = await db.query<{ id: string }>(
-      `INSERT INTO app.file_object (storage_key, sha256, bytes, mime, created_by, video_id, video_version) VALUES ($1,$2,$3,'video/mp4',$4,$5,2) RETURNING id`,
+      `INSERT INTO app.file_object (storage_key, sha256, bytes, mime, created_by, video_id, video_version) VALUES ($1,$2,$3,'video/webm',$4,$5,2) RETURNING id`,
       [key, stored.sha256, stored.bytes, createdBy, id],
     );
     await db.query(`UPDATE app.video SET file_id = $2, status = 'published' WHERE id = $1`, [id, f.rows[0]!.id]);
