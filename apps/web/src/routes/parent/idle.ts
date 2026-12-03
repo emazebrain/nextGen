@@ -1,5 +1,5 @@
 /**
- * A parent is signed out after four minutes without activity. The portal is used on family phones and shared
+ * A parent is signed out after ten minutes without activity. The portal is used on family phones and shared
  * computers, so it must not stay open. Activity is a touch, a key, a scroll, and — during a session — the game
  * being played or the video playing, so a child is never signed out in the middle of an activity.
  *
@@ -12,7 +12,7 @@ import { useNavigate } from "react-router";
 import { authClient } from "../../api/auth.ts";
 import { useIdleTimeout } from "../../lib/idle.ts";
 
-export const PARENT_IDLE_LIMIT_MS = 4 * 60 * 1000;
+export const PARENT_IDLE_LIMIT_MS = 10 * 60 * 1000;
 const KEY = "emb.parent.lastActive";
 const ACTIVITY = ["pointerdown", "keydown", "wheel", "touchstart", "scroll", "emb:activity"] as const;
 

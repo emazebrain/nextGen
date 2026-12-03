@@ -43,7 +43,7 @@ export function ParentShell() {
   const threads = useParentThreads();
   const unread = (threads.data ?? []).reduce((n, th) => n + th.unread_count, 0);
 
-  // Signed out after four minutes without activity (see idle.ts).
+  // Signed out after ten minutes without activity (see idle.ts).
   useParentIdleSignOut(!!me.data);
   const signOut = async () => {
     forgetParentActivity();

@@ -1,4 +1,4 @@
-/** A parent is signed out after four minutes without activity; playing counts as activity. */
+/** A parent is signed out after ten minutes without activity; playing counts as activity. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
@@ -25,9 +25,9 @@ describe("parent inactivity sign-out", () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it("is four minutes", () => expect(PARENT_IDLE_LIMIT_MS).toBe(240_000));
+  it("is ten minutes", () => expect(PARENT_IDLE_LIMIT_MS).toBe(600_000));
 
-  it("signs out after four minutes with no activity, and says why", async () => {
+  it("signs out after ten minutes with no activity, and says why", async () => {
     const h = mount();
     await vi.advanceTimersByTimeAsync(3 * 60_000);
     expect(signOut).not.toHaveBeenCalled();
