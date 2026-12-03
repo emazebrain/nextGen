@@ -211,6 +211,66 @@ export function patientRoutes(pool: pg.Pool, mailer?: Mailer, publicAppUrl?: str
     });
   }
 
+  // ---- Deleting the record (ADR 0036). Asked from inside the child's record, confirmed with the child's full name;
+  // a therapist's request waits for a manager; an approved one can be cancelled for 30 days, then it is closed for
+  // good. The record is archived, never erased, except one made by mistake that holds nothing clinical.
+  r.get("/:id/deletion", async (c) => {
+    const id = c.req.param("id");
+    if (!UUID.test(id)) return notFound(c);
+    const found = await run(c, async (db) => {
+      const role = (await db.query<{ role: string | null }>(`SELECT app.patient_deletion_role($1) AS role`, [id])).rows[0]?.role ?? null;
+      if (!role) return null;
+      const impact = (await db.query(`SELECT * FROM app.patient_deletion_impact($1)`, [id])).rows[0] ?? null;
+      const request = (
+        await db.query(
+          `SELECT d.status, d.reason, d.requested_at, d.closes_on::text AS closes_on, u.full_name AS requested_by_name, d.requested_by = app.current_user_id() AS mine,
+                  (d.status = 'approved' AND d.closes_on < current_date) AS closed_for_good
+             FROM app.patient_deletion d LEFT JOIN app.app_user u ON u.id = d.requested_by
+            WHERE d.patient_id = $1 AND d.status IN ('requested', 'approved') LIMIT 1`,
+          [id],
+        )
+      ).rows[0] ?? null;
+      return { role, impact, request };
+    });
+    return found ? c.json(found) : c.json({ error: "forbidden" }, 403);
+  });
+
+  r.post("/:id/deletion", async (c) => {
+    const id = c.req.param("id");
+    if (!UUID.test(id)) return notFound(c);
+    const body = (await c.req.json().catch(() => null)) as { confirm?: unknown; reason?: unknown; mistake?: unknown } | null;
+    const confirm = typeof body?.confirm === "string" ? body.confirm : "";
+    if (!confirm.trim()) return c.json({ error: "confirm_required" }, 400);
+    const reason = typeof body?.reason === "string" ? body.reason.slice(0, 500) : null;
+    try {
+      const status = await run(c, async (db) => (await db.query<{ s: string | null }>(`SELECT app.request_patient_deletion($1, $2, $3, $4) AS s`, [id, confirm, reason, body?.mistake === true])).rows[0]?.s ?? null);
+      return status ? c.json({ status }) : c.json({ error: "forbidden" }, 403);
+    } catch (err) {
+      const e = err as { code?: string; message?: string };
+      if (e.code === "22023") return c.json({ error: /mistake/.test(e.message ?? "") ? "not_empty" : "confirm_mismatch" }, 400);
+      if (e.code === "23505") return c.json({ error: "already_open" }, 409);
+      // Something still points at a record thought to be empty: nothing was erased.
+      if (e.code === "23503") return c.json({ error: "not_empty" }, 400);
+      throw err;
+    }
+  });
+
+  r.post("/:id/deletion/decide", async (c) => {
+    const id = c.req.param("id");
+    if (!UUID.test(id)) return notFound(c);
+    const body = (await c.req.json().catch(() => null)) as { approve?: unknown } | null;
+    if (typeof body?.approve !== "boolean") return c.json({ error: "invalid" }, 400);
+    const status = await run(c, async (db) => (await db.query<{ s: string | null }>(`SELECT app.decide_patient_deletion($1, $2) AS s`, [id, body.approve])).rows[0]?.s ?? null);
+    return status ? c.json({ status }) : c.json({ error: "forbidden" }, 403);
+  });
+
+  r.post("/:id/deletion/cancel", async (c) => {
+    const id = c.req.param("id");
+    if (!UUID.test(id)) return notFound(c);
+    const ok = await run(c, async (db) => (await db.query<{ ok: boolean }>(`SELECT app.cancel_patient_deletion($1) AS ok`, [id])).rows[0]?.ok ?? false);
+    return ok ? c.json({ ok: true }) : c.json({ error: "forbidden" }, 403);
+  });
+
   // ---- Guardians
 
   r.post("/:id/guardians", async (c) => {

@@ -813,6 +813,10 @@ async function handle(path: string, method: string, q: URLSearchParams, body: Re
     return json({ patients: list });
   }
 
+  if (r0 === "patients" && r1 && r2 === "deletion") {
+    if (method === "POST") return json(r3 ? { ok: true } : { status: "approved" });
+    return json({ role: "manager", impact: { sessions: 12, consents: 2, guardians: 2, portal_accounts: 1, protocols: 1, reports: 1, messages: 3, empty_record: false }, request: null });
+  }
   if (r0 === "patients" && r1) {
     const p = findP(r1);
     if (!p) return notFound();

@@ -12,7 +12,7 @@ import { useT } from "../i18n/index.tsx";
 
 export interface ChangeNotice {
   id: string;
-  kind: "template_changed" | "video_changed" | "video_removed" | "template_approved" | "template_changes_requested" | "template_declined" | "patients_need_therapist";
+  kind: "template_changed" | "video_changed" | "video_removed" | "template_approved" | "template_changes_requested" | "template_declined" | "patients_need_therapist" | "patient_deletion_requested" | "patient_deletion_approved" | "patient_deletion_declined";
   subject: string;
   protocols: number;
   templates?: number;

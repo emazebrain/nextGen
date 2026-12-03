@@ -2,10 +2,11 @@
  * One patient (design doc §5.3): a header that stays on every patient tab
  * (name, age, status, alerts), then Overview and Family & consent.
  */
+import { DeletePatientDialog, DeletionBanner, usePatientDeletion } from "./delete-record.tsx";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, Outlet, useLocation, useNavigate, useOutletContext, useParams } from "react-router";
 import { useIntl } from "react-intl";
-import { ArchiveRestore, ArrowLeft, Archive, Mail, MoreHorizontal, Pencil, Plus, RefreshCw, Route as RouteIcon, Send, ShieldCheck, SearchX, UserRound, Unlink, X } from "lucide-react";
+import { ArchiveRestore, ArrowLeft, Archive, Mail, MoreHorizontal, Pencil, Plus, RefreshCw, Route as RouteIcon, Send, ShieldCheck, SearchX, Trash2, UserRound, Unlink, X } from "lucide-react";
 import { guardianFields, CONSENT_PURPOSES, LOCALES, RELATIONSHIPS, type ConsentRequestView, type GuardianInput, type Locale, type Relationship } from "@emb/contracts";
 import {
   Alert,
@@ -55,6 +56,8 @@ export function PatientLayout() {
   const age = useAge();
   const { isManager } = useClinic();
   const archive = useArchivePatient(id);
+  const deletion = usePatientDeletion(id);
+  const [deleting, setDeleting] = useState(false);
   const [confirmArchive, setConfirmArchive] = useState(false);
   const [flash, setFlash] = useState<string | null>(null);
   const p = patient.data;
@@ -124,28 +127,48 @@ export function PatientLayout() {
               <Pencil size={18} aria-hidden="true" />
               <span>{t("common.edit")}</span>
             </Link>
-            {isManager && (
+            {(isManager || (deletion.data && !deletion.data.request)) && (
               <Disclosure label={t("patient.actions")} trigger={<MoreHorizontal size={22} aria-hidden="true" className="app-topbar__icon" />}>
                 {(close) => (
-                  <button
-                    type="button"
-                    className="emb-menuitem"
-                    onClick={() => {
-                      close();
-                      setConfirmArchive(true);
-                    }}
-                  >
-                    <Archive size={20} aria-hidden="true" />
-                    {t("patient.archive")}
-                  </button>
+                  <>
+                    {isManager && (
+                      <button
+                        type="button"
+                        className="emb-menuitem"
+                        onClick={() => {
+                          close();
+                          setConfirmArchive(true);
+                        }}
+                      >
+                        <Archive size={20} aria-hidden="true" />
+                        {t("patient.archive")}
+                      </button>
+                    )}
+                    {/* Step one of deleting the record: this child's record, and no other (ADR 0036). */}
+                    {deletion.data && !deletion.data.request && (
+                      <button
+                        type="button"
+                        className="emb-menuitem emb-menuitem--danger"
+                        onClick={() => {
+                          close();
+                          setDeleting(true);
+                        }}
+                      >
+                        <Trash2 size={20} aria-hidden="true" />
+                        {t("delRecord.menu")}
+                      </button>
+                    )}
+                  </>
                 )}
               </Disclosure>
             )}
           </div>
         )}
       </header>
+      {deleting && deletion.data && <DeletePatientDialog patient={p} state={deletion.data} onClose={() => setDeleting(false)} />}
       <div className="phead__notices">
-        {p.archived && (
+        {deletion.data?.request && <DeletionBanner patient={p} state={deletion.data} />}
+        {p.archived && !deletion.data?.request && (
           <Alert
             tone="info"
             title={t("patient.archivedBanner")}

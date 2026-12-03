@@ -560,6 +560,9 @@
   align-items: center;
   gap: var(--space-4);
   margin-block-end: var(--space-6);
+  /* Its menu opens over the cards below, which are stacking contexts of their own. */
+  position: relative;
+  z-index: 5;
 }
 .phead__text {
   display: grid;
@@ -5162,3 +5165,11 @@ a.gamecard:hover {
 .delete-user form { display: grid; gap: var(--space-3); }
 .delete-user form p { margin: 0; }
 .delete-user__handover { margin-block-start: var(--space-3); }
+
+/* Deleting a patient's record (ADR 0036) */
+.delrecord__who { display: grid; gap: var(--space-1); margin: 0 0 var(--space-4); padding: var(--space-3); border-radius: var(--radius-control); background: var(--bg-subtle); }
+.delrecord__who > div { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.delrecord__who dt { color: var(--text-secondary); min-inline-size: 7rem; }
+.delrecord__who dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.delrecord__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.emb-menuitem--danger, .emb-menuitem--danger svg { color: var(--status-danger); }
