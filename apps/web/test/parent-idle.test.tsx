@@ -29,7 +29,7 @@ describe("parent inactivity sign-out", () => {
 
   it("signs out after ten minutes with no activity, and says why", async () => {
     const h = mount();
-    await vi.advanceTimersByTimeAsync(3 * 60_000);
+    await vi.advanceTimersByTimeAsync(9 * 60_000);
     expect(signOut).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(70_000);
     expect(signOut).toHaveBeenCalledTimes(1);
@@ -38,7 +38,7 @@ describe("parent inactivity sign-out", () => {
 
   it("a game or a video playing keeps the parent signed in", async () => {
     mount();
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 25; i++) {
       await vi.advanceTimersByTimeAsync(60_000);
       noteActivity();
     }
@@ -46,7 +46,7 @@ describe("parent inactivity sign-out", () => {
   });
 
   it("coming back after the tab was closed for longer signs out at once, and the next sign-in starts fresh", async () => {
-    localStorage.setItem("emb.parent.lastActive", String(Date.now() - 5 * 60_000));
+    localStorage.setItem("emb.parent.lastActive", String(Date.now() - 11 * 60_000));
     const first = mount();
     await vi.advanceTimersByTimeAsync(0);
     expect(signOut).toHaveBeenCalledTimes(1);
