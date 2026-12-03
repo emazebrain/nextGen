@@ -12,7 +12,7 @@ import { useT } from "../i18n/index.tsx";
 
 export interface ChangeNotice {
   id: string;
-  kind: "template_changed" | "video_changed" | "video_removed" | "template_approved" | "template_changes_requested" | "template_declined";
+  kind: "template_changed" | "video_changed" | "video_removed" | "template_approved" | "template_changes_requested" | "template_declined" | "patients_need_therapist";
   subject: string;
   protocols: number;
   templates?: number;
@@ -56,7 +56,8 @@ export function ChangeNotices() {
         <ul className="plainlist change-notices__list">
           {notices.map((n) => (
             <li key={n.id}>
-              <p className="change-notices__what">{t(`notices.${n.kind}`, { name: n.subject })}</p>
+              <p className="change-notices__what">{n.kind === "patients_need_therapist" ? t("notices.patients_need_therapist", { count: n.protocols }) : t(`notices.${n.kind}`, { name: n.subject })}</p>
+              {n.kind === "patients_need_therapist" && <p className="app-muted">{t("notices.needTherapistWhy", { name: n.subject })}</p>}
               {n.kind === "template_changed" && <p className="app-muted">{t("notices.protocols", { count: n.protocols })} {t("notices.kept")}</p>}
               {n.kind === "video_changed" && <p className="app-muted">{t("notices.videoUses", { count: n.protocols })}</p>}
               {n.kind.startsWith("template_") && n.kind !== "template_changed" && <p className="app-muted">{t("notices.templateAnswer")}</p>}

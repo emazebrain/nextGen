@@ -6,7 +6,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Trash2 } from "lucide-react";
-import { Alert, Button, MazeLoader, TextField } from "@emb/ui";
+import { Alert, Button, MazeLoader, SelectField, TextField } from "@emb/ui";
 import { ApiError, apiGet, apiSend } from "../api/http.ts";
 import { useT } from "../i18n/index.tsx";
 
@@ -20,6 +20,8 @@ interface Impact {
 interface Loaded {
   user: { email: string; full_name: string };
   impact: Impact;
+  /** Therapists of the same clinics who could take over this person's patients. */
+  handover?: { id: string; full_name: string; patients: number }[];
 }
 
 /** Step one: the button. It opens the rest. */
@@ -50,10 +52,13 @@ function DeleteUserDialog({ user, onClose, onDeleted }: { user: { id: string; fu
   const qc = useQueryClient();
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  const hintId = useId();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [refused, setRefused] = useState<"forbidden" | "error" | null>(null);
   const [step, setStep] = useState<2 | 3>(2);
   const [typed, setTyped] = useState("");
+  // Who takes over their patients: "" = nobody chosen (the clinic's managers are told instead).
+  const [handover, setHandover] = useState("");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
 
@@ -80,7 +85,7 @@ function DeleteUserDialog({ user, onClose, onDeleted }: { user: { id: string; fu
     setBusy(true);
     setFailed(null);
     try {
-      await apiSend("DELETE", `/v1/staff/${user.id}`, { confirm: typed.trim() });
+      await apiSend("DELETE", `/v1/staff/${user.id}`, { confirm: typed.trim(), ...(handover ? { handover_to: handover } : {}) });
       // Every list that might show the person.
       void qc.invalidateQueries();
       onDeleted();
@@ -131,6 +136,21 @@ function DeleteUserDialog({ user, onClose, onDeleted }: { user: { id: string; fu
             {i.message_threads > 0 && <li>{t("deleteUser.erased.threads", { count: i.message_threads })}</li>}
             {i.last_manager_of > 0 && <li>{t("deleteUser.erased.lastManager", { count: i.last_manager_of })}</li>}
           </ul>
+          {i.patients > 0 && (
+            <div className="delete-user__handover">
+              <SelectField label={t("deleteUser.handover", { count: i.patients })} aria-describedby={hintId} value={handover} onChange={(e) => setHandover(e.target.value)}>
+                <option value="">{t("deleteUser.handoverLater")}</option>
+                {(loaded.handover ?? []).map((h) => (
+                  <option key={h.id} value={h.id}>
+                    {h.full_name}
+                  </option>
+                ))}
+              </SelectField>
+              <p id={hintId} className="emb-field__hint">
+                {t(handover ? "deleteUser.handoverHint" : "deleteUser.handoverNone")}
+              </p>
+            </div>
+          )}
           <h3 className="delete-user__h">{t("deleteUser.kept")}</h3>
           <p>{t("deleteUser.keptBody", { name: loaded.user.full_name })}</p>
           <p className="app-muted">{t("deleteUser.comeBack")}</p>

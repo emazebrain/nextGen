@@ -5161,3 +5161,4 @@ a.gamecard:hover {
 .delete-user { max-block-size: calc(100dvh - 2rem); overflow-y: auto; }
 .delete-user form { display: grid; gap: var(--space-3); }
 .delete-user form p { margin: 0; }
+.delete-user__handover { margin-block-start: var(--space-3); }

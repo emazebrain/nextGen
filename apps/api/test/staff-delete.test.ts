@@ -45,7 +45,12 @@ describe.skipIf(!ADMIN_URL)("deleting a staff member", () => {
   it("says who may delete whom, and what it would touch", async () => {
     const seen = await ronit(`/v1/staff/${dana.userId}/deletion`);
     expect(seen.status, JSON.stringify(seen.body)).toBe(200);
-    expect(seen.body).toEqual({ user: { email: "dana@synthetic.test", full_name: "Dana Lev" }, impact: { patients: 1, clinics: 1, message_threads: 0, tablets: 0, last_manager_of: 0 } });
+    expect(seen.body).toEqual({
+      user: { email: "dana@synthetic.test", full_name: "Dana Lev" },
+      impact: { patients: 1, clinics: 1, message_threads: 0, tablets: 0, last_manager_of: 0 },
+      // Who could take over her patient: the other therapist of that clinic.
+      handover: [{ id: yael.userId, full_name: "Yael Bar", patients: 1 }],
+    });
     // A manager: not a colleague in another clinic, not someone who also works elsewhere, not the admin, not herself.
     expect((await ronit(`/v1/staff/${gil.userId}/deletion`)).status).toBe(403);
     expect((await ronit(`/v1/staff/${yael.userId}/deletion`)).status).toBe(403);
@@ -70,7 +75,9 @@ describe.skipIf(!ADMIN_URL)("deleting a staff member", () => {
   });
 
   it("erases the person and keeps the patient records they wrote", async () => {
-    const res = await ronit(`/v1/staff/${dana.userId}`, { method: "DELETE", body: { confirm: " Dana@Synthetic.test " } });
+    // Someone from another clinic cannot be handed her patients.
+    expect((await ronit(`/v1/staff/${dana.userId}`, { method: "DELETE", body: { confirm: "dana@synthetic.test", handover_to: gil.userId } })).body).toEqual({ error: "invalid_handover" });
+    const res = await ronit(`/v1/staff/${dana.userId}`, { method: "DELETE", body: { confirm: " Dana@Synthetic.test ", handover_to: yael.userId } });
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     expect(res.body).toEqual({ ok: true, sign_in_removed: true });
 
@@ -86,6 +93,12 @@ describe.skipIf(!ADMIN_URL)("deleting a staff member", () => {
     expect((await env.db.query(`SELECT 1 FROM auth."user" WHERE email ILIKE 'dana@%'`)).rows).toEqual([]);
     expect((await env.db.query(`SELECT status FROM app.membership WHERE user_id = $1`, [dana.userId])).rows).toEqual([{ status: "revoked" }]);
     expect((await env.db.query(`SELECT ended_at IS NOT NULL AS ended FROM app.patient_care_team WHERE user_id = $1`, [dana.userId])).rows).toEqual([{ ended: true }]);
+    // Her patient was handed to Yael, so nobody had to be told a patient is without a therapist.
+    expect((await env.db.query(`SELECT user_id FROM app.patient_care_team WHERE patient_id = $1 AND ended_at IS NULL`, [patient])).rows).toEqual([{ user_id: yael.userId }]);
+    expect((await ronit("/v1/notices")).body.notices).toEqual([]);
+    // Kept for six years.
+    const kept = (await env.db.query<{ years: number }>(`SELECT round(extract(epoch FROM (retain_until - deleted_at)) / 31557600)::int AS years FROM app.app_user WHERE id = $1`, [dana.userId])).rows[0]!;
+    expect(kept.years).toBe(6);
     // What she wrote about the patient is kept, and still says who recorded it.
     expect((await env.db.query(`SELECT u.full_name FROM app.consent c JOIN app.app_user u ON u.id = c.captured_by WHERE c.patient_id = $1`, [patient])).rows).toEqual([{ full_name: "Dana Lev" }]);
     // The deletion itself is on the audit trail.
@@ -95,7 +108,18 @@ describe.skipIf(!ADMIN_URL)("deleting a staff member", () => {
     const list = await ronit(`/v1/staff/deleted?organization=${ids.org}`);
     expect(list.body.users).toEqual([expect.objectContaining({ id: dana.userId, full_name: "Dana Lev", deleted_by_name: "Ronit Manager" })]);
     expect((await gil.api(`/v1/staff/deleted?organization=${ids.org}`)).body.users).toEqual([]);
-    expect((await admin("/v1/staff/deleted")).body.users).toHaveLength(1);
+    expect((await admin("/v1/staff/deleted")).body.users).toEqual([expect.objectContaining({ full_name: "Dana Lev", retain_until: expect.any(String) })]);
+  });
+
+  it("without a handover, the clinic's managers are told that patients need a therapist", async () => {
+    // Yael now looks after Noa; the system admin deletes her without choosing anyone.
+    const res = await admin(`/v1/staff/${yael.userId}`, { method: "DELETE", body: { confirm: "yael@synthetic.test" } });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect((await env.db.query(`SELECT 1 FROM app.patient_care_team WHERE patient_id = $1 AND ended_at IS NULL`, [patient])).rows).toEqual([]);
+    const told = (await ronit("/v1/notices")).body.notices;
+    expect(told).toEqual([expect.objectContaining({ kind: "patients_need_therapist", subject: "Yael Bar", protocols: 1 })]);
+    expect((await ofer("/v1/notices")).body.notices).toHaveLength(1);
+    expect((await gil.api("/v1/notices")).body.notices).toEqual([]);
   });
 
   it("someone who comes back gets a new account, recorded as the same person", async () => {

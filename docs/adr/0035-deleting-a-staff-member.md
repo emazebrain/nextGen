@@ -39,10 +39,22 @@ to identify who acted, and medical-record law requires clinical records to be ke
   name they had; nothing is restored, because nothing recoverable was kept.
 - The deletion is written to the audit trail.
 
+## Amendment (2026-12-03): six years, and patients are handed over
+
+- **Retention: six years**, set by the owner (HIPAA's documentation retention period). Each deleted-user entry
+  records `retain_until = deleted_at + 6 years`, shown in the deleted list. Nothing is removed automatically: the
+  first entry reaches its date in 2032, and what may then be removed needs deciding together with the patient
+  records the entry is attached to. Those have their own, usually longer, rules — records of minors are commonly
+  kept until some years after the child comes of age — so six years must be read as "at least", never as "delete
+  patient records after six years".
+- **Patients are not left unnoticed.** The person deleting chooses, in the second step, a therapist of the same
+  clinic to take over the deleted person's patients; that therapist is put on each patient's care team. Choosing
+  nobody is allowed (there may be no other therapist yet): then the clinic's managers and the organisation's admins
+  get a one-time message saying how many patients need a therapist. Nobody is assigned automatically without a
+  person choosing: who is responsible for a child is a clinical decision.
+
 ## Not decided here
 
-- Whether "HIPAA compliant" also means a retention schedule (deleting tombstones and records after N years). That
-  needs the owner's compliance adviser; nothing is purged automatically today.
 - Deleting a parent's account or a patient's record: separate decisions with their own rules.
 
 ## Consequences

@@ -43,7 +43,7 @@ export function staffDeletionRoutes(pool: pg.Pool, auth: Auth) {
   r.get("/staff/deleted", async (c) => {
     const org = c.req.query("organization");
     if (org !== undefined && !UUID.test(org)) return c.json({ error: "invalid" }, 400);
-    const users = await run(c, async (db) => (await db.query(`SELECT id, full_name, deleted_at, deleted_by_name FROM app.deleted_staff($1)`, [org ?? null])).rows);
+    const users = await run(c, async (db) => (await db.query(`SELECT id, full_name, deleted_at, deleted_by_name, retain_until FROM app.deleted_staff($1)`, [org ?? null])).rows);
     return c.json({ users });
   });
 
@@ -55,7 +55,9 @@ export function staffDeletionRoutes(pool: pg.Pool, auth: Auth) {
       const impact = (await db.query<DeletionImpact>(`SELECT * FROM app.staff_deletion_impact($1)`, [id])).rows[0];
       if (!impact) return null;
       const who = (await db.query<{ email: string; full_name: string }>(`SELECT email, full_name FROM app.app_user WHERE id = $1 AND deleted_at IS NULL`, [id])).rows[0];
-      return who ? { impact, user: who } : null;
+      // Who could take over their patients: therapists of the same clinics (migration 0067).
+      const handover = (await db.query<{ id: string; full_name: string; patients: number }>(`SELECT id, full_name, patients FROM app.staff_handover_candidates($1)`, [id])).rows;
+      return who ? { impact, user: who, handover } : null;
     });
     return found ? c.json(found) : c.json({ error: "forbidden" }, 403);
   });
@@ -64,14 +66,18 @@ export function staffDeletionRoutes(pool: pg.Pool, auth: Auth) {
   r.delete("/staff/:id", async (c) => {
     const id = c.req.param("id");
     if (!UUID.test(id)) return c.json({ error: "not_found" }, 404);
-    const body = (await c.req.json().catch(() => null)) as { confirm?: unknown } | null;
+    const body = (await c.req.json().catch(() => null)) as { confirm?: unknown; handover_to?: unknown } | null;
     const confirm = typeof body?.confirm === "string" ? body.confirm : "";
     if (!confirm.trim()) return c.json({ error: "confirm_required" }, 400);
+    // The therapist who takes over the deleted person's patients; left out, the clinic's managers are told instead.
+    const handover = body?.handover_to == null ? null : body.handover_to;
+    if (handover !== null && (typeof handover !== "string" || !UUID.test(handover))) return c.json({ error: "invalid_handover" }, 400);
     let email: string | null;
     try {
-      email = await run(c, async (db) => (await db.query<{ email: string | null }>(`SELECT app.delete_staff_user($1, $2) AS email`, [id, confirm])).rows[0]?.email ?? null);
+      email = await run(c, async (db) => (await db.query<{ email: string | null }>(`SELECT app.delete_staff_user($1, $2, $3) AS email`, [id, confirm, handover])).rows[0]?.email ?? null);
     } catch (err) {
-      if ((err as { code?: string }).code === "22023") return c.json({ error: "confirm_mismatch" }, 400);
+      const e = err as { code?: string; message?: string };
+      if (e.code === "22023") return c.json({ error: /take over/.test(e.message ?? "") ? "invalid_handover" : "confirm_mismatch" }, 400);
       throw err;
     }
     if (!email) return c.json({ error: "forbidden" }, 403);

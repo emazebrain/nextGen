@@ -27,7 +27,7 @@ describe("deleting a staff member", () => {
       vi.fn(async (url: string, init?: RequestInit) => {
         calls.push({ method: init?.method ?? "GET", url: String(url), body: (init?.body as string) ?? null });
         if ((init?.method ?? "GET") === "DELETE") return json({ ok: true, sign_in_removed: true });
-        return json({ user: { email: "dana@synthetic.test", full_name: "Dana Lev" }, impact: { patients: 3, clinics: 1, message_threads: 0, tablets: 0, last_manager_of: 0 } });
+        return json({ user: { email: "dana@synthetic.test", full_name: "Dana Lev" }, impact: { patients: 3, clinics: 1, message_threads: 0, tablets: 0, last_manager_of: 0 }, handover: [{ id: "h1", full_name: "Yael Bar", patients: 3 }] });
       }),
     );
     const onDeleted = show();
@@ -40,6 +40,9 @@ describe("deleting a staff member", () => {
     expect(screen.getByText(/therapist of 3 patients/)).toBeTruthy();
     expect(screen.getByText(/HIPAA rules require these to be kept/)).toBeTruthy();
     expect(calls.some((c) => c.method === "DELETE")).toBe(false);
+    // Her patients are handed to someone, or the managers are told.
+    expect(screen.getByText(/clinic's managers get a message/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Who takes over their 3 patients?"), { target: { value: "h1" } });
     fireEvent.click(screen.getByRole("button", { name: "I understand, continue" }));
     // Step 3: the email address, typed
     await screen.findByText("Step 3 of 3");
@@ -54,7 +57,7 @@ describe("deleting a staff member", () => {
     await waitFor(() => expect(onDeleted).toHaveBeenCalledWith("Dana Lev"));
     const del = calls.find((c) => c.method === "DELETE")!;
     expect(del.url).toContain("/v1/staff/u1");
-    expect(JSON.parse(del.body!)).toEqual({ confirm: "Dana@Synthetic.test" });
+    expect(JSON.parse(del.body!)).toEqual({ confirm: "Dana@Synthetic.test", handover_to: "h1" });
   });
 
   it("says so when this person is not theirs to delete", async () => {
