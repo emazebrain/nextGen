@@ -31,7 +31,7 @@ export async function loadPatient(db: pg.PoolClient, id: string): Promise<Patien
   const { rows } = await db.query(
     `SELECT id, clinic_id, given_name, family_name, to_char(date_of_birth, 'YYYY-MM-DD') AS date_of_birth,
             preferred_locale, status, sex, handedness, alert, colour_vision_deficiency,
-            tones_enabled, tone_age_group, music_enabled,
+            tones_enabled, tone_age_group, music_enabled, consent_all_guardians,
             deleted_at IS NOT NULL AS archived, app.patient_can_play(id) AS can_play
        FROM app.patient WHERE id = $1`,
     [id],
@@ -48,7 +48,10 @@ export async function loadPatient(db: pg.PoolClient, id: string): Promise<Patien
     ),
     db.query(
       `SELECT g.id, g.full_name, gp.relationship, gp.is_legal_guardian, g.email, g.phone, g.address, g.preferred_locale,
-              g.user_id IS NOT NULL AS has_portal_account
+              g.user_id IS NOT NULL AS has_portal_account,
+              COALESCE((SELECT c.decision = 'granted' FROM app.consent c
+                         WHERE c.patient_id = gp.patient_id AND c.guardian_id = g.id AND c.purpose = 'treatment'
+                         ORDER BY c.signed_at DESC, c.id DESC LIMIT 1), false) AS consented
          FROM app.guardian_patient gp JOIN app.guardian g ON g.id = gp.guardian_id
         WHERE gp.patient_id = $1 AND g.deleted_at IS NULL
         ORDER BY gp.created_at`,
@@ -180,7 +183,7 @@ export function patientRoutes(pool: pg.Pool, mailer?: Mailer, publicAppUrl?: str
     const patient = await run(c, async (db) => {
       if (patch.status === "active") {
         // "Active" only sticks with consent for clinic sessions; otherwise it waits for consent.
-        const { rows } = await db.query(`SELECT EXISTS (SELECT 1 FROM app.consent_current WHERE patient_id = $1 AND purpose = 'treatment' AND decision = 'granted') AS ok`, [id]);
+        const { rows } = await db.query(`SELECT app.patient_consent_ok($1) AS ok`, [id]);
         patch.status = rows[0]?.ok ? "active" : "pending_consent";
       }
       if ("alert" in patch && !patch.alert) patch.alert = null;

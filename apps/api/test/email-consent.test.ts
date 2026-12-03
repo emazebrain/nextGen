@@ -44,35 +44,59 @@ describe.skipIf(!ADMIN_URL)("consent by email", () => {
     expect(await status(noa)).toBe("active");
   });
 
-  it("two guardians asked: active only once both have signed", async () => {
+  const both = async (patient: string, on: boolean) => {
+    const res = await yael.api(`/v1/patients/${patient}`, { method: "PATCH", body: { consent_all_guardians: on } });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    return res.body.patient as { status: string; consent_all_guardians: boolean; guardians: { full_name: string; consented: boolean }[] };
+  };
+
+  it("two guardians asked, by default one signature is enough", async () => {
     const tom = await add("Tom");
     const tokens = await ask(tom, [guardian(2), guardian(3)]);
     await sign(tokens.get("tal2@synthetic.test")!, guardian(2));
-    expect(await status(tom)).toBe("pending_consent");
-    await sign(tokens.get("tal3@synthetic.test")!, guardian(3));
-    expect(await status(tom)).toBe("active");
+    const seen = (await yael.api(`/v1/patients/${tom}`)).body.patient;
+    expect(seen).toMatchObject({ status: "active", consent_all_guardians: false, can_play: true });
+    expect(seen.guardians.map((g: { consented: boolean }) => g.consented).sort()).toEqual([false, true]);
   });
 
-  it("two asked, one signs, the other request is cancelled: active", async () => {
+  it("when all guardians must sign, the child waits for the last one", async () => {
     const gal = await add("Gal");
     const tokens = await ask(gal, [guardian(4), guardian(5)]);
+    expect((await both(gal, true)).consent_all_guardians).toBe(true);
     await sign(tokens.get("tal4@synthetic.test")!, guardian(4));
     expect(await status(gal)).toBe("pending_consent");
-    const open = (await yael.api(`/v1/patients/${gal}/consent-requests`)).body.consent_requests.find((r: { status: string }) => r.status === "pending");
-    const cancelled = await yael.api(`/v1/patients/${gal}/consent-requests/${open.id}`, { method: "DELETE" });
-    expect(cancelled.status, JSON.stringify(cancelled.body)).toBeLessThan(300);
+    // "Active" asked for by hand does not get round it.
+    expect((await yael.api(`/v1/patients/${gal}`, { method: "PATCH", body: { status: "active" } })).body.patient.status).toBe("pending_consent");
+    await sign(tokens.get("tal5@synthetic.test")!, guardian(5));
     expect(await status(gal)).toBe("active");
+  });
+
+  it("ticking the box later stops sessions until the other guardian signs; unticking lets them run again", async () => {
+    const adi = await add("Adi");
+    const tokens = await ask(adi, [guardian(8), guardian(9)]);
+    await sign(tokens.get("tal8@synthetic.test")!, guardian(8));
+    expect(await status(adi)).toBe("active");
+    const on = await both(adi, true);
+    expect(on.status).toBe("pending_consent");
+    expect((await yael.api(`/v1/patients/${adi}`)).body.patient.can_play).toBe(false);
+    expect((await both(adi, false)).status).toBe("active");
+    // With the box ticked, removing the guardian who has not signed leaves only signed ones.
+    await both(adi, true);
+    const other = on.guardians.find((g) => !g.consented)!;
+    const gid = (await env.db.query(`SELECT id FROM app.guardian WHERE full_name = $1`, [other.full_name])).rows[0].id as string;
+    expect((await yael.api(`/v1/patients/${adi}/guardians/${gid}`, { method: "DELETE" })).status).toBeLessThan(300);
+    expect(await status(adi)).toBe("active");
   });
 
   it("children left stuck by the old behaviour are set right by the migration, and nobody else is", async () => {
     const stuck = await add("Ori"); // consent given, status never moved
     const tokens = await ask(stuck, [guardian(6)]);
     await sign(tokens.get("tal6@synthetic.test")!, guardian(6));
-    const waiting = await add("Paz"); // really still waiting: a request is open
+    const waiting = await add("Paz"); // really still waiting: asked, nobody has signed
     await ask(waiting, [guardian(7)]);
     const none = await add("Shai"); // no consent at all
     await env.db.query(`UPDATE app.patient SET status = 'pending_consent' WHERE id = $1`, [stuck]);
-    const sql = readFileSync(new URL("../../../packages/db/migrations/0069_email_consent_activates.sql", import.meta.url), "utf8");
+    const sql = readFileSync(new URL("../../../packages/db/migrations/0070_consent_all_guardians.sql", import.meta.url), "utf8");
     await env.db.query(sql.slice(sql.lastIndexOf("UPDATE app.patient p SET status")));
     expect(await status(stuck)).toBe("active");
     expect(await status(waiting)).toBe("pending_consent");

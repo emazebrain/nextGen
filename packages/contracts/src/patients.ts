@@ -65,6 +65,8 @@ export const updatePatient = z
     tones_enabled: z.boolean(),
     /** Play background music during all sessions for this patient; the tune follows the game's hemisphere. */
     music_enabled: z.boolean(),
+    /** Every legal guardian must consent before sessions can start; off means one is enough (ADR 0037). */
+    consent_all_guardians: z.boolean(),
   })
   .partial();
 export type UpdatePatient = z.infer<typeof updatePatient>;
@@ -148,6 +150,8 @@ export interface GuardianView {
   preferred_locale: Locale;
   /** True when the guardian has created a parent portal account. */
   has_portal_account: boolean;
+  /** True when this guardian's own latest decision on clinic sessions is "granted". */
+  consented: boolean;
 }
 
 export interface ConsentState {
@@ -173,6 +177,8 @@ export interface PatientDetail {
   colour_vision_deficiency: boolean;
   archived: boolean;
   can_play: boolean;
+  /** Every legal guardian must consent before sessions can start; false means one is enough. */
+  consent_all_guardians: boolean;
   care_team: Array<{ user_id: string; full_name: string; role: "primary" | "secondary" | "assistant" }>;
   guardians: GuardianView[];
   consents: ConsentState[];

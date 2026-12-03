@@ -24,7 +24,7 @@ import {
   TextField,
 } from "@emb/ui";
 import { ApiError } from "../../api/http.ts";
-import { useArchivePatient, useCancelConsentRequest, usePatient, useRemoveGuardian, useRequestConsent, useResendConsentRequest, useSaveGuardian, useSendPortalInvite, type PatientDetail } from "../../api/queries.ts";
+import { useArchivePatient, useCancelConsentRequest, usePatient, useRemoveGuardian, useRequestConsent, useResendConsentRequest, useSaveGuardian, useSendPortalInvite, useUpdatePatient, type PatientDetail } from "../../api/queries.ts";
 import { useT, usePrefs, type MessageId } from "../../i18n/index.tsx";
 import { useClinic } from "../../lib/clinic.tsx";
 import { calendarDate } from "../../lib/format.ts";
@@ -294,6 +294,9 @@ export function PatientFamily() {
   const cancelReq = useCancelConsentRequest(p.id);
   const consents = new Map(p.consents.map((c) => [c.purpose, c]));
   const hasLegal = p.guardians.some((g) => g.is_legal_guardian);
+  const legalCount = p.guardians.filter((g) => g.is_legal_guardian).length;
+  const update = useUpdatePatient(p.id);
+  const waitingFor = p.consent_all_guardians ? p.guardians.filter((g) => g.is_legal_guardian && !g.consented).length : 0;
   const anyConsent = p.consents.length > 0;
   const pendingReqs = (p.consent_requests ?? []).filter((r) => r.status === "pending");
   const completedReqs = (p.consent_requests ?? []).filter((r) => r.status !== "pending");
@@ -328,6 +331,7 @@ export function PatientFamily() {
                     <p className="guardian__name">
                       <bdi>{g.full_name}</bdi>
                       {g.is_legal_guardian && <Chip tone="brand">{t("guardian.legalChip")}</Chip>}
+                      {p.consent_all_guardians && g.is_legal_guardian && <Chip tone={g.consented ? "success" : "warning"}>{t(g.consented ? "family.signed" : "family.notSigned")}</Chip>}
                     </p>
                     <p className="app-muted">
                       {t("guardian.relValue", { rel: g.relationship })}
@@ -372,6 +376,20 @@ export function PatientFamily() {
               ),
             )}
           </ul>
+        )}
+        {/* Whether one legal guardian's consent is enough, or all of them must sign (ADR 0037). */}
+        {(legalCount > 1 || p.consent_all_guardians) && (
+          <div className="family-all">
+            <CheckboxField
+              label={t("family.allMustSign")}
+              hint={t("family.allMustSignHint")}
+              checked={p.consent_all_guardians}
+              disabled={p.archived || update.isPending}
+              onChange={(e) => update.mutate({ consent_all_guardians: e.target.checked })}
+            />
+            {waitingFor > 0 && <p className="family-all__wait">{t("family.allWaiting", { count: waitingFor })}</p>}
+            {update.isError && <p className="emb-field__error">{t("errors.generic")}</p>}
+          </div>
         )}
       </Card>
 

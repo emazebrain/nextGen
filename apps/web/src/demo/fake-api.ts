@@ -48,12 +48,13 @@ const CLINIC_A = "0192f3a0-0000-7000-8000-00000000c11a";
 const CLINIC_B = "0192f3a0-0000-7000-8000-00000000c11b";
 
 type Auth = { email: string | null; name: string; mfa: boolean; stage: "out" | "pending_2fa" | "in" };
-interface Patient extends Omit<PatientDetail, "can_play" | "guardians" | "consents" | "care_team" | "consent_requests"> {
+interface Patient extends Omit<PatientDetail, "can_play" | "guardians" | "consents" | "care_team" | "consent_requests" | "consent_all_guardians"> {
+  consent_all_guardians?: boolean;
   guardianIds: string[];
   legal: Record<string, boolean>;
   relationship: Record<string, GuardianView["relationship"]>;
 }
-interface Guardian extends Omit<GuardianView, "relationship" | "is_legal_guardian"> {}
+interface Guardian extends Omit<GuardianView, "relationship" | "is_legal_guardian" | "consented"> {}
 interface Consent extends ConsentState {
   patient_id: string;
 }
@@ -525,11 +526,12 @@ function detail(db: Db, p: Patient): PatientDetail {
   return {
     ...rest,
     can_play: canPlay(db, p),
+    consent_all_guardians: p.consent_all_guardians ?? false,
     care_team: [{ user_id: ME, full_name: "Yael Bar", role: "primary" }],
     guardians: guardianIds
       .map((id) => db.guardians.find((g) => g.id === id))
       .filter((g): g is Guardian => !!g)
-      .map((g) => ({ ...g, relationship: relationship[g.id] ?? "parent", is_legal_guardian: legal[g.id] ?? false })),
+      .map((g) => ({ ...g, relationship: relationship[g.id] ?? "parent", is_legal_guardian: legal[g.id] ?? false, consented: consentCurrent(db, p.id).get("treatment")?.signer_name === g.full_name })),
     consents: [...consentCurrent(db, p.id).values()].map(({ patient_id: _p, ...c }) => c),
     consent_requests: [],
   };
@@ -822,7 +824,7 @@ async function handle(path: string, method: string, q: URLSearchParams, body: Re
     if (!p) return notFound();
     if (!r2) {
       if (method === "PATCH") {
-        for (const k of ["given_name", "family_name", "date_of_birth", "preferred_locale", "sex", "handedness", "alert", "colour_vision_deficiency"] as const) {
+        for (const k of ["given_name", "family_name", "date_of_birth", "preferred_locale", "sex", "handedness", "alert", "colour_vision_deficiency", "consent_all_guardians"] as const) {
           if (k in body) (p as unknown as Record<string, unknown>)[k] = body[k] === "" ? null : body[k];
         }
         return done(json({ patient: detail(db, p) }));

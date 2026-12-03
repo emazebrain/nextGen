@@ -5173,3 +5173,7 @@ a.gamecard:hover {
 .delrecord__who dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 .delrecord__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .emb-menuitem--danger, .emb-menuitem--danger svg { color: var(--status-danger); }
+
+/* One guardian's consent is enough, or all must sign (ADR 0037) */
+.family-all { margin-block-start: var(--space-4); padding-block-start: var(--space-4); border-block-start: 1px solid var(--border-decorative); display: grid; gap: var(--space-2); }
+.family-all__wait { margin: 0; font-size: var(--text-14); color: var(--status-warning); }
