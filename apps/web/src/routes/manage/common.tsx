@@ -1,4 +1,5 @@
 /** Shared pieces for the org-admin manage screens: the gate, status chips, and the staff list. */
+import { DeleteUserButton } from "../delete-user.tsx";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router";
 import { ArrowLeft, Building2, Pencil, Send, UserRound } from "lucide-react";
@@ -186,6 +187,7 @@ export function StaffSection({
               </Button>
             )
           )}
+          {u.id !== me.data?.user.id && <DeleteUserButton user={u} onDeleted={(name) => onNotice({ tone: "success", text: t("deleteUser.done", { name }) })} />}
         </span>
       ),
     },

@@ -5151,3 +5151,13 @@ a.gamecard:hover {
 .sharing-review__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-block-start: var(--space-3); }
 .sharing-queue { padding: var(--space-4); border-radius: var(--radius-control); background: var(--status-warning-subtle); }
 
+
+/* Deleting a staff member: consequences, then typing their email address. */
+.delete-user { max-inline-size: 36rem; }
+.delete-user__step { margin: 0 0 var(--space-2); font-size: var(--text-14); color: var(--text-secondary); }
+.delete-user__h { margin: var(--space-4) 0 var(--space-1); font-size: var(--text-14); font-weight: 600; }
+.delete-user__list { margin: 0; padding-inline-start: var(--space-4); display: grid; gap: var(--space-1); }
+.delete-user__email { font-weight: 600; overflow-wrap: anywhere; }
+.delete-user { max-block-size: calc(100dvh - 2rem); overflow-y: auto; }
+.delete-user form { display: grid; gap: var(--space-3); }
+.delete-user form p { margin: 0; }

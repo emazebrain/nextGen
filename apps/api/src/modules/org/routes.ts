@@ -26,6 +26,7 @@ import {
 } from "./schemas.ts";
 import { uuidv7 } from "../../ids.ts";
 import { therapistsOf } from "../patients/therapists.ts";
+import { linkFormerUser } from "../staff/delete.ts";
 
 const CLINIC_COLS = `id, organization_id, name, country_code, timezone, status, created_at`;
 const USER_COLS = `id, email, full_name, status, created_at`;
@@ -418,7 +419,7 @@ export function orgAdminRoutes(pool: pg.Pool, auth: Auth, mailer: Mailer, public
       { method: "admin" },
     );
 
-    let result: { user: unknown; membership: unknown };
+    let result: { user: unknown; membership: unknown; returning: { full_name: string; deleted_at: string } | null };
     try {
       await ctx.internalAdapter.linkAccount({
         userId: authUser.id,
@@ -437,7 +438,7 @@ export function orgAdminRoutes(pool: pg.Pool, auth: Auth, mailer: Mailer, public
            RETURNING id, user_id, organization_id, clinic_id, role, status`,
           [authUser.id, orgId, input.clinic_id, input.role],
         );
-        return { user: appUser.rows[0], membership: rows[0] };
+        return { user: appUser.rows[0], membership: rows[0], returning: await linkFormerUser(db, authUser.id, input.email) };
       });
     } catch (err) {
       await run(c, (db) =>
@@ -448,7 +449,8 @@ export function orgAdminRoutes(pool: pg.Pool, auth: Auth, mailer: Mailer, public
     }
 
     const emailSent = await mailer.sendInvitation(input.email, input.full_name, tempPassword, loginUrl).catch(() => false);
-    return c.json({ user: result.user, membership: result.membership, email_sent: emailSent }, 201);
+    // `returning`: this person was here before and was deleted; their earlier records keep their name (ADR 0035).
+    return c.json({ user: result.user, membership: result.membership, email_sent: emailSent, returning: result.returning }, 201);
   });
 
   r.patch("/staff/:id", async (c) => {

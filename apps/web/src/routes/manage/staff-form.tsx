@@ -51,7 +51,9 @@ function StaffForm({ clinics, preClinic }: { clinics: OrgClinic[]; preClinic: st
     }
     try {
       const res = await save.mutateAsync(undefined);
-      const flashText = t(res.email_sent ? "manage.staff.createdSent" : "manage.staff.createdNotSent", { name: fullName.trim() });
+      // Someone who was here before and was deleted: say so, so their name on older records is no surprise.
+      const back = res.returning ? ` ${t("deleteUser.returning", { name: res.returning.full_name, date: new Date(res.returning.deleted_at).toLocaleDateString() })}` : "";
+      const flashText = t(res.email_sent ? "manage.staff.createdSent" : "manage.staff.createdNotSent", { name: fullName.trim() }) + back;
       navigate(backTo, { state: { flash: { tone: "success", text: flashText } } });
     } catch (err) {
       if (err instanceof ApiError && err.code === "email_taken") setErrors({ email: "manage.staff.emailTaken" });

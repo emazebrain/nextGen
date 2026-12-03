@@ -52,9 +52,11 @@ export function UserFormPage() {
     }
     try {
       const res = await save.mutateAsync({ email: email.trim(), full_name: fullName.trim(), role, organization_id: orgId, clinic_id: clinic || null });
+      // Someone who was here before and was deleted: say so, so their name on older records is no surprise.
+      const back = res.returning ? ` ${t("deleteUser.returning", { name: res.returning.full_name, date: new Date(res.returning.deleted_at).toLocaleDateString() })}` : "";
       const flash = res.email_sent
-        ? { tone: "success", text: t("admin.users.createdSent", { name: fullName.trim() }) }
-        : { tone: "warning", text: t("admin.users.createdNotSent", { name: fullName.trim() }) };
+        ? { tone: "success", text: t("admin.users.createdSent", { name: fullName.trim() }) + back }
+        : { tone: "warning", text: t("admin.users.createdNotSent", { name: fullName.trim() }) + back };
       navigate(clinic ? `/admin/clinics/${clinic}` : `/admin/organizations/${orgId}`, { state: { flash } });
     } catch (err) {
       if (err instanceof ApiError && err.code === "email_taken") setErrors({ email: "admin.users.emailTaken" });

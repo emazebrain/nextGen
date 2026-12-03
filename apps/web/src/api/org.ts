@@ -116,7 +116,7 @@ export const listOrgStaff = (filters: StaffFilters, signal?: AbortSignal) => {
 };
 
 export const createOrgStaff = (data: CreateStaffInput) =>
-  apiSend<{ user: OrgStaff; email_sent: boolean }>("POST", "/v1/org/staff", data);
+  apiSend<{ user: OrgStaff; email_sent: boolean; returning?: { full_name: string; deleted_at: string } | null }>("POST", "/v1/org/staff", data);
 
 export const patchOrgStaff = (id: string, data: Partial<{ full_name: string; status: "active" | "disabled" }>) =>
   apiSend<{ user: OrgStaff }>("PATCH", `/v1/org/staff/${enc(id)}`, data).then((r) => r.user);

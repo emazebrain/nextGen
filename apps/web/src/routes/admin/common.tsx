@@ -1,4 +1,5 @@
 /** Pieces the admin screens share: the platform-admin gate, status chips, notices and the users list. */
+import { DeleteUserButton } from "../delete-user.tsx";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router";
 import { ArrowLeft, Building2, Send, UserRound } from "lucide-react";
@@ -189,6 +190,7 @@ export function UsersSection({ filters, newUserHref, clinicNames, onNotice }: { 
               </Button>
             )
           )}
+          {u.id !== me.data?.user.id && <DeleteUserButton user={u} onDeleted={(name) => onNotice({ tone: "success", text: t("deleteUser.done", { name }) })} />}
         </span>
       ),
     },

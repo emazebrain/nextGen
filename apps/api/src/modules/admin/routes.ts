@@ -6,6 +6,7 @@
  * platform-admin RLS policies (0019) grant full access to platform admins.
  * A middleware at the router level rejects non-admins early.
  */
+import { linkFormerUser } from "../staff/delete.ts";
 import { Hono, type Context } from "hono";
 import type pg from "pg";
 import type { z } from "zod";
@@ -272,7 +273,7 @@ export function adminRoutes(pool: pg.Pool, auth: Auth, mailer: Mailer, publicApp
     const hashedPassword = await ctx.password.hash(tempPassword);
     const authUser = await ctx.internalAdapter.createUser({ email: input.email, name: input.full_name, emailVerified: false }, { method: "admin" });
 
-    let result: { user: unknown; membership: unknown };
+    let result: { user: unknown; membership: unknown; returning: { full_name: string; deleted_at: string } | null };
     try {
       await ctx.internalAdapter.linkAccount({ userId: authUser.id, providerId: "credential", accountId: authUser.id, password: hashedPassword });
       result = await run(c, async (db) => {
@@ -283,7 +284,7 @@ export function adminRoutes(pool: pg.Pool, auth: Auth, mailer: Mailer, publicApp
            RETURNING id, user_id, organization_id, clinic_id, role, status`,
           [authUser.id, input.organization_id, clinicId, input.role],
         );
-        return { user: appUser.rows[0], membership: rows[0] };
+        return { user: appUser.rows[0], membership: rows[0], returning: await linkFormerUser(db, authUser.id, input.email) };
       });
     } catch (err) {
       // Half a user is worse than none: free the email again, then report the failure.
@@ -294,7 +295,7 @@ export function adminRoutes(pool: pg.Pool, auth: Auth, mailer: Mailer, publicApp
 
     // The account exists whether or not the email goes out; the admin can resend it.
     const emailSent = await mailer.sendInvitation(input.email, input.full_name, tempPassword, loginUrl).catch(() => false);
-    return c.json({ user: result.user, membership: result.membership, email_sent: emailSent }, 201);
+    return c.json({ user: result.user, membership: result.membership, email_sent: emailSent, returning: result.returning }, 201);
   });
 
   r.patch("/users/:id", async (c) => {

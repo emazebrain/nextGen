@@ -81,7 +81,7 @@ export const listUsers = (filters: UserFilters, signal?: AbortSignal) => {
   const q = new URLSearchParams(Object.entries(filters).filter(([, v]) => v) as Array<[string, string]>).toString();
   return apiGet<{ users: AdminUser[] }>(`/v1/admin/users${q ? `?${q}` : ""}`, signal ? { signal } : {}).then((r) => r.users);
 };
-export const createUser = (data: CreateUserInput) => apiSend<{ user: AdminUser; email_sent: boolean }>("POST", "/v1/admin/users", data);
+export const createUser = (data: CreateUserInput) => apiSend<{ user: AdminUser; email_sent: boolean; returning?: { full_name: string; deleted_at: string } | null }>("POST", "/v1/admin/users", data);
 export const patchUser = (id: string, data: Partial<{ full_name: string; status: "active" | "disabled" }>) =>
   apiSend<{ user: AdminUser }>("PATCH", `/v1/admin/users/${enc(id)}`, data).then((r) => r.user);
 export const resendInvite = (id: string) => apiSend<{ sent: boolean }>("POST", `/v1/admin/users/${enc(id)}/resend-invite`);

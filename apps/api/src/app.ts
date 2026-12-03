@@ -15,6 +15,7 @@ import { parentProgressReportRoutes, progressReportRoutes } from "./modules/pati
 import { reportRoutes } from "./modules/sessions/reports.ts";
 import { adminAppearanceRoutes, publicAppearanceRoutes } from "./modules/appearance/routes.ts";
 import { adminRoutes } from "./modules/admin/routes.ts";
+import { staffDeletionRoutes } from "./modules/staff/delete.ts";
 import { orgAdminRoutes } from "./modules/org/routes.ts";
 import { publicConsentRoutes } from "./modules/consent/public-routes.ts";
 import { parentRoutes } from "./modules/parent/routes.ts";
@@ -278,6 +279,7 @@ export function createApp(info: AppInfo, deps?: AppDeps) {
     v1.route("/admin/billing", billingAdminRoutes(deps.pool, mailer, deps.publicAppUrl));
     v1.route("/billing", billingClinicRoutes(deps.pool));
     v1.route("/admin", adminRoutes(deps.pool, deps.auth, mailer, deps.publicAppUrl));
+    v1.route("/", staffDeletionRoutes(deps.pool, deps.auth));
     v1.route("/org", orgAdminRoutes(deps.pool, deps.auth, mailer, deps.publicAppUrl));
     v1.route("/messages", messagingRoutes(deps.pool));
     v1.route("/calendar", calendarRoutes(deps.pool));
