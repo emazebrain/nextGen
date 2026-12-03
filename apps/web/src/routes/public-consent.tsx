@@ -130,8 +130,6 @@ function ConsentForm({ data, token, onDone }: { data: PublicConsentData; token: 
     () => Object.fromEntries(CONSENT_PURPOSES.map((p) => [p, false])) as Record<ConsentPurpose, boolean>,
   );
   const [signer, setSigner] = useState("");
-  const [email, setEmail] = useState("");
-  const [phone, setPhone] = useState("");
   const [confirmed, setConfirmed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -141,7 +139,6 @@ function ConsentForm({ data, token, onDone }: { data: PublicConsentData; token: 
     setError(null);
 
     if (!signer.trim()) return setError(t("consentDoc.signatureHint"));
-    if (!email.trim()) return setError(t("errors.required"));
     if (!CONSENT_PURPOSES.every((p) => choices[p])) return setError(t("consentPub.allRequired"));
     if (!confirmed) return setError(t("consentDoc.needConfirm"));
 
@@ -152,15 +149,16 @@ function ConsentForm({ data, token, onDone }: { data: PublicConsentData; token: 
         headers: { "content-type": "application/json", accept: "application/json" },
         body: JSON.stringify({
           full_name: signer.trim(),
-          email: email.trim(),
-          phone: phone.trim() || null,
+          // The request is already tied to the guardian the clinic sent it to; the typed name is the signature.
+          email: data.guardian_email,
+          phone: null,
           locale: data.locale,
         }),
       });
       if (!res.ok) {
         const body = await res.json().catch(() => null) as { error?: string } | null;
         const code = body?.error;
-        if (code === "identity_mismatch") setError(t("consentPub.mismatch"));
+        if (code === "identity_mismatch") setError(t("consentPub.mismatch", { name: data.guardian_name }));
         else if (code === "cancelled") setError(t("consentPub.expired"));
         else if (code === "already_completed") setError(t("consentPub.alreadyDone"));
         else setError(t("errors.generic"));
@@ -197,6 +195,21 @@ function ConsentForm({ data, token, onDone }: { data: PublicConsentData; token: 
             />
           ))}
         </div>
+        {/* Who this request is for: filled in from the clinic's request, not typed again. */}
+        <dl className="consent-for">
+          <div>
+            <dt>{t("consentPub.sentTo")}</dt>
+            <dd>
+              <bdi>{data.guardian_name}</bdi>
+            </dd>
+          </div>
+          <div>
+            <dt>{t("consentPub.email")}</dt>
+            <dd>
+              <bdi dir="ltr">{data.guardian_email}</bdi>
+            </dd>
+          </div>
+        </dl>
         <p className="app-muted">{t("consentPub.verifyHint")}</p>
         <TextField
           label={t("consentDoc.signature")}
@@ -205,26 +218,6 @@ function ConsentForm({ data, token, onDone }: { data: PublicConsentData; token: 
           autoComplete="name"
           value={signer}
           onChange={(e) => { setSigner(e.target.value); setError(null); }}
-        />
-        <TextField
-          label={t("consentPub.email")}
-          name="email"
-          type="email"
-          inputMode="email"
-          autoComplete="email"
-          dir="ltr"
-          value={email}
-          onChange={(e) => { setEmail(e.target.value); setError(null); }}
-        />
-        <TextField
-          label={t("consentPub.phone")}
-          name="phone"
-          type="tel"
-          inputMode="tel"
-          autoComplete="tel"
-          dir="ltr"
-          value={phone}
-          onChange={(e) => { setPhone(e.target.value); setError(null); }}
         />
         <CheckboxField
           label={t("consentDoc.confirm", { child: data.patient_first_name })}

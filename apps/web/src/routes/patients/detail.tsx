@@ -550,7 +550,7 @@ function GuardianForm({ patientId, guardian, onDone }: { patientId: string; guar
       await save.mutateAsync({ ...(guardian ? { guardianId: guardian.id } : {}), body: parsed.data });
       onDone();
     } catch (err) {
-      setErrors({ form: err instanceof ApiError && err.status === 400 ? "errors.fieldsInvalid" : "errors.generic" });
+      setErrors({ form: err instanceof ApiError && err.status === 409 ? "family.emailTaken" : err instanceof ApiError && err.status === 400 ? "errors.fieldsInvalid" : "errors.generic" });
     }
   };
 

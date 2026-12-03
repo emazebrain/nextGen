@@ -102,4 +102,61 @@ describe.skipIf(!ADMIN_URL)("consent by email", () => {
     expect(await status(waiting)).toBe("pending_consent");
     expect(await status(none)).toBe("pending_consent");
   });
+
+  describe("one person, one guardian record per child", () => {
+    const person = { full_name: "Rina Levi", relationship: "mother", is_legal_guardian: true, email: "rina@synthetic.test", phone: "+972 50 000 0042", preferred_locale: "he" };
+    const guardiansOf = async (patient: string) => (await yael.api(`/v1/patients/${patient}`)).body.patient.guardians as { id: string; full_name: string; email: string; consented: boolean; has_portal_account: boolean }[];
+
+    it("asking a guardian already on the record to consent does not add them again", async () => {
+      const lia = await add("Lia");
+      const made = await yael.api(`/v1/patients/${lia}/guardians`, { method: "POST", body: person });
+      expect(made.status, JSON.stringify(made.body)).toBe(201);
+      const asked = { full_name: "Rina Levi", email: "Rina@Synthetic.test ", relationship: "mother", preferred_locale: "he" };
+      const tokens = await ask(lia, [asked]);
+      expect((await guardiansOf(lia)).map((g) => g.id)).toEqual([made.body.id]);
+      await sign([...tokens.values()][0]!, { ...asked, email: "rina@synthetic.test" });
+      expect(await guardiansOf(lia)).toMatchObject([{ id: made.body.id, consented: true }]);
+      // Asked again later: still one.
+      await ask(lia, [asked]);
+      expect(await guardiansOf(lia)).toHaveLength(1);
+    });
+
+    it("a second guardian of the same child cannot have the same email address", async () => {
+      const ben = await add("Ben");
+      expect((await yael.api(`/v1/patients/${ben}/guardians`, { method: "POST", body: person })).status).toBe(201);
+      const again = await yael.api(`/v1/patients/${ben}/guardians`, { method: "POST", body: { ...person, full_name: "Someone Else", email: "RINA@synthetic.test" } });
+      expect(again.status).toBe(409);
+      expect(again.body).toEqual({ error: "guardian_email_taken" });
+      const other = await yael.api(`/v1/patients/${ben}/guardians`, { method: "POST", body: { ...person, full_name: "Avi Levi", relationship: "father", email: "avi@synthetic.test" } });
+      expect(other.status).toBe(201);
+      const edit = await yael.api(`/v1/patients/${ben}/guardians/${other.body.id}`, { method: "PATCH", body: { ...person, full_name: "Avi Levi", relationship: "father" } });
+      expect(edit.status).toBe(409);
+      // Editing a guardian without changing the address is fine.
+      expect((await yael.api(`/v1/patients/${ben}/guardians/${other.body.id}`, { method: "PATCH", body: { ...person, full_name: "Avi B. Levi", relationship: "father", email: "avi@synthetic.test" } })).status).toBe(200);
+    });
+
+    it("duplicates left by the old behaviour are folded into one: the consent and the portal account end up together", async () => {
+      const roy = await add("Roy");
+      // As it used to happen: the entry with the portal account, then a second entry made by the consent email.
+      const first = (await yael.api(`/v1/patients/${roy}/guardians`, { method: "POST", body: person })).body.id as string;
+      await env.db.query(`UPDATE app.guardian SET user_id = $2 WHERE id = $1`, [first, yael.userId]);
+      const second = (await env.db.query(
+        `INSERT INTO app.guardian (id, clinic_id, full_name, email, phone, preferred_locale, created_by) VALUES (app.uuidv7(), $1, 'Rina Levi', 'rina@synthetic.test', NULL, 'he', $2) RETURNING id`,
+        [ids.clinic, yael.userId],
+      )).rows[0].id as string;
+      await env.db.query(`INSERT INTO app.guardian_patient (guardian_id, patient_id, relationship, is_legal_guardian) VALUES ($1, $2, 'mother', true)`, [second, roy]);
+      const token = (await env.db.query(
+        `INSERT INTO app.consent_request (id, patient_id, guardian_id, clinic_id, token, guardian_email, guardian_name, created_by) VALUES (app.uuidv7(), $1, $2, $3, app.uuidv7(), 'rina@synthetic.test', 'Rina Levi', $4) RETURNING token`,
+        [roy, second, ids.clinic, yael.userId],
+      )).rows[0].token as string;
+      await sign(token, { full_name: "Rina Levi", email: "rina@synthetic.test", relationship: "mother", preferred_locale: "he" });
+      expect(await guardiansOf(roy)).toHaveLength(2);
+
+      expect((await env.db.query(`SELECT app.merge_duplicate_guardians($1) AS n`, [roy])).rows[0].n).toBe(1);
+      expect(await guardiansOf(roy)).toMatchObject([{ id: second, consented: true, has_portal_account: true }]);
+      expect(await status(roy)).toBe("active");
+      // Nothing left to do a second time.
+      expect((await env.db.query(`SELECT app.merge_duplicate_guardians($1) AS n`, [roy])).rows[0].n).toBe(0);
+    });
+  });
 });

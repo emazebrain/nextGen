@@ -26,6 +26,16 @@ const MANAGERS = `ARRAY['clinic_manager','org_admin']::app.member_role[]`;
 
 const notFound = (c: Context) => c.json({ error: "not_found" }, 404);
 
+/** Two guardians of one child never share an email address: it is how each is asked to consent and signs in. */
+const emailTaken = async (db: pg.PoolClient, patientId: string, email: string, exceptGuardian: string | null) =>
+  (
+    await db.query(
+      `SELECT 1 FROM app.guardian g JOIN app.guardian_patient gp ON gp.guardian_id = g.id
+        WHERE gp.patient_id = $1 AND g.deleted_at IS NULL AND lower(btrim(g.email)) = lower(btrim($2)) AND ($3::uuid IS NULL OR g.id <> $3::uuid) LIMIT 1`,
+      [patientId, email, exceptGuardian],
+    )
+  ).rows.length > 0;
+
 /** Loads everything the patient page shows. Returns null when the user can't see the patient. */
 export async function loadPatient(db: pg.PoolClient, id: string): Promise<PatientDetail | null> {
   const { rows } = await db.query(
@@ -285,6 +295,7 @@ export function patientRoutes(pool: pg.Pool, mailer?: Mailer, publicAppUrl?: str
     const guardianId = await run(c, async (db) => {
       const { rows } = await db.query(`SELECT clinic_id FROM app.patient WHERE id = $1 AND deleted_at IS NULL`, [id]);
       if (!rows[0]) return null;
+      if (g.email && (await emailTaken(db, id, g.email, null))) return "taken" as const;
       const gid = uuidv7();
       await db.query(
         `INSERT INTO app.guardian (id, clinic_id, full_name, email, phone, address, preferred_locale, created_by)
@@ -297,6 +308,7 @@ export function patientRoutes(pool: pg.Pool, mailer?: Mailer, publicAppUrl?: str
       );
       return gid;
     });
+    if (guardianId === "taken") return c.json({ error: "guardian_email_taken" }, 409);
     return guardianId ? c.json({ id: guardianId }, 201) : notFound(c);
   });
 
@@ -307,6 +319,7 @@ export function patientRoutes(pool: pg.Pool, mailer?: Mailer, publicAppUrl?: str
     if (!body.ok) return body.response;
     const g = body.data;
     const ok = await run(c, async (db) => {
+      if (g.email && (await emailTaken(db, id, g.email, gid))) return "taken" as const;
       const link = await db.query(
         `UPDATE app.guardian_patient SET relationship = $3, is_legal_guardian = $4 WHERE guardian_id = $1 AND patient_id = $2`,
         [gid, id, g.relationship, g.is_legal_guardian],
@@ -317,6 +330,7 @@ export function patientRoutes(pool: pg.Pool, mailer?: Mailer, publicAppUrl?: str
       ]);
       return true;
     });
+    if (ok === "taken") return c.json({ error: "guardian_email_taken" }, 409);
     return ok ? c.json({ ok: true }) : notFound(c);
   });
 

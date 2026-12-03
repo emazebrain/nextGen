@@ -5177,3 +5177,9 @@ a.gamecard:hover {
 /* One guardian's consent is enough, or all must sign (ADR 0037) */
 .family-all { margin-block-start: var(--space-4); padding-block-start: var(--space-4); border-block-start: 1px solid var(--border-decorative); display: grid; gap: var(--space-2); }
 .family-all__wait { margin: 0; font-size: var(--text-14); color: var(--status-warning); }
+
+/* Public consent page: who the request is for */
+.consent-for { display: grid; gap: var(--space-1); margin: 0; padding: var(--space-3); border-radius: var(--radius-control); background: var(--bg-subtle); }
+.consent-for > div { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.consent-for dt { color: var(--text-secondary); min-inline-size: 9rem; }
+.consent-for dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }

@@ -70,13 +70,24 @@ export function registerConsentRequestRoutes(
       const requests: ConsentRequestView[] = [];
 
       for (const g of input.guardians) {
-        // Upsert guardian
-        const guardianId = uuidv7();
-        await db.query(
-          `INSERT INTO app.guardian (id, clinic_id, full_name, email, phone, preferred_locale, created_by)
-           VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-          [guardianId, clinic_id, g.full_name, g.email, g.phone ?? null, g.preferred_locale, me],
+        // The same person is never added twice: a guardian of this child with this email address is reused
+        // (and brought up to date); only someone new gets a new record.
+        const { rows: known } = await db.query(
+          `SELECT g.id FROM app.guardian g JOIN app.guardian_patient gp ON gp.guardian_id = g.id
+            WHERE gp.patient_id = $1 AND g.deleted_at IS NULL AND lower(btrim(g.email)) = lower(btrim($2))
+            ORDER BY g.user_id IS NULL, gp.created_at LIMIT 1`,
+          [id, g.email],
         );
+        const guardianId: string = known[0]?.id ?? uuidv7();
+        if (known[0]) {
+          await db.query(`UPDATE app.guardian SET full_name = $2, phone = COALESCE($3, phone), preferred_locale = $4 WHERE id = $1`, [guardianId, g.full_name, g.phone ?? null, g.preferred_locale]);
+        } else {
+          await db.query(
+            `INSERT INTO app.guardian (id, clinic_id, full_name, email, phone, preferred_locale, created_by)
+             VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+            [guardianId, clinic_id, g.full_name, g.email, g.phone ?? null, g.preferred_locale, me],
+          );
+        }
         await db.query(
           `INSERT INTO app.guardian_patient (guardian_id, patient_id, relationship, is_legal_guardian)
            VALUES ($1,$2,$3,true)
