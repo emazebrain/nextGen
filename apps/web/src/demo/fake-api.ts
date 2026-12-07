@@ -48,8 +48,9 @@ const CLINIC_A = "0192f3a0-0000-7000-8000-00000000c11a";
 const CLINIC_B = "0192f3a0-0000-7000-8000-00000000c11b";
 
 type Auth = { email: string | null; name: string; mfa: boolean; stage: "out" | "pending_2fa" | "in" };
-interface Patient extends Omit<PatientDetail, "can_play" | "guardians" | "consents" | "care_team" | "consent_requests" | "consent_all_guardians"> {
+interface Patient extends Omit<PatientDetail, "can_play" | "guardians" | "consents" | "care_team" | "consent_requests" | "consent_all_guardians" | "work_side"> {
   consent_all_guardians?: boolean;
+  work_side?: "left" | "right" | null;
   guardianIds: string[];
   legal: Record<string, boolean>;
   relationship: Record<string, GuardianView["relationship"]>;
@@ -527,6 +528,7 @@ function detail(db: Db, p: Patient): PatientDetail {
     ...rest,
     can_play: canPlay(db, p),
     consent_all_guardians: p.consent_all_guardians ?? false,
+    work_side: p.work_side ?? null,
     care_team: [{ user_id: ME, full_name: "Yael Bar", role: "primary" }],
     guardians: guardianIds
       .map((id) => db.guardians.find((g) => g.id === id))
@@ -824,7 +826,7 @@ async function handle(path: string, method: string, q: URLSearchParams, body: Re
     if (!p) return notFound();
     if (!r2) {
       if (method === "PATCH") {
-        for (const k of ["given_name", "family_name", "date_of_birth", "preferred_locale", "sex", "handedness", "alert", "colour_vision_deficiency", "consent_all_guardians"] as const) {
+        for (const k of ["given_name", "family_name", "date_of_birth", "preferred_locale", "sex", "handedness", "alert", "colour_vision_deficiency", "consent_all_guardians", "work_side"] as const) {
           if (k in body) (p as unknown as Record<string, unknown>)[k] = body[k] === "" ? null : body[k];
         }
         return done(json({ patient: detail(db, p) }));

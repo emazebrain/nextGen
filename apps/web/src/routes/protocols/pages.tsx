@@ -606,21 +606,21 @@ export function AssignPage() {
           </ul>
         </Card>
       ) : (
-        <AssignReview patientId={p.id} patientName={p.given_name} templateId={chosen === "blank" ? null : chosen} onBack={() => setChosen(null)} />
+        <AssignReview patientId={p.id} patientName={p.given_name} side={p.work_side} templateId={chosen === "blank" ? null : chosen} onBack={() => setChosen(null)} />
       )}
     </div>
   );
 }
 
-function AssignReview({ patientId, patientName, templateId, onBack }: { patientId: string; patientName: string; templateId: string | null; onBack: () => void }) {
+function AssignReview({ patientId, patientName, side, templateId, onBack }: { patientId: string; patientName: string; side: "left" | "right" | null; templateId: string | null; onBack: () => void }) {
   const tpl = useTemplate(templateId);
   const t = useT();
   if (templateId && tpl.isPending) return <MazeLoader label={t("common.loading")} />;
   if (templateId && tpl.isError) return <LoadError error={tpl.error} retry={() => void tpl.refetch()} />;
-  return <AssignForm key={templateId ?? "blank"} patientId={patientId} patientName={patientName} template={tpl.data ?? null} onBack={onBack} />;
+  return <AssignForm key={templateId ?? "blank"} patientId={patientId} patientName={patientName} side={side} template={tpl.data ?? null} onBack={onBack} />;
 }
 
-function AssignForm({ patientId, patientName, template, onBack }: { patientId: string; patientName: string; template: TemplateDetail | null; onBack: () => void }) {
+function AssignForm({ patientId, patientName, side, template, onBack }: { patientId: string; patientName: string; side: "left" | "right" | null; template: TemplateDetail | null; onBack: () => void }) {
   const offline = useNeedsConnection();
   const t = useT();
   const intl = useIntl();
@@ -673,7 +673,7 @@ function AssignForm({ patientId, patientName, template, onBack }: { patientId: s
         <h2 id="a-steps" className="app-cardtitle">
           {t("builder.steps")}
         </h2>
-        <StepList steps={steps} onChange={setSteps} />
+        <StepList steps={steps} onChange={setSteps} side={side} />
       </Card>
       <div className="pform__actions">
         {offline && <NeedsConnection />}

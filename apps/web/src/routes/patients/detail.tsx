@@ -245,6 +245,7 @@ export function PatientOverview() {
           </Row>
           <Row label={t("patient.sex")}>{p.sex ? t("patientForm.sexValue", { sex: p.sex }) : t("common.notSet")}</Row>
           <Row label={t("patient.handedness")}>{p.handedness ? t("patientForm.handValue", { hand: p.handedness }) : t("common.notSet")}</Row>
+          <Row label={t("patientForm.side")}>{p.work_side ? t("patientForm.sideValue", { side: p.work_side }) : t("common.notSet")}</Row>
           <Row label={t("patient.cvd")}>{t("patient.cvdValue", { cvd: p.colour_vision_deficiency ? "yes" : "no" })}</Row>
         </dl>
       </Card>

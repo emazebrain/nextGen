@@ -9,7 +9,7 @@ import { ArrowLeft } from "lucide-react";
 import { createPatient, LOCALES, SEXES, HANDEDNESS, type CreatePatient, type Locale } from "@emb/contracts";
 import { TONE_AGE_GROUPS } from "@emb/tones";
 import { Alert, Button, Card, CheckboxField, MazeLoader, PageHeader, SelectField, TextAreaField, TextField } from "@emb/ui";
-import { ApiError } from "../../api/http.ts";
+import { ApiError, apiSend } from "../../api/http.ts";
 import { useCreatePatient, useMe, usePatient, useStaff, useUpdatePatient, type PatientDetail } from "../../api/queries.ts";
 import { useT, usePrefs, type MessageId } from "../../i18n/index.tsx";
 import { useClinic } from "../../lib/clinic.tsx";
@@ -29,6 +29,7 @@ type Draft = {
   therapist_id: string;
   tones_enabled: boolean;
   music_enabled: boolean;
+  work_side: "" | "left" | "right";
   tone_age_group: string;
 };
 type Errors = Partial<Record<keyof Draft | "form", MessageId>>;
@@ -82,6 +83,7 @@ function PatientFormPage({ existing }: { existing?: PatientDetail }) {
     therapist_id: "",
     tones_enabled: (existing as unknown as { tones_enabled?: boolean })?.tones_enabled ?? false,
     music_enabled: (existing as unknown as { music_enabled?: boolean })?.music_enabled ?? false,
+    work_side: existing?.work_side ?? "",
     tone_age_group: String((existing as unknown as { tone_age_group?: number | null })?.tone_age_group ?? ""),
   }));
   const title = existing ? t("patientForm.editTitle") : t("patientForm.newTitle");
@@ -122,19 +124,22 @@ function PatientFormPage({ existing }: { existing?: PatientDetail }) {
       return;
     }
     setErrors({});
+    const sound = {
+      work_side: draft.work_side || null,
+      tones_enabled: draft.tones_enabled,
+      music_enabled: draft.music_enabled,
+      tone_age_group: draft.tone_age_group ? Number(draft.tone_age_group) : null,
+    };
     try {
       if (existing) {
         const { clinic_id: _c, therapist_id: _t, allow_duplicate: _a, ...patch } = parsed.data;
-        const tonesPatch = {
-          ...patch,
-          tones_enabled: draft.tones_enabled,
-          music_enabled: draft.music_enabled,
-          tone_age_group: draft.tone_age_group ? Number(draft.tone_age_group) : null,
-        };
-        await update.mutateAsync(tonesPatch);
+        await update.mutateAsync({ ...patch, ...sound });
         navigate(`/patients/${existing.id}`, { state: { flash: "saved" } });
       } else {
         const { id } = await create.mutateAsync(parsed.data);
+        // The side and sound settings are saved right after: the child exists by now, so a failure here must not
+        // look like the child was not added.
+        if (sound.work_side || sound.tones_enabled || sound.music_enabled) await apiSend("PATCH", `/v1/patients/${id}`, sound).catch(() => undefined);
         navigate(`/patients/${id}`, { state: { flash: "created" } });
       }
     } catch (err) {
@@ -226,6 +231,14 @@ function PatientFormPage({ existing }: { existing?: PatientDetail }) {
               </div>
               <TextAreaField label={t("patientForm.alert")} hint={t("patientForm.alertHint")} name="alert" maxLength={500} rows={2} value={draft.alert} onChange={(e) => set("alert", e.target.value)} />
               <CheckboxField label={t("patientForm.cvd")} hint={t("patientForm.cvdHint")} checked={draft.colour_vision_deficiency} onChange={(e) => set("colour_vision_deficiency", e.target.checked)} />
+              {/* One choice for the child; tones and music both follow it (ADR 0039). */}
+              <SelectField label={t("patientForm.side")} name="work_side" value={draft.work_side} onChange={(e) => set("work_side", e.target.value as Draft["work_side"])} aria-describedby="pf-side-hint">
+                <option value="">{t("common.notSet")}</option>
+                <option value="right">{t("patientForm.sideValue", { side: "right" })}</option>
+                <option value="left">{t("patientForm.sideValue", { side: "left" })}</option>
+              </SelectField>
+              <p id="pf-side-hint" className="emb-field__hint">{t("patientForm.sideHint")}</p>
+              {!draft.work_side && (draft.music_enabled || draft.tones_enabled) && <Alert tone="warning">{t("patientForm.sideNeeded")}</Alert>}
               <CheckboxField label={t("patientForm.music")} hint={t("patientForm.musicHint")} checked={draft.music_enabled} onChange={(e) => set("music_enabled", e.target.checked)} />
               <CheckboxField label={t("patientForm.tones")} hint={t("patientForm.tonesHint")} checked={draft.tones_enabled} onChange={(e) => set("tones_enabled", e.target.checked)} />
               {draft.tones_enabled && (

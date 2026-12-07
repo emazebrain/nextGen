@@ -137,16 +137,30 @@ describe.skipIf(!ADMIN_URL)("session music API", () => {
     // Music off: nothing about music travels with the session.
     expect((await yael.api(`/v1/planned-sessions/${sid}/launch`, { method: "POST", body: {} })).body.launch.music_tracks).toBeUndefined();
     await yael.api(`/v1/patients/${dana}`, { method: "PATCH", body: { music_enabled: true } });
+    // Music on but no side chosen on the child: still nothing plays (ADR 0039).
+    const noSide = (await yael.api(`/v1/planned-sessions/${sid}/launch`, { method: "POST", body: {} })).body.launch;
+    expect(noSide.music).toBeUndefined();
+    expect(noSide.side).toBeUndefined();
 
+    // The child's side decides, not the step's (the step is on the left). Left: Yael has no track of her own, so
+    // the clinic's beats the organization's and the platform's.
+    expect((await yael.api(`/v1/patients/${dana}`, { method: "PATCH", body: { work_side: "left" } })).body.patient.work_side).toBe("left");
+    const left = (await yael.api(`/v1/planned-sessions/${sid}/launch`, { method: "POST", body: {} })).body.launch;
+    expect(left.side).toBe("left");
+    expect(left.music_tracks.map((t: { title: string; hemisphere: string }) => `${t.hemisphere}:${t.title}`)).toEqual(["left:Clinic left"]);
+    // Right: Yael's own track beats the clinic's. Only the child's side travels with the session.
+    await yael.api(`/v1/patients/${dana}`, { method: "PATCH", body: { work_side: "right" } });
     const staff = (await yael.api(`/v1/planned-sessions/${sid}/launch`, { method: "POST", body: {} })).body.launch;
-    // Right: Yael's own track beats the clinic's. Left: she has none, so the clinic's beats the organization's and the platform's.
-    expect(staff.music_tracks.map((t: { title: string; hemisphere: string }) => `${t.hemisphere}:${t.title}`).sort()).toEqual(["left:Clinic left", "right:Yael sea"]);
+    expect(staff.side).toBe("right");
+    expect(staff.steps.find((s: { kind: string }) => s.kind === "game").params.hemisphere).toBe("left");
+    expect(staff.music_tracks.map((t: { title: string; hemisphere: string }) => `${t.hemisphere}:${t.title}`)).toEqual(["right:Yael sea"]);
     expect(staff.music_tracks[0].url).toMatch(/^\/v1\/music\/[0-9a-f-]+\/file$/);
 
     // At home the guardian gets the same tracks, through the parent portal's own address, and can play them.
     const home = (await miri.api(`/v1/parent/children/${dana}/sessions/${sid}/launch`, { method: "POST" })).body.launch;
     expect(home.music).toBe(true);
-    expect(home.music_tracks.map((t: { title: string }) => t.title).sort()).toEqual(["Clinic left", "Yael sea"]);
+    expect(home.side).toBe("right");
+    expect(home.music_tracks.map((t: { title: string }) => t.title)).toEqual(["Yael sea"]);
     const url = home.music_tracks.find((t: { title: string }) => t.title === "Yael sea").url as string;
     expect(url).toBe(`/v1/parent/music/${made["Yael right"]}/file`);
     expect((await miri.api.raw(url)).status).toBe(200);
@@ -157,8 +171,25 @@ describe.skipIf(!ADMIN_URL)("session music API", () => {
     // The manager removes the therapist's track; the clinic's own right-side track takes over.
     expect((await manager.api(`/v1/music/${made["Yael right"]}`, { method: "DELETE" })).status).toBe(200);
     const after = (await yael.api(`/v1/planned-sessions/${sid}/launch`, { method: "POST", body: {} })).body.launch;
-    expect(after.music_tracks.map((t: { title: string }) => t.title).sort()).toEqual(["Clinic left", "Clinic right"]);
+    expect(after.music_tracks.map((t: { title: string }) => t.title)).toEqual(["Clinic right"]);
     expect((await miri.api.raw(url)).status).toBe(404);
+  });
+
+  it("the migration gives a child already on the platform the side of their protocol's first game step", async () => {
+    const { readFileSync } = await import("node:fs");
+    const sql = readFileSync(new URL("../../../packages/db/migrations/0072_patient_work_side.sql", import.meta.url), "utf8");
+    const backfill = sql.slice(sql.lastIndexOf("UPDATE app.patient p SET work_side"));
+    const withProtocol = (await env.db.query(`SELECT a.patient_id AS id, (SELECT st.hemisphere FROM app.assignment_step st WHERE st.assignment_id = a.id AND st.step_type = 'game' ORDER BY st.ordinal LIMIT 1) AS side FROM app.protocol_assignment a LIMIT 1`)).rows[0];
+    await env.db.query(`UPDATE app.patient SET work_side = NULL`);
+    await env.db.query(backfill);
+    const { rows } = await env.db.query(`SELECT p.id, p.work_side, EXISTS (SELECT 1 FROM app.protocol_assignment a WHERE a.patient_id = p.id) AS has FROM app.patient p`);
+    expect(rows.find((r) => r.id === withProtocol.id).work_side).toBe(withProtocol.side);
+    // No protocol: left as not chosen.
+    for (const r of rows.filter((x) => !x.has)) expect(r.work_side).toBeNull();
+    // A side someone already chose is never overwritten.
+    await env.db.query(`UPDATE app.patient SET work_side = 'right' WHERE id = $1`, [withProtocol.id]);
+    await env.db.query(backfill);
+    expect((await env.db.query(`SELECT work_side FROM app.patient WHERE id = $1`, [withProtocol.id])).rows[0].work_side).toBe("right");
   });
 
   it("takes a track in parts, with the same checks as a whole upload", async () => {

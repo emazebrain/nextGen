@@ -63,8 +63,10 @@ export const updatePatient = z
     tone_age_group: z.number().int().min(1).max(20).nullable(),
     /** Enable pulsed background tones during all sessions for this patient. */
     tones_enabled: z.boolean(),
-    /** Play background music during all sessions for this patient; the tune follows the game's hemisphere. */
+    /** Play background music during all sessions for this patient; the tune follows the child's side. */
     music_enabled: z.boolean(),
+    /** The side of the brain this child's sessions work on; tones and music follow it. Null = not chosen (ADR 0039). */
+    work_side: z.enum(["left", "right"]).nullable(),
     /** Every legal guardian must consent before sessions can start; off means one is enough (ADR 0037). */
     consent_all_guardians: z.boolean(),
   })
@@ -179,6 +181,8 @@ export interface PatientDetail {
   can_play: boolean;
   /** Every legal guardian must consent before sessions can start; false means one is enough. */
   consent_all_guardians: boolean;
+  /** The side of the brain this child's sessions work on; tones and music follow it. Null = not chosen. */
+  work_side: "left" | "right" | null;
   care_team: Array<{ user_id: string; full_name: string; role: "primary" | "secondary" | "assistant" }>;
   guardians: GuardianView[];
   consents: ConsentState[];

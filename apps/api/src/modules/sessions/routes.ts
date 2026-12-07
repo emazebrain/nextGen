@@ -136,22 +136,11 @@ export const videoHemisphereSql = (videoId: string): string =>
                    count(*) FILTER (WHERE br.path = 'right' OR br.path LIKE 'right.%') AS r
               FROM app.video_region vr JOIN app.brain_region br ON br.id = vr.region_id WHERE vr.video_id = ${videoId}) x)`;
 
-/**
- * The side the session's tones are made for: the first game's, or — in a session of videos only — the first
- * video's that has one.
- */
-export function sessionSide(steps: ReadonlyArray<{ step_type?: string | undefined; hemisphere?: string | null | undefined; video_id?: string | null | undefined }>, videos: ReadonlyMap<string, { hemisphere: "left" | "right" | null }>): "left" | "right" | null {
-  const game = steps.find((s) => s.step_type !== "video");
-  if (game && (game.hemisphere === "left" || game.hemisphere === "right")) return game.hemisphere;
-  for (const s of steps) {
-    const side = s.step_type === "video" && s.video_id ? videos.get(s.video_id)?.hemisphere : null;
-    if (side) return side;
-  }
-  return null;
-}
+/** The side chosen on the patient, or null when none was (then no tones and no music play). */
+export const patientSide = (v: unknown): "left" | "right" | null => (v === "left" || v === "right" ? v : null);
 
 export type LaunchRows = {
-  row: { id: string; seq: number; week: number; status: string; assignment_id: string; assignment_name: string; total: number; patient_id: string; given_name: string; family_name: string; preferred_locale: string; alert: string | null; colour_vision_deficiency: boolean; planned_date: string; date_of_birth: string | null; tone_age_group: number | null; tones_enabled: boolean; music_enabled: boolean };
+  row: { id: string; seq: number; week: number; status: string; assignment_id: string; assignment_name: string; total: number; patient_id: string; given_name: string; family_name: string; preferred_locale: string; alert: string | null; colour_vision_deficiency: boolean; planned_date: string; date_of_birth: string | null; tone_age_group: number | null; tones_enabled: boolean; music_enabled: boolean; work_side: string | null };
   steps: Array<StepRow & { done: boolean }>;
   videos: Map<string, { id: string; version: number; source: "upload" | "youtube"; youtube_id: string | null; duration_s: number | null; titles: Record<string, string>; sha256: Buffer | null; has_file: boolean; bytes: number | null; hemisphere: "left" | "right" | null }>;
 };
@@ -162,7 +151,7 @@ export async function loadLaunchRows(db: pg.PoolClient, id: string): Promise<Lau
     `SELECT ps.id, ps.seq, ps.week, ps.status, to_char(ps.planned_date, 'YYYY-MM-DD') AS planned_date, a.id AS assignment_id, a.name AS assignment_name, a.status AS assignment_status,
             (SELECT count(*)::int FROM app.planned_session x WHERE x.assignment_id = a.id AND x.status <> 'cancelled') AS total,
             p.id AS patient_id, p.given_name, p.family_name, p.preferred_locale, p.alert, p.colour_vision_deficiency,
-            to_char(p.date_of_birth, 'YYYY-MM-DD') AS date_of_birth, p.tone_age_group, p.tones_enabled, p.music_enabled,
+            to_char(p.date_of_birth, 'YYYY-MM-DD') AS date_of_birth, p.tone_age_group, p.tones_enabled, p.music_enabled, p.work_side,
             app.patient_can_play(p.id) AS can_play, app.can_treat_patient(p.id) AS can_treat,
             app.has_clinic_role(p.clinic_id, ARRAY['therapist']::app.member_role[]) AS is_therapist,
             app.clinic_account_state(p.clinic_id) AS account
@@ -231,8 +220,8 @@ export function sessionRoutes(pool: pg.Pool, tickets: TicketSigner) {
       const { row, steps, videos } = loaded;
       const regions = steps.some((s) => s.region_id) ? await loadRegionCatalog(db) : undefined;
       await db.query(`UPDATE app.planned_session SET status = 'in_progress', started_at = COALESCE(started_at, now()) WHERE id = $1 AND status = 'planned'`, [id]);
-      // Session-level tones: from the patient's settings and the side the session works on (videos included).
-      const side = sessionSide(steps, videos);
+      // Tones and music: from the patient's settings and the side chosen on the patient (ADR 0039). No side, no sound.
+      const side = patientSide(row.work_side);
       const sessionTones = row.tones_enabled && row.date_of_birth && side
         ? toneParamsForPatient(row.date_of_birth, side, row.tone_age_group) ?? undefined
         : undefined;
@@ -270,7 +259,8 @@ export function sessionRoutes(pool: pg.Pool, tickets: TicketSigner) {
           return { kind: "game", assignment_step_id: s.id, ordinal: s.ordinal, game_id: s.game_id, params, ticket, done: s.done };
         }),
         ...(sessionTones ? { tones: sessionTones } : {}),
-        ...(row.music_enabled ? { music: true, music_tracks: (await sessionTracks(db, row.patient_id)).map((t) => ({ ...t, url: `/v1/music/${t.id}/file` })) } : {}),
+        ...(side ? { side } : {}),
+        ...(row.music_enabled && side ? { music: true, music_tracks: (await sessionTracks(db, row.patient_id)).filter((t) => t.hemisphere === side).map((t) => ({ ...t, url: `/v1/music/${t.id}/file` })) } : {}),
       };
       return pkg;
     });

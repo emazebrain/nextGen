@@ -19,7 +19,7 @@ import { ageBand, resolveRegion, seededIndex } from "../../../../../packages/con
 import type { Env } from "../../context.ts";
 import type { TicketSigner } from "../../tickets.ts";
 import { paramsHash } from "../../tickets.ts";
-import { buildParams, sessionSide, videoHemisphereSql, type StepRow } from "../sessions/routes.ts";
+import { buildParams, patientSide, videoHemisphereSql, type StepRow } from "../sessions/routes.ts";
 import { pick } from "../videos/routes.ts";
 import { loadRegionCatalog } from "../../regions.ts";
 import { ITEMS_SQL, toItems } from "../protocols/routes.ts";
@@ -361,7 +361,7 @@ export function parentRoutes(servicePool: pg.Pool, tickets?: TicketSigner) {
                 COALESCE(ps.id = ${NEXT_HOME_SQL}, false) AS is_next,
                 ps.planned_date <= ${TODAY_SQL} AS due,
                 p.id AS patient_id, p.given_name, p.family_name, p.preferred_locale, p.alert, p.colour_vision_deficiency,
-                to_char(p.date_of_birth, 'YYYY-MM-DD') AS date_of_birth, p.tone_age_group, p.tones_enabled, p.music_enabled,
+                to_char(p.date_of_birth, 'YYYY-MM-DD') AS date_of_birth, p.tone_age_group, p.tones_enabled, p.music_enabled, p.work_side,
                 app.clinic_account_state(ps.clinic_id) AS account
            FROM app.planned_session ps
            JOIN app.protocol_assignment a ON a.id = ps.assignment_id
@@ -412,7 +412,7 @@ export function parentRoutes(servicePool: pg.Pool, tickets?: TicketSigner) {
         );
         for (const r of v.rows) videos.set(r.id, r);
       }
-      const side = sessionSide(steps.rows, videos);
+      const side = patientSide(row.work_side);
       const sessionTones = row.tones_enabled && row.date_of_birth && side
         ? toneParamsForPatient(row.date_of_birth, side, row.tone_age_group) ?? undefined
         : undefined;
@@ -422,8 +422,8 @@ export function parentRoutes(servicePool: pg.Pool, tickets?: TicketSigner) {
       await db.query(`UPDATE app.planned_session SET status = 'in_progress', started_at = COALESCE(started_at, now()) WHERE id = $1 AND status = 'planned'`, [sessionId]);
 
       // Uploaded music for this child, looked up as the guardian (the database checks the link once more).
-      const musicTracks = row.music_enabled
-        ? (await withUser(servicePool, me, c.get("requestId"), (asMe) => sessionTracks(asMe, childId))).map((t) => ({ ...t, url: `/v1/parent/music/${t.id}/file` }))
+      const musicTracks = row.music_enabled && side
+        ? (await withUser(servicePool, me, c.get("requestId"), (asMe) => sessionTracks(asMe, childId))).filter((t) => t.hemisphere === side).map((t) => ({ ...t, url: `/v1/parent/music/${t.id}/file` }))
         : [];
 
       const pkg: LaunchPackage = {
@@ -451,7 +451,8 @@ export function parentRoutes(servicePool: pg.Pool, tickets?: TicketSigner) {
           return { kind: "game", assignment_step_id: s.id, ordinal: s.ordinal, game_id: s.game_id, params, ticket, done: s.done };
         }),
         ...(sessionTones ? { tones: sessionTones } : {}),
-        ...(row.music_enabled ? { music: true, music_tracks: musicTracks } : {}),
+        ...(side ? { side } : {}),
+        ...(row.music_enabled && side ? { music: true, music_tracks: musicTracks } : {}),
       };
       return pkg;
     });

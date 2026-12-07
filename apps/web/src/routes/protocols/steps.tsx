@@ -18,7 +18,7 @@ import { formatDuration, VideoSourceChip } from "../admin/videos.tsx";
 import { VideoPicker } from "./VideoPicker.tsx";
 import { regionLabel, runsAsHemisphere, StepRegion, useRegionCatalog } from "./StepRegion.tsx";
 
-export function defaultStep(m: GameManifest): GameStepInput {
+export function defaultStep(m: GameManifest, side: "left" | "right" = "left"): GameStepInput {
   const mode = m.recommendedMode ?? m.capabilities.modes[0] ?? "timed_lives";
   const game_params = Object.fromEntries(
     Object.entries(m.paramsSchema.properties)
@@ -33,8 +33,8 @@ export function defaultStep(m: GameManifest): GameStepInput {
     lives: mode === "timed" || m.capabilities.livesAuto ? null : 3,
     lives_auto: mode !== "timed" && m.capabilities.livesAuto,
     difficulty_start: 3,
-    hemisphere: "left",
-    timer_position: timerPositionFor("left", true),
+    hemisphere: side,
+    timer_position: timerPositionFor(side, true),
     practice: "auto",
     trial_window_ms: null,
     game_params,
@@ -79,7 +79,8 @@ export function useStepSummary() {
       .join(" · ");
 }
 
-export function StepList({ steps, onChange, editable = true }: { steps: StepInput[]; onChange: (s: StepInput[]) => void; editable?: boolean }) {
+/** `side`: the side chosen on the child, when the steps are a child's; a step added here starts on it. */
+export function StepList({ steps, onChange, editable = true, side }: { steps: StepInput[]; onChange: (s: StepInput[]) => void; editable?: boolean; side?: "left" | "right" | null }) {
   const t = useT();
   const { locale } = usePrefs();
   const summary = useStepSummary();
@@ -172,7 +173,7 @@ export function StepList({ steps, onChange, editable = true }: { steps: StepInpu
                     type="button"
                     className="gamepick__item"
                     onClick={() => {
-                      onChange([...steps, defaultStep(gm)]);
+                      onChange([...steps, defaultStep(gm, side ?? "left")]);
                       setPicking(null);
                       setOpen(steps.length);
                     }}

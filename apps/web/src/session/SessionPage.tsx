@@ -227,21 +227,16 @@ function Runner({ pkg, space = null, fromParent = false }: { pkg: LaunchPackage;
   useEffect(() => () => { tonePlayerRef.current?.stop(); tonePlayerRef.current = null; }, []);
 
   // Background music (the child's setting): plays for the whole session — games, the screens between them and
-  // videos — and follows the hemisphere of the game being played. A video keeps the tune of the game before it
-  // (or of the first game), turned down so the video can be heard. Each session takes the next of the side's tunes.
+  // videos — for the side chosen on the child (ADR 0039), turned down during a video so the video can be heard.
+  // Each session takes the next of the side's tunes.
   const musicRef = useRef<MusicPlayer | null>(null);
-  const musicSide = useRef<Side | null>(null);
   const current = phase.k === "play" ? queue[phase.i] : undefined;
-  // A video has a side too (from its brain regions): the music follows it, as it follows a game's.
-  const sideOfStep = (s: (typeof queue)[number] | undefined): Side | null => (!s ? null : s.kind === "game" ? sideOf(s.params.hemisphere) : sideOf(s.video.hemisphere));
-  const stepSide = sideOfStep(current);
-  const firstSide = sideOf(queue.find((s) => s.kind === "game")?.params.hemisphere) ?? queue.map(sideOfStep).find((x) => x !== null) ?? "right";
+  const childSide = sideOf(pkg.side);
   const onVideo = current?.kind === "video";
   useEffect(() => {
-    if (!pkg.music) return;
+    if (!pkg.music || !childSide) return;
     if (phase.k === "play" || phase.k === "between") {
-      const side = stepSide ?? musicSide.current ?? firstSide;
-      musicSide.current = side;
+      const side = childSide;
       musicRef.current ??= new MusicPlayer();
       // Uploaded music for this side (the closest level that has any) replaces the built-in tune.
       const uploaded = (pkg.music_tracks ?? []).filter((x) => x.hemisphere === side);
@@ -253,7 +248,7 @@ function Runner({ pkg, space = null, fromParent = false }: { pkg: LaunchPackage;
       musicRef.current?.stop();
       musicRef.current = null;
     }
-  }, [phase.k, pkg.music, pkg.music_tracks, pkg.seq, stepSide, firstSide, onVideo]);
+  }, [phase.k, pkg.music, pkg.music_tracks, pkg.seq, childSide, onVideo]);
   useEffect(() => () => { musicRef.current?.stop(); musicRef.current = null; }, []);
   // A browser may hold sound back until the page is touched (a session opened by reloading the page, say). The
   // first tap or key then lets the tones and the music through, so they are not silent for the whole session.

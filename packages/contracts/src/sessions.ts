@@ -95,7 +95,7 @@ export interface LaunchVideoStep {
     /** Same-origin URL of the file for uploads (includes ?v=<version>); null for YouTube. */
     file_url: string | null;
     sha256: string | null;
-    /** The side of the brain the video works on (from its brain regions); tones and music follow it. */
+    /** The side of the brain the video works on (from its brain regions). Shown to staff; the sound follows the child's side. */
     hemisphere?: "left" | "right" | null;
   };
   /** Already watched in this session. */
@@ -141,7 +141,9 @@ export interface LaunchPackage {
   steps: LaunchStep[];
   /** Session-level tone params (when patient has tones enabled). Plays throughout the entire session. */
   tones?: StepToneParams | undefined;
-  /** The patient has background music switched on: the player picks a tune for the hemisphere of each game. */
+  /** The side of the brain this child's sessions work on (set on the patient). Tones and music follow it. */
+  side?: "left" | "right" | undefined;
+  /** The patient has background music switched on and a side chosen: the player plays that side's music. */
   music?: boolean | undefined;
   /**
    * Uploaded tracks to play instead of the generated tunes, for the hemispheres that have any (only when `music`

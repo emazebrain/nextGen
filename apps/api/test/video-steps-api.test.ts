@@ -185,12 +185,17 @@ describe.skipIf(!ADMIN_URL)("video steps API", () => {
     const a = await yael(`/v1/patients/${pid}/assignment`, { method: "POST", body: { template_id: null, name: "Watch", weeks: 1, sessions_per_week: 1, setting: "clinic", start_date: "2026-11-02", steps: [{ step_type: "video", video_id: upload }] } });
     expect(a.status).toBe(201);
     const psid = (await env.db.query(`SELECT id FROM app.planned_session WHERE patient_id = $1`, [pid])).rows[0].id;
-    // A video with no brain regions has no side: no tones for a session of only such videos.
+    // No side chosen on the child: no tones, whatever the session holds (ADR 0039).
     await env.db.query(`UPDATE app.patient SET tones_enabled = true WHERE id = $1`, [pid]);
     const plain = (await yael(`/v1/planned-sessions/${psid}/launch`, { method: "POST", body: {} })).body.launch;
     expect(plain.steps[0].video.hemisphere).toBeNull();
     expect(plain.tones).toBeUndefined();
-    // Tones and music play during videos too: the video's side comes from its brain regions (most of them win).
+    // With a side on the child, tones play in a session of videos only, even videos with no brain regions.
+    await env.db.query(`UPDATE app.patient SET work_side = 'right' WHERE id = $1`, [pid]);
+    const sided = (await yael(`/v1/planned-sessions/${psid}/launch`, { method: "POST", body: {} })).body.launch;
+    expect(sided.side).toBe("right");
+    expect(sided.tones).toBeDefined();
+    // A video still reports its own side from its brain regions (most of them win); the sound does not follow it.
     await env.db.query(
       `INSERT INTO app.video_region (video_id, region_id)
        SELECT $1, id FROM (
@@ -200,7 +205,8 @@ describe.skipIf(!ADMIN_URL)("video steps API", () => {
     );
     const launch = (await yael(`/v1/planned-sessions/${psid}/launch`, { method: "POST", body: {} })).body.launch;
     expect(launch.steps[0].video.hemisphere).toBe("left");
-    expect(launch.tones).toBeDefined();
+    expect(launch.side).toBe("right");
+    expect(launch.tones).toEqual(sided.tones);
     await env.db.query(`DELETE FROM app.video_region WHERE video_id = $1`, [upload]);
     const r = await yael("/v1/video-views", { method: "POST", body: { ...view(launch.steps[0].assignment_step_id, upload, { video_version: 2, completed: null }), planned_session_id: psid } });
     expect(r.status).toBe(201);

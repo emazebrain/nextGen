@@ -218,7 +218,7 @@ describe.skipIf(!ADMIN_URL)("parent portal: session contents and starting in ord
     // Background music is the child's setting, switched on by the therapist; the launch carries it to the player.
     const before = (await miri.api(`/v1/parent/children/${noam}/sessions/${sid}/launch`, { method: "POST" })).body.launch;
     expect(before.music).toBeUndefined();
-    const saved = await yael.api(`/v1/patients/${noam}`, { method: "PATCH", body: { music_enabled: true } });
+    const saved = await yael.api(`/v1/patients/${noam}`, { method: "PATCH", body: { music_enabled: true, work_side: "right" } });
     expect(saved.status).toBe(200);
     expect(saved.body.patient.music_enabled).toBe(true);
     expect((await yael.api(`/v1/planned-sessions/${sid}/launch`, { method: "POST", body: {} })).body.launch.music).toBe(true);
