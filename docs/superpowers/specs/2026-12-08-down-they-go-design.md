@@ -45,7 +45,17 @@ Layout sketches with the pictures we have, to agree what goes where. Not final a
   travel. The child's eyes go from the picture toward where it is heading, and to one side.
 - **A lane** through the middle, along which pictures travel one behind another toward the far edge.
 - **The pile** at the far edge of the lane, between the two references: up to three pictures.
-- Timer and lives in the platform's bar, as in every game. The timer's side is physical, by hemisphere.
+- **Timer and lives follow the platform's rule for every game (ADR 0008)** and are drawn by the shared game
+  runtime, not by the game:
+
+  | Hemisphere | Timer | Where | Lives |
+  |---|---|---|---|
+  | Left | warm digital clock, four digits (MM:SS) | top right | top left |
+  | Right | cold bar that empties | top left | top right |
+
+  The corner is physical and is not mirrored in Hebrew. The therapist can hide the timer on the step, as in every
+  game; the session still ends when time is up. When pictures rise, the references sit in the top corners of the
+  play area, just under this bar.
 
 ### A picture in the lane is one of
 
@@ -92,6 +102,7 @@ telling them apart takes recognition and not just category.
 | Brain-region **target location** | Which reference gets more of the matches: about two thirds belong to the reference nearest the target location, so the child looks and swipes that way more. |
 | Brain-region **movement type** | Continuous = smooth travel. Intervals = the picture moves in steps, like a falling block. The mixed types alternate by picture. The therapist may fix one. |
 | Brain-region **rotation** | From difficulty 5 the travelling picture turns slowly (clockwise or counter-clockwise by the region; without one, clockwise for right, counter-clockwise for left). References stay upright. |
+| Timer placement and style (ADR 0008) | Left hemisphere: warm digital clock, top right. Right hemisphere: cold emptying bar, top left. From the shared runtime, so it cannot differ from the other games. |
 | Session Rules own time and lives | The game reports `pile_full` and one trial per picture; it never counts time or lives itself. The timer starts at "Tap to start". |
 | Side to work on (patient) | Tones and music only; not used by the game. |
 | Wording, Hebrew, physical placement | As every game. |
