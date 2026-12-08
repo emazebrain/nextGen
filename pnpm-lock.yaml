@@ -93,6 +93,9 @@ importers:
       '@emb/game-coming-closer':
         specifier: workspace:*
         version: link:../../games/coming-closer
+      '@emb/game-down-they-go':
+        specifier: workspace:*
+        version: link:../../games/down-they-go
       '@emb/game-echo-keys':
         specifier: workspace:*
         version: link:../../games/echo-keys
@@ -306,6 +309,22 @@ importers:
         specifier: ^3.2.0
         version: 3.2.7(@types/node@22.20.5)(jsdom@26.1.0)(terser@5.51.2)(yaml@2.9.1)
 
+  games/down-they-go:
+    dependencies:
+      '@emb/game-sdk':
+        specifier: workspace:*
+        version: link:../../packages/game-sdk
+      pixi.js:
+        specifier: ^8.9.0
+        version: 8.22.0
+    devDependencies:
+      typescript:
+        specifier: ^5.8.0
+        version: 5.9.3
+      vitest:
+        specifier: ^3.2.0
+        version: 3.2.7(@types/node@22.20.5)(jsdom@26.1.0)(terser@5.51.2)(yaml@2.9.1)
+
   games/echo-keys:
     dependencies:
       '@emb/game-sdk':
@@ -489,6 +508,9 @@ importers:
       '@emb/game-coming-closer':
         specifier: workspace:*
         version: link:../../games/coming-closer
+      '@emb/game-down-they-go':
+        specifier: workspace:*
+        version: link:../../games/down-they-go
       '@emb/game-echo-keys':
         specifier: workspace:*
         version: link:../../games/echo-keys

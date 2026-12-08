@@ -469,6 +469,25 @@ function history(db: Db) {
     });
     db.games.push({ ...made, game_id: "coming-closer", hemisphere: "left", trials_total: stops.length, correct: on, errors: stops.length - on });
   });
+
+  // And two of Down They Go, for its card: mostly slips of sorting a picture that matched neither side.
+  [{ day: 5, slips: { shown: 46, matches: 34, others: 8, colours: 4, wrong_side: 3, wrong_flick: 1, false_sort: 5, colour_slip: 2, missed: 4 }, rt: 1180, left: [0.94, 1050], right: [0.76, 1320] },
+   { day: 1, slips: { shown: 52, matches: 38, others: 9, colours: 5, wrong_side: 2, wrong_flick: 0, false_sort: 4, colour_slip: 2, missed: 2 }, rt: 990, left: [0.95, 930], right: [0.84, 1080] }].forEach((d) => {
+    const wrong = d.slips.wrong_side + d.slips.wrong_flick + d.slips.false_sort + d.slips.colour_slip + d.slips.missed;
+    const acc = Math.round(((d.slips.shown - wrong) / d.slips.shown) * 1000) / 1000;
+    const made = row(p.id, null, null, null, "time_up", "timed_lives", 3, Date.now() - d.day * DAY, 180_000, acc, d.rt, {
+      accuracy: acc,
+      left_accuracy: d.left[0],
+      right_accuracy: d.right[0],
+      left_rt_ms: d.left[1],
+      right_rt_ms: d.right[1],
+      piles: 3,
+      highest_level: 13,
+      best_streak: 9,
+      slips: d.slips,
+    });
+    db.games.push({ ...made, game_id: "down-they-go", hemisphere: "right", trials_total: d.slips.shown, correct: d.slips.shown - wrong, errors: wrong });
+  });
 }
 
 function row(

@@ -7,7 +7,7 @@ import { useState, type FormEvent } from "react";
 import { timerPositionFor } from "@emb/session-rules";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useIntl } from "react-intl";
-import { ArrowLeft, ArrowLeftRight, Blocks, Clock, Crosshair, Eye, Gamepad2, Focus, KeyboardMusic, Orbit, Play, Rocket, Route, Scan, Volume2, X, type LucideIcon } from "lucide-react";
+import { ArrowDownToLine, ArrowLeft, ArrowLeftRight, Blocks, Clock, Crosshair, Eye, Gamepad2, Focus, KeyboardMusic, Orbit, Play, Rocket, Route, Scan, Volume2, X, type LucideIcon } from "lucide-react";
 import type { PlatformParams, SessionMode } from "@emb/game-sdk";
 import type { ResultEnvelope } from "@emb/game-runtime/protocol";
 import { Alert, Button, Card, CheckboxField, Chip, EmptyState, PageHeader, Segmented, SelectField } from "@emb/ui";
@@ -64,6 +64,7 @@ const GAME_ICON: Record<string, LucideIcon> = {
   "block-crasher": Blocks,
   "catch-me-if-you-can": Crosshair,
   "coming-closer": Focus,
+  "down-they-go": ArrowDownToLine,
   "echo-keys": KeyboardMusic,
   "in-my-skin": Scan,
   "its-left-its-right": ArrowLeftRight,
@@ -345,6 +346,7 @@ export function GamePreviewPage() {
       practice: q.get("practice") === "off" ? "off" : "on",
       lang: (q.get("lang") as PlatformParams["lang"]) || locale,
       monochrome: q.get("mono") === "1",
+      ...(q.get("category") && game ? { [`${game.manifest.id.replace(/-/g, "_")}.category`]: q.get("category") } : {}),
       ...(q.get("pack") && game ? { [`${game.manifest.id.replace(/-/g, "_")}.pack`]: q.get("pack") } : {}),
       ...(q.get("glyphs") && game ? { [`${game.manifest.id.replace(/-/g, "_")}.glyph_type`]: q.get("glyphs") } : {}),
       ...(q.get("objects") && game ? { [`${game.manifest.id.replace(/-/g, "_")}.object_type`]: q.get("objects") } : {}),

@@ -117,3 +117,65 @@ export function pictureSvg(p: Picture): string | null {
 }
 
 export { drawnSvg, FLAT_SVG };
+
+// ---------------------------------------------------------------- colour variants (ADR 0041)
+
+/**
+ * Categories whose pictures still read as the same picture in another colour, so a game may show "the same picture,
+ * different colour" (product owner, 2026-12-08). Cartoons, cartoon faces, 3D objects, sports and everyday objects
+ * are never recoloured: a blue bear is not a recognisable variant of a bear.
+ */
+export const RECOLOURABLE: readonly Category[] = ["flat_objects", "letters", "numbers", "operations", "shapes", "road_signs", "arrows"];
+export const canRecolour = (p: Picture): boolean => RECOLOURABLE.includes(p.category);
+
+/** The colour variants: the picture's hues turned by this many degrees. Far enough apart to tell at a glance. */
+export const HUE_SHIFTS = [120, 240, 180] as const;
+
+/** A picture needs at least this much colour (mean saturation of its solid pixels, 0–1) for a variant to show. */
+export const MIN_COLOURFULNESS = 0.25;
+
+function toHsl(r: number, g: number, b: number): [number, number, number] {
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  if (max === min) return [0, 0, l];
+  const d = max - min;
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  const h = max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h * 60, s, l];
+}
+
+function channel(p: number, q: number, t: number): number {
+  const k = ((t % 1) + 1) % 1;
+  if (k < 1 / 6) return p + (q - p) * 6 * k;
+  if (k < 1 / 2) return q;
+  if (k < 2 / 3) return p + (q - p) * (2 / 3 - k) * 6;
+  return p;
+}
+
+/** Turns the hue of every pixel of an RGBA buffer by `degrees`, in place. Greys and transparency are untouched. */
+export function shiftHue(rgba: Uint8ClampedArray | Uint8Array, degrees: number): void {
+  for (let i = 0; i < rgba.length; i += 4) {
+    if (rgba[i + 3] === 0) continue;
+    const [h, s, l] = toHsl(rgba[i]! / 255, rgba[i + 1]! / 255, rgba[i + 2]! / 255);
+    if (s === 0) continue;
+    const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+    const p = 2 * l - q;
+    const t = (h + degrees) / 360;
+    rgba[i] = Math.round(channel(p, q, t + 1 / 3) * 255);
+    rgba[i + 1] = Math.round(channel(p, q, t) * 255);
+    rgba[i + 2] = Math.round(channel(p, q, t - 1 / 3) * 255);
+  }
+}
+
+/** How colourful a picture is: the mean saturation of its solid pixels (0 = greys only, 1 = pure colours). */
+export function colourfulness(rgba: Uint8ClampedArray | Uint8Array): number {
+  let sum = 0;
+  let n = 0;
+  for (let i = 0; i < rgba.length; i += 4) {
+    if (rgba[i + 3]! < 128) continue;
+    sum += toHsl(rgba[i]! / 255, rgba[i + 1]! / 255, rgba[i + 2]! / 255)[1];
+    n++;
+  }
+  return n ? sum / n : 0;
+}

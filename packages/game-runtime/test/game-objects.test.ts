@@ -3,7 +3,7 @@
  * full so that changing it is a deliberate act, seen in review, and not a side effect of editing a game.
  */
 import { describe, expect, it } from "vitest";
-import { CATEGORIES, CATEGORY_HEMISPHERE, PICTURES, poolFor } from "@emb/game-sdk/objects";
+import { CATEGORIES, CATEGORY_HEMISPHERE, HUE_SHIFTS, PICTURES, RECOLOURABLE, canRecolour, colourfulness, poolFor, shiftHue } from "@emb/game-sdk/objects";
 
 describe("game objects selection by hemisphere", () => {
   it("is the product owner's table", () => {
@@ -37,5 +37,31 @@ describe("game objects selection by hemisphere", () => {
     expect(poolFor("left", "he", "letters").every((p) => p.script === "hebrew")).toBe(true);
     expect(poolFor("left", "en", "letters").every((p) => p.script === "latin")).toBe(true);
     expect(poolFor("left", "en", "shapes").every((p) => p.category === "shapes")).toBe(true);
+  });
+});
+
+describe("colour variants", () => {
+  it("exist only for categories that read as the same picture in another colour", () => {
+    expect([...RECOLOURABLE].sort()).toEqual(["arrows", "flat_objects", "letters", "numbers", "operations", "road_signs", "shapes"]);
+    for (const c of ["cartoons", "cartoon_faces", "objects_3d", "sports", "everyday"]) expect(PICTURES.filter((p) => p.category === c).some(canRecolour), c).toBe(false);
+    expect(HUE_SHIFTS).toEqual([120, 240, 180]);
+  });
+
+  it("turn the hue and leave greys, brightness and transparency alone", () => {
+    const px = new Uint8ClampedArray([255, 0, 0, 255, 128, 128, 128, 255, 0, 0, 255, 0, 200, 100, 50, 255]);
+    shiftHue(px, 120);
+    expect([...px.slice(0, 4)]).toEqual([0, 255, 0, 255]); // red → green
+    expect([...px.slice(4, 8)]).toEqual([128, 128, 128, 255]); // a grey stays a grey
+    expect([...px.slice(8, 12)]).toEqual([0, 0, 255, 0]); // fully transparent: untouched
+    const back = new Uint8ClampedArray([200, 100, 50, 255]);
+    shiftHue(back, 120);
+    shiftHue(back, 240);
+    for (const [i, v] of [200, 100, 50, 255].entries()) expect(Math.abs(back[i]! - v)).toBeLessThanOrEqual(2);
+  });
+
+  it("measure how colourful a picture is, ignoring see-through pixels", () => {
+    expect(colourfulness(new Uint8ClampedArray([255, 0, 0, 255, 0, 0, 255, 255]))).toBe(1);
+    expect(colourfulness(new Uint8ClampedArray([90, 90, 90, 255, 255, 0, 0, 10]))).toBe(0);
+    expect(colourfulness(new Uint8ClampedArray([]))).toBe(0);
   });
 });

@@ -15,9 +15,10 @@ import { manifest as pictureTrail } from "../../../games/picture-trail/src/manif
 import { manifest as itsLeftItsRight } from "../../../games/its-left-its-right/src/manifest.ts";
 import { manifest as inMySkin } from "../../../games/in-my-skin/src/manifest.ts";
 import { manifest as comingCloser } from "../../../games/coming-closer/src/manifest.ts";
+import { manifest as downTheyGo } from "../../../games/down-they-go/src/manifest.ts";
 import type { GameStepInput } from "../../../packages/contracts/src/index.ts";
 
-export const GAME_MANIFESTS: Record<string, GameManifest> = { [catchMe.id]: catchMe, [peekPeek.id]: peekPeek, [orbitalOrder.id]: orbitalOrder, [tunnelRush.id]: tunnelRush, [beepBeep.id]: beepBeep, [echoKeys.id]: echoKeys, [blockCrasher.id]: blockCrasher, [pictureTrail.id]: pictureTrail, [itsLeftItsRight.id]: itsLeftItsRight, [inMySkin.id]: inMySkin, [comingCloser.id]: comingCloser };
+export const GAME_MANIFESTS: Record<string, GameManifest> = { [catchMe.id]: catchMe, [peekPeek.id]: peekPeek, [orbitalOrder.id]: orbitalOrder, [tunnelRush.id]: tunnelRush, [beepBeep.id]: beepBeep, [echoKeys.id]: echoKeys, [blockCrasher.id]: blockCrasher, [pictureTrail.id]: pictureTrail, [itsLeftItsRight.id]: itsLeftItsRight, [inMySkin.id]: inMySkin, [comingCloser.id]: comingCloser, [downTheyGo.id]: downTheyGo };
 
 /** Checks a step against its game: the game exists, supports the mode, and its own settings match the schema. */
 export function checkStepAgainstGame(step: GameStepInput, index: number): Array<{ path: string; code: string }> {

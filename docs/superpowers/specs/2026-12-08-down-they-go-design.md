@@ -1,6 +1,7 @@
 # Down They Go — game design and build plan
 
-Status: draft for the product owner's approval, 2026-12-08. Nothing is built yet.
+Status: approved and built 2026-12-08 (game id `down-they-go`). See "As built" at the end for where the build
+differs from the text.
 
 ## Intent and why
 
@@ -175,15 +176,15 @@ swiped (0–1), direction of travel, movement type, rotation, level.
 | Key | Meaning | Better |
 |---|---|---|
 | `accuracy` | share of pictures dealt with correctly | higher |
-| `rt_median_ms` | typical time from appearing to a correct swipe (the platform's standard measure) | lower |
-| `rt_spread_ms` | how much that time varies | lower |
+| `rt_median_ms` | typical time from appearing to a swipe (the platform's standard measure) | lower |
+| `rt_spread_ms` | how much the time of correct swipes varies | lower |
 | `wrong_side_rate` | matches swiped to the other reference | lower |
 | `false_sort_rate` | no-match pictures swiped to a reference | lower |
 | `colour_slip_rate` | colour variants swiped to a reference | lower |
 | `wrong_flick_rate` | matches flicked away | lower |
 | `missed_rate` | pictures not dealt with in time | lower |
-| `side_a_accuracy`, `side_b_accuracy` | correct share by which side was right (left/right, or top/bottom) | higher |
-| `side_a_rt_ms`, `side_b_rt_ms` | typical time by side | lower |
+| `left_accuracy`, `right_accuracy`, `up_accuracy`, `down_accuracy` | correct share by where the matching reference was | higher |
+| `left_rt_ms`, `right_rt_ms`, `up_rt_ms`, `down_rt_ms` | typical time by where it was | lower |
 | `piles` | times the pile filled | lower |
 | `sorted_per_minute` | correct pictures per minute of play | higher |
 | `stray_taps`, `highest_level`, `best_streak` | as in other games | — |
@@ -233,6 +234,26 @@ Each step ends with tests passing and is committed on its own.
 6. **Therapist card** on the Progress page, demo data.
 7. **Checks:** type check, all tests, a look at the game in the preview at phone, tablet and desktop sizes, in
    colour, black and white and Hebrew; decision record.
+
+## As built
+
+- **Colour variants** are the picture with its hues turned (120°, 240° or 180°), made by the shared game objects
+  (`@emb/game-sdk/objects`, ADR 0041) so any game can use them. They are offered for shapes, arrows, letters,
+  numbers, operations, road signs and flat objects, and only for a picture colourful enough for the change to
+  show. Never in black and white. They start at level 11 exactly.
+- **References change every 10 pictures only**, not also at each level change: with four right answers moving the
+  level, changing on every level change would have changed the references every few pictures. The lane is left to
+  empty first, then the new pair appears with a short "New pictures to match".
+- **Sides are reported as left / right / above / below** (`left_accuracy`, `right_rt_ms`, `up_…`, `down_…`), not
+  as side A / side B, because the way of travel can change between pairs within a session.
+- **Typical response time** is the platform's own `rt_median_ms`, from the trials the game reports; the game adds
+  `rt_spread_ms`. The session also carries `slips`, the counts behind the rates, for the therapist's card.
+- **A ring marks the leading picture** whenever two are in the lane, so it is plain which one a swipe acts on.
+- **Mismatches do not get "closer-looking" at higher levels.** The pictures carry no measure of how alike two of
+  them look; every different-picture mismatch is simply another picture of the same category.
+- **Practice** is six slow pictures that all match; a wrong swipe there just fades the picture.
+- **Reduced motion:** the turn at difficulty 5 is a quarter turn, and plates do not pulse.
+- The library preview accepts `category=` in its address, to look at one category.
 
 ## Open (does not block the build)
 

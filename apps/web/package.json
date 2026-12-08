@@ -22,6 +22,7 @@
     "@emb/game-catch-me": "workspace:*",
     "@emb/game-echo-keys": "workspace:*",
     "@emb/game-coming-closer": "workspace:*",
+    "@emb/game-down-they-go": "workspace:*",
     "@emb/game-in-my-skin": "workspace:*",
     "@emb/game-its-left-its-right": "workspace:*",
     "@emb/game-orbital-order": "workspace:*",
