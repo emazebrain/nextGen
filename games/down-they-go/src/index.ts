@@ -465,7 +465,19 @@ class DownTheyGo implements GameModule {
 
   // ---------------------------------------------------------------- ticker
 
+  /**
+   * One frame. Pixi's ticker does not ask for another frame after a callback throws, so a single failure here would
+   * freeze the game for good; it is reported and the next frame carries on.
+   */
   private tick(tk: Ticker) {
+    try {
+      this.frame(tk);
+    } catch (err) {
+      console.error("down-they-go: frame failed", err);
+    }
+  }
+
+  private frame(tk: Ticker) {
     if (this.paused || this.ended) return;
     const dt = tk.deltaMS;
     this.clock += dt;
@@ -500,6 +512,10 @@ class DownTheyGo implements GameModule {
     }
 
     for (const f of [...this.flying]) {
+      if (f.sprite.destroyed) {
+        this.flying = this.flying.filter((x) => x !== f);
+        continue;
+      }
       f.left -= dt;
       const k = clamp(1 - f.left / f.ms, 0, 1);
       const e = 1 - (1 - k) * (1 - k);
@@ -510,14 +526,21 @@ class DownTheyGo implements GameModule {
       if (f.fade) f.sprite.alpha = 1 - k * k;
       if (k >= 1) {
         this.flying = this.flying.filter((x) => x !== f);
-        if (f.fade) f.sprite.destroy();
+        if (f.fade && !f.sprite.destroyed) f.sprite.destroy();
         f.then?.();
       }
     }
 
     const due = this.timers.filter((t) => (t.left -= dt) <= 0);
     this.timers = this.timers.filter((t) => t.left > 0);
-    for (const t of due) t.fn();
+    for (const t of due) {
+      // Each on its own, so one that fails does not swallow the others due in the same frame.
+      try {
+        t.fn();
+      } catch (err) {
+        console.error("down-they-go: timer failed", err);
+      }
+    }
   }
 
   private after(ms: number, fn: () => void) {
@@ -528,10 +551,16 @@ class DownTheyGo implements GameModule {
     this.flying.push({ sprite, from, to, fromSize, toSize, left: ms, ms, fade, ...(then ? { then } : {}) });
   }
 
+  /**
+   * A reference's plate gives a small bounce. The plates are rebuilt when the references change (and on resize), so
+   * the plate may be gone by the time a bounce starts or ends: a destroyed plate is left alone.
+   */
   private pulse(ref: Container | null) {
-    if (!ref || this.ctx.reducedMotion) return;
+    if (!ref || ref.destroyed || this.ctx.reducedMotion) return;
     ref.scale.set(1.08);
-    this.after(140, () => ref.scale.set(1));
+    this.after(140, () => {
+      if (!ref.destroyed) ref.scale.set(1);
+    });
   }
 
   // ---------------------------------------------------------------- drawing
@@ -576,7 +605,9 @@ class DownTheyGo implements GameModule {
     if (fresh && !this.ctx.reducedMotion) {
       for (const r of [this.refA, this.refB]) {
         r.scale.set(0.8);
-        this.after(180, () => r.scale.set(1));
+        this.after(180, () => {
+          if (!r.destroyed) r.scale.set(1);
+        });
       }
     }
     if (fresh) this.say(this.ctx.t("new_pair"), 900);

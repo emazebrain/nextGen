@@ -475,7 +475,19 @@ class ComingCloser implements GameModule {
 
   // ---------------------------------------------------------------- ticker
 
+  /**
+   * One frame. Pixi's ticker does not ask for another frame after a callback throws, so a single failure here would
+   * freeze the game for good; it is reported and the next frame carries on.
+   */
   private tick(tk: Ticker) {
+    try {
+      this.frame(tk);
+    } catch (err) {
+      console.error("coming-closer: frame failed", err);
+    }
+  }
+
+  private frame(tk: Ticker) {
     if (this.paused || this.ended) return;
     const dt = tk.deltaMS;
     this.clock += dt;
