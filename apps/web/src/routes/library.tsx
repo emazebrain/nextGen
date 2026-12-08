@@ -7,7 +7,7 @@ import { useState, type FormEvent } from "react";
 import { timerPositionFor } from "@emb/session-rules";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useIntl } from "react-intl";
-import { ArrowLeft, ArrowLeftRight, Blocks, Clock, Crosshair, Eye, Gamepad2, KeyboardMusic, Orbit, Play, Rocket, Route, Scan, Volume2, X, type LucideIcon } from "lucide-react";
+import { ArrowLeft, ArrowLeftRight, Blocks, Clock, Crosshair, Eye, Gamepad2, Focus, KeyboardMusic, Orbit, Play, Rocket, Route, Scan, Volume2, X, type LucideIcon } from "lucide-react";
 import type { PlatformParams, SessionMode } from "@emb/game-sdk";
 import type { ResultEnvelope } from "@emb/game-runtime/protocol";
 import { Alert, Button, Card, CheckboxField, Chip, EmptyState, PageHeader, Segmented, SelectField } from "@emb/ui";
@@ -63,6 +63,7 @@ const GAME_ICON: Record<string, LucideIcon> = {
   "beep-beep": Volume2,
   "block-crasher": Blocks,
   "catch-me-if-you-can": Crosshair,
+  "coming-closer": Focus,
   "echo-keys": KeyboardMusic,
   "in-my-skin": Scan,
   "its-left-its-right": ArrowLeftRight,

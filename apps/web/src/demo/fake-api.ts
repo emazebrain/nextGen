@@ -442,6 +442,33 @@ function history(db: Db) {
       db.decisions.push({ id: uid(ended), game_session_id: id, game_id: "catch-me-if-you-can", decided_at: new Date(ended).toISOString(), action: "up", from_difficulty: 3, to_difficulty: 4, reason: "streak_up", patient_id: p.id });
     }
   });
+
+  // Two sessions of Coming Closer, so the Progress page shows its stop strip. Synthetic and repeatable: the child
+  // tends to stop early in the first and is nearer the fit in the second.
+  [{ day: 6, lean: -0.13, wide: 0.16 }, { day: 2, lean: -0.05, wide: 0.1 }].forEach((d, n) => {
+    let seed = 41 + n * 17;
+    const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+    const dirs = ["rtl", "rtl", "trdbl", "ttb"];
+    const stops = Array.from({ length: 22 }, (_, i) => {
+      const e = i % 11 === 10 ? null : Math.round((d.lean + (rnd() + rnd() + rnd() - 1.5) * d.wide * 1.6) * 1000) / 1000;
+      const c = e === null ? "n" : Math.abs(e) <= 0.1 ? "o" : e < 0 ? "e" : "l";
+      return { e, c, w: i % 5 === 3 ? "r" : "a", k: i % 4 === 2 ? "s" : "c", r: 0, d: dirs[i % dirs.length]!, l: 6 + (i % 3) };
+    });
+    const got = stops.filter((m) => m.e !== null).map((m) => m.e!);
+    const mean = got.reduce((x, y) => x + y, 0) / got.length;
+    const on = stops.filter((m) => m.c === "o").length;
+    const r3 = (v: number) => Math.round(v * 1000) / 1000;
+    const made = row(p.id, null, null, null, "time_up", "timed_lives", 2, Date.now() - d.day * DAY, 300_000, r3(on / stops.length), null, {
+      accuracy: r3(on / stops.length),
+      depth_error: r3(got.reduce((x, y) => x + Math.abs(y), 0) / got.length),
+      depth_bias: r3(mean),
+      depth_spread: r3(Math.sqrt(got.reduce((x, y) => x + (y - mean) ** 2, 0) / (got.length - 1))),
+      highest_level: 8,
+      best_streak: 3,
+      stops,
+    });
+    db.games.push({ ...made, game_id: "coming-closer", hemisphere: "left", trials_total: stops.length, correct: on, errors: stops.length - on });
+  });
 }
 
 function row(

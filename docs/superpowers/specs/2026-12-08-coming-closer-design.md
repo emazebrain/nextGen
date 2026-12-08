@@ -1,6 +1,7 @@
-# Perfect Fit (working name) — game design and build plan
+# Coming Closer — game design and build plan
 
-Status: draft for the product owner's approval, 2026-12-08. Nothing is built yet.
+Status: approved and built 2026-12-08 (game id `coming-closer`; Hebrew name "מתקרב"). See "As built" at the end for
+where the build differs from the text.
 
 ## Intent and why
 
@@ -26,9 +27,12 @@ It is a game-based activity (§11.6): it never claims to treat, assess or diagno
    picture starts small, offset against the direction, and travels along it as it grows.
 4. Movement works **as in In My Skin**: three passes per round, continuous or in intervals, with the back-and-forth
    mixes.
-5. Rotation: **at level 5** (the top difficulty).
+5. Rotation: **at difficulty 5** (in-session levels 21–30). Confirmed 2026-12-08.
 6. The game uses every setting of the brain-region table: background, direction, target location, movement type,
    rotation.
+7. The name is **Coming Closer**.
+8. Results lead with the picture's size at the stop (how far off, which way, how steady), with a stop strip and
+   breakdowns for the therapist (see Results).
 
 ## Goals
 
@@ -76,7 +80,7 @@ One picture per round. Position and size both follow a single progress value, so
 - A thick line: 4% of the picture's size, never under 6 px.
 - Colour by the hemisphere the game runs as: a strong warm tone for left, a strong cold tone for right, taken from
   the platform's palettes. A thin light edge keeps it readable on a background of the same colour family. In black
-  and white it is white with a dark edge.
+  and white it is dark with a white edge.
 - It stays still and upright for the whole round.
 
 ### Depth
@@ -122,9 +126,6 @@ One picture per round. Position and size both follow a single progress value, so
   hemisphere and counter-clockwise for the left, which is the table's own pattern.
 - Half a turn over one pass. With "reduce motion" on, a quarter turn.
 - Rotation does not change what counts as right.
-
-> Check with the product owner: "level 5" is read here as assignment difficulty 5. If it meant in-session level 5
-> (of 30), rotation would start much earlier; say so and the band changes, nothing else.
 
 ### Facing
 
@@ -217,31 +218,69 @@ builder's region summary already knows all five; no change to the table or its s
 
 ## Results
 
-### Per round
+### Why these measures
+
+The child is judging when an approaching object reaches a known place, and holding back until then. Three things
+can go wrong and each means something different: stopping too early (acting before it arrives), too late (slow to
+act), or unsteadily (no stable judgement). So the results answer: how close, which way, how steady.
+
+The headline is the **picture's size at the stop**, as a share of the contour's size. It is the depth judgement
+itself and means the same at every level and screen size; timing in ms shrinks by itself as levels speed up, so it
+is kept as a supporting measure. Errors are signed in the early/late sense whichever way the picture was travelling:
+on an approach early means still too small; on a retreat, still too large.
+
+### Per round (in the result's level detail)
 
 Picture and category; level; direction; movement type; rotation (none / cw / ccw); which pass the stop came on and
 whether it was an approach or a retreat, continuous or in steps; class; signed timing error in ms (negative =
-early); size at the stop as a share of the contour's (100% = exact); coverage; taps outside the button.
+early); size at the stop (1 = exact); steps off (intervals); coverage; taps outside the button.
 
-### Per session
+### Per session (`metrics`)
 
 | Key | Meaning | Better |
 |---|---|---|
 | `accuracy` | share of rounds stopped on time | higher |
+| `depth_error` | mean distance from the contour's size at the stop (headline) | lower |
+| `depth_bias` | mean signed error: negative tends early, positive late (headline) | read the sign |
+| `depth_spread` | how much the stops vary (headline) | lower |
 | `early_rate`, `late_rate`, `no_stop_rate` | share of rounds in each wrong class | lower |
-| `timing_error_ms` | mean size of the timing error, continuous stops | lower |
-| `timing_bias_ms` | mean signed error: negative tends early, positive late | read the sign |
-| `timing_spread_ms` | how much the error varies | lower |
-| `size_error_pct` | mean distance from the contour's size at the stop | lower |
-| `coverage_mean` | mean coverage at the stop | higher |
+| `timing_error_ms`, `timing_bias_ms`, `timing_spread_ms` | the same three in time, continuous stops only | as above |
 | `first_pass_rate` | share of on-time stops made on the first pass | higher |
 | `approach_accuracy`, `retreat_accuracy` | on-time share by way of travel | higher |
 | `continuous_accuracy`, `interval_accuracy` | on-time share by kind of movement | higher |
+| `rotation_accuracy` | on-time share of rounds with rotation | higher |
 | `stray_taps` | taps that missed the button | lower |
 | `highest_level`, `best_streak` | as in other games | higher |
 
-Response time is left empty, as for In My Skin: the game measures anticipation, not reaction.
+The session also carries `stops`: one small mark per round (signed error, class, approach/retreat,
+continuous/steps, rotated, direction, level), from which the therapist's views are drawn.
+
+The coverage average is not a session measure: in a depth game coverage is another way of stating size. It is still
+recorded per round. Response time is left empty, as for In My Skin: the game measures anticipation, not reaction.
+The signed measures (`depth_bias`, `timing_bias_ms`) feed no skill score, because "lower" is not better for them.
 Skills: `depth_perception` (new), `anticipation_timing`, `inhibition`, `sustained_attention`.
+
+### What the therapist sees (Progress page)
+
+A card for the game, for one session at a time (the latest by default):
+
+1. **A sentence:** "On time in 14 of 22 rounds. Tends to stop early, by about 12% of the contour's size."
+2. **Three figures:** distance from the fit, tendency, spread of the stops.
+3. **The stop strip:** one scale from "too early" through the exact fit to "too late", a mark for every stopped
+   round, the on-time zone shaded. On-time marks are filled dots and the others rings, so colour is never the only
+   cue. Early is on the start side (mirrored in Hebrew). Rounds with no stop are counted beside it.
+4. **A breakdown table:** coming closer / moving away, continuous / in intervals, with / without rotation, drifting
+   right / left / up or down. A split is shown only when both sides of it were played.
+
+As everywhere on the Progress page, a child is compared only with their own earlier sessions: no norms, no "at
+risk" colours. The existing trend chart follows accuracy and the `depth_perception` skill over sessions.
+
+### Limits
+
+- Harder levels move faster, so stops are less exact there. Compare sessions at the same difficulty; the Progress
+  page already groups like with like.
+- At the top levels the fit lasts about 100 ms, and a touchscreen plus display can add 50–100 ms of delay, so
+  results from different kinds of device are not directly comparable. The card says so.
 
 ## Approaches considered
 
@@ -284,8 +323,24 @@ Each step ends with tests passing and is committed on its own.
 
 No database migration is needed.
 
+## As built
+
+- **Shared game objects** live in `packages/game-sdk/objects/` (table, picture list, pool, bag, picture files, the
+  import scripts and `PICTURES.md`), imported as `@emb/game-sdk/objects`. The import-rule test allows that path.
+  In My Skin reads from it; what it shows is unchanged. A test in the game runtime writes the table out in full.
+- **The contour line** hugs the outside of the picture's shape, so at the exact fit the picture sits just inside it.
+  It is 4% of the picture's size and never under 6 px on screen. In black and white it is a dark line with a white
+  edge (the background is light there).
+- **The picture is behind the line while it is smaller than the contour and in front once it is larger**, which adds
+  a second depth cue at the moment that matters.
+- **Black and white is supported** (In My Skin is not): the picture is drawn in greys.
+- **Drift** follows the line a real object approaching from that side would take on screen: at size s the picture's
+  centre is `drift × (s − 1)` along the direction from the contour's centre. The drift is shortened near an edge.
+- **Interval timing at the top levels** is 340 ms per step, not faster, to keep blinking under three a second.
+- **Device details** (refresh rate, touch or mouse) are not recorded yet; see Open.
+
 ## Open (does not block the build)
 
-- **The name.** "Perfect Fit" is a working name (game id `perfect-fit`; Hebrew "התאמה מושלמת").
-- **"Level 5" for rotation** (see the note under Rotation).
+- Recording the screen's refresh rate and the kind of input with each session needs a small change to the runtime's
+  result envelope, which is shared by all games. Not done here.
 - The level table, the 10% rule and the haze are to be tuned after first play.

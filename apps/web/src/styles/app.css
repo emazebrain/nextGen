@@ -5183,3 +5183,16 @@ a.gamecard:hover {
 .consent-for > div { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .consent-for dt { color: var(--text-secondary); min-inline-size: 9rem; }
 .consent-for dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+
+/* Coming Closer on the Progress page: the stop strip (spec 2026-12-08) */
+.depthstops__strip { margin: var(--space-4) 0; }
+.depthstops__strip > svg { display: block; inline-size: 100%; max-inline-size: 44rem; block-size: auto; }
+.depthstops__zone { fill: var(--brand-primary-subtle); }
+.depthstops__axis { stroke: var(--border-control); stroke-width: 1.5; }
+.depthstops__fit { stroke: var(--brand-primary); stroke-width: 2; stroke-dasharray: 4 3; }
+.depthstops__dot--on { fill: var(--brand-primary); }
+.depthstops__dot--off { fill: var(--bg-surface); stroke: var(--text-secondary); stroke-width: 2.5; }
+.depthstops__lbl { fill: var(--text-secondary); font-size: 13px; }
+.depthstops__strip figcaption { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin-block-start: var(--space-2); font-size: var(--text-14); }
+.depthstops__key { display: inline-flex; align-items: center; gap: var(--space-1); }
+.depthstops__key > svg { inline-size: 14px; block-size: 14px; }

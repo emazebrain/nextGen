@@ -18,6 +18,7 @@ import { usePrefs, useT, type MessageId } from "../../i18n/index.tsx";
 import { iso } from "../../lib/format.ts";
 import { LoadError } from "../shared.tsx";
 import { usePatientCtx } from "./detail.tsx";
+import { ComingCloserCard } from "./depth-stops.tsx";
 import { TrendChart } from "./TrendChart.tsx";
 import { ProgressReportsCard } from "./reports.tsx";
 import { regionLabel, useRegionCatalog } from "../protocols/StepRegion.tsx";
@@ -177,6 +178,9 @@ export function PatientProgress() {
         )}
         <p className="app-muted progress-note">{t("progress.note", { name })}</p>
       </Card>
+
+      {/* Coming Closer has a view of its own: where each stop fell, from too early to too late. */}
+      <ComingCloserCard sessions={list} date={date} />
 
       <Card as="section" labelledBy="decisions-title">
         <h2 id="decisions-title" className="app-cardtitle">

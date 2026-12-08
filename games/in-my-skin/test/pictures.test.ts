@@ -1,8 +1,7 @@
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { drawnSvg } from "../src/drawn.ts";
-import { FLAT_SVG } from "../src/flat.generated.ts";
+import { FLAT_SVG, drawnSvg } from "@emb/game-sdk/objects";
 import { CATEGORIES, CATEGORY_HEMISPHERE, PICTURES, PictureBag, poolFor } from "../src/pictures.ts";
 
 const seeded = (seed: number) => () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
@@ -22,7 +21,7 @@ describe("pictures", () => {
 
   it("has artwork for every picture", () => {
     for (const p of PICTURES) {
-      if (p.source === "file") expect(existsSync(fileURLToPath(new URL(`../assets/${p.id}.webp`, import.meta.url))), p.id).toBe(true);
+      if (p.source === "file") expect(existsSync(fileURLToPath(new URL(`../../../packages/game-sdk/objects/assets/${p.id}.webp`, import.meta.url))), p.id).toBe(true);
       else if (p.source === "flat") expect(FLAT_SVG[p.id], p.id).toContain("<svg");
       else expect(drawnSvg(p.id), p.id).toContain("<svg");
     }

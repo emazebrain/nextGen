@@ -13,13 +13,11 @@ import "pixi.js/unsafe-eval";
 import { Application, Container, FillGradient, Graphics, Sprite, Texture, type Ticker } from "pixi.js";
 import type { EndReason, GameDefinition, GameModule, InitContext, LevelHistoryRow, PauseReason, SessionStatus, TrialOutcome } from "@emb/game-sdk";
 import { FREEZE_MS, MAX_LEVEL, clamp, nextLevel, startLevel } from "./config.ts";
-import { drawnSvg } from "./drawn.ts";
 import { coverage, judge, viewAt, type StopResult } from "./engine.ts";
-import { FLAT_SVG } from "./flat.generated.ts";
 import { manifest } from "./manifest.ts";
 import { computeMetrics, coverageBands, type RoundRecord } from "./metrics.ts";
 import { MOVEMENT_TYPES, mirrored, pointAt, type Field } from "./motion.ts";
-import { CATEGORIES, PictureBag, poolFor, type Category, type Picture } from "./pictures.ts";
+import { CATEGORIES, PictureBag, pictureFileUrl, pictureSvg, poolFor, type Category, type Picture } from "./pictures.ts";
 import { planRound, type RoundSpec } from "./rounds.ts";
 import { strings } from "./strings.ts";
 
@@ -445,10 +443,7 @@ class InMySkin implements GameModule {
 
   /** Loads one picture and makes its grey copy and its shape mask from the same pixels. */
   private loadPicture(pic: Picture): Promise<void> {
-    const src =
-      pic.source === "file"
-        ? new URL(`../assets/${pic.id}.webp`, import.meta.url).href
-        : svgUrl(pic.source === "flat" ? FLAT_SVG[pic.id] : drawnSvg(pic.id));
+    const src = pictureFileUrl(pic) ?? svgUrl(pictureSvg(pic));
     if (!src) return Promise.resolve();
     return new Promise<void>((resolve) => {
       const img = new Image();
