@@ -15,11 +15,11 @@ would be wrong. It is a game-based activity (§11.6): it never claims to treat, 
 ## Product owner decisions (2026-12-08)
 
 1. Pictures follow **game objects selection by hemisphere** (ADR 0040), by the hemisphere the game step runs as.
-2. **References sit at the far end of the travel, one on each side of the lane.** Pictures falling: references at
-   the bottom, left and right; swipe left or right. Rising: at the top, left and right. Moving left-to-right: at the
-   right end, above and below; swipe up or down. Moving right-to-left: at the left end, above and below. The brain
+2. **References sit in the two corners at the far end of the travel.** Pictures falling: bottom-left and
+   bottom-right corners; swipe left or right. Rising: top-left and top-right corners. Moving left-to-right:
+   top-right and bottom-right corners; swipe up or down. Moving right-to-left: top-left and bottom-left corners. The brain
    region's direction decides which. (Corrected by the product owner on 2026-12-08: the references are where the
-   pictures are heading, not level with the middle of the screen.)
+   pictures are heading, all the way in the corners, not level with the middle of the screen.)
 3. **Same picture, different colour = no match**, and only where it reads: shapes, arrows, letters, numbers, signs
    and flat objects get true colour variants. Cartoons and 3D pictures are never recoloured; for them a mismatch is
    a different picture.
@@ -41,8 +41,8 @@ Layout sketches with the pictures we have, to agree what goes where. Not final a
 
 ### The screen
 
-- **Two references**, each on a white plate so it reads on any background, at the far end of the travel, one on
-  each side of the lane. The child's eyes go from the picture toward where it is heading, and to one side.
+- **Two references**, each on a white plate so it reads on any background, in the two corners at the far end of the
+  travel. The child's eyes go from the picture toward where it is heading, and to one side.
 - **A lane** through the middle, along which pictures travel one behind another toward the far edge.
 - **The pile** at the far edge of the lane, between the two references: up to three pictures.
 - Timer and lives in the platform's bar, as in every game. The timer's side is physical, by hemisphere.
@@ -194,7 +194,7 @@ No norms, no "at risk" colours; a child is compared only with their own earlier 
 
 ## Approaches considered
 
-1. **Swipe acts on the leading picture; references at the far end, one on each side** — chosen. One clear rule, no need to hit a
+1. **Swipe acts on the leading picture; references in the two far corners** — chosen. One clear rule, no need to hit a
    moving target, and every brain-region direction is usable.
 2. **Drag the picture itself to a reference** — rejected: it turns a recognition-and-speed game into an aiming
    game, and is hard for children with motor difficulty.
