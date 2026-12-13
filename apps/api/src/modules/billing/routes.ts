@@ -9,10 +9,11 @@
 import { Hono, type Context } from "hono";
 import type pg from "pg";
 import { z } from "zod";
-import { priceListErrors, statement, stepProgress, type PriceList, type PriceStep } from "@emb/billing";
+import { priceListErrors, statement, stepProgress, type Discount, type PriceList, type PriceStep } from "@emb/billing";
 import { withUser, type Env } from "../../context.ts";
 import { billingNote, type Mailer } from "../../email.ts";
 import { STATEMENT_COLS, STATEMENT_MONEY, statementAdminRoutes } from "./statements.ts";
+import { discountAdminRoutes, discountRows } from "./discounts.ts";
 
 type C = Context<Env>;
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -153,7 +154,14 @@ export async function monthFor(db: pg.PoolClient, clinic: ClinicRow, monthIso: s
   const billed = !clinic.not_billed && ym >= firstBilled && (!clinic.billing_start || ym >= clinic.billing_start);
   if (!price) return { ...clinic, month: ym, billed, package: null, usage, lines: [], total_cents: 0, step: null };
   const list = priceList(price);
-  const s = statement(list, usage);
+  // The clinic's own discounts that apply this month (migration 0073): what the clinic may read of them.
+  const applied: Discount[] = (
+    await db.query<{ id: string; applies_to: Discount["applies_to"]; form: Discount["form"]; value: number; label: string; month_index: number | null; month_count: number | null }>(
+      `SELECT id, applies_to, form, value::float8 AS value, label, month_index, month_count FROM app.billing_discounts_for($1, $2::date)`,
+      [clinic.clinic_id, monthIso],
+    )
+  ).rows.map((d) => ({ id: d.id, applies_to: d.applies_to, form: d.form, value: d.value, label: d.label, ...(d.month_index != null && d.month_count != null ? { month_index: d.month_index, month_count: d.month_count } : {}) }));
+  const s = statement(list, usage, applied);
   return { ...clinic, month: ym, billed, package: { id: price.package_id, name: price.package_name, terms_days: price.terms_days, price: list }, usage, lines: s.lines, total_cents: s.total_cents, step: stepProgress(list, usage.minutes) };
 }
 export const firstBilledMonth = async (db: pg.PoolClient) => (await db.query<{ m: string }>(`SELECT to_char(first_billed_month, 'YYYY-MM') AS m FROM app.billing_settings`)).rows[0]?.m ?? "2027-01";
@@ -302,6 +310,8 @@ export function billingAdminRoutes(pool: pg.Pool, mailer?: Mailer, publicAppUrl?
       const first = await firstBilledMonth(db);
       const { rows } = await db.query<ClinicRow>(`${CLINIC_SQL} WHERE c.status = 'active' AND c.deleted_at IS NULL ORDER BY lower(o.name), lower(c.name)`);
       const clinics = [];
+      // Each clinic's discounts that run in this month or start later, so the list can say which clinics have one.
+      const discounts = await discountRows(db, { fromMonth: m });
       // The month's statement of each clinic, if one has been made.
       const st = (
         await db.query<{ id: string; clinic_id: string; status: string; number: string | null; total_cents: number; balance_cents: number; due_date: string | null }>(
@@ -313,6 +323,7 @@ export function billingAdminRoutes(pool: pg.Pool, mailer?: Mailer, publicAppUrl?
         const found = st.find((x) => x.clinic_id === row.clinic_id);
         clinics.push({
           ...(await monthFor(db, row, m, first)),
+          discounts: discounts.filter((d) => d.clinic_id === row.clinic_id),
           statement: found ? { id: found.id, status: found.status, number: found.number, total_cents: found.total_cents, balance_cents: found.balance_cents, due_date: found.due_date } : null,
         });
       }
@@ -341,7 +352,7 @@ export function billingAdminRoutes(pool: pg.Pool, mailer?: Mailer, publicAppUrl?
            FROM app.clinic_package cp JOIN app.billing_package p ON p.id = cp.package_id WHERE cp.clinic_id = $1 ORDER BY cp.effective_month DESC`,
         [id],
       )).rows;
-      return { ...summary, first_billed_month: first, therapists, days, package_history: history };
+      return { ...summary, first_billed_month: first, therapists, days, package_history: history, discounts: await discountRows(db, { clinicId: id }) };
     });
     return out ? c.json({ clinic: out }) : c.json({ error: "not_found" }, 404);
   });
@@ -404,6 +415,7 @@ export function billingAdminRoutes(pool: pg.Pool, mailer?: Mailer, publicAppUrl?
   });
 
   statementAdminRoutes(r, run, mailer, publicAppUrl);
+  discountAdminRoutes(r, run);
 
   return r;
 }

@@ -49,6 +49,30 @@ export interface MonthCounts {
 
 export type LineKind = "licence" | "minutes" | "home" | "discount" | "minimum";
 
+/** The charge a clinic's discount applies to; "total" is the whole statement. */
+export type DiscountTarget = "licence" | "minutes" | "home" | "total";
+/** A percentage off, a fixed amount off each month, or units that cost nothing (minutes, therapists, at-home accounts). */
+export type DiscountForm = "percent" | "amount" | "free_units";
+
+/**
+ * A discount given to one clinic for the month being calculated (clinic discounts design, 2026-12-13).
+ * `value` is a percentage (0–100, up to two decimals), whole cents, or a whole number of units, by `form`.
+ */
+export interface Discount {
+  id?: string;
+  applies_to: DiscountTarget;
+  form: DiscountForm;
+  value: number;
+  /** What the clinic reads on the statement. */
+  label: string;
+  /** For a discount with a set length: which of its months this is (1-based) and how many there are. */
+  month_index?: number;
+  month_count?: number;
+}
+
+/** What a discount line says about the clinic discount it came from. */
+export type DiscountInfo = Discount;
+
 export interface StatementLine {
   kind: LineKind;
   quantity: number;
@@ -58,6 +82,8 @@ export interface StatementLine {
   from_minute?: number;
   to_minute?: number;
   amount_cents: number;
+  /** discount lines that come from a clinic's discount (absent on the package's own percentage). */
+  discount?: DiscountInfo;
 }
 
 export interface Statement {
@@ -115,14 +141,72 @@ export function minuteLines(p: Pick<PriceList, "steps" | "step_logic" | "include
   return lines;
 }
 
-/** The whole statement: licence, minute steps, at-home accounts, then the optional discount and minimum. */
-export function statement(p: PriceList, c: MonthCounts): Statement {
+/** Why a clinic discount cannot be used; empty when it is fine. Codes, so the UI can word them. */
+export function discountErrors(d: Pick<Discount, "applies_to" | "form" | "value">): string[] {
+  const errs: string[] = [];
+  if (!["licence", "minutes", "home", "total"].includes(d.applies_to)) errs.push("target_invalid");
+  if (!["percent", "amount", "free_units"].includes(d.form)) errs.push("form_invalid");
+  if (d.form === "free_units" && d.applies_to === "total") errs.push("free_units_on_total");
+  const v = d.value;
+  if (typeof v !== "number" || !Number.isFinite(v) || v <= 0) errs.push("value_invalid");
+  else if (d.form === "percent" && (v > 100 || Math.round(v * 100) !== v * 100)) errs.push("value_invalid");
+  else if (d.form !== "percent" && !Number.isInteger(v)) errs.push("value_invalid");
+  return [...new Set(errs)];
+}
+
+/** A percentage (up to two decimals) of an amount in cents, rounded to the cent half up, in whole numbers only. */
+const percentOf = (cents: number, percent: number): number => Math.floor((cents * Math.round(percent * 100) + 5000) / 10000);
+
+/** What the first `free` chargeable minutes of the month cost: the dearest minutes in stepped prices. */
+function firstMinutesCost(p: Pick<PriceList, "steps" | "step_logic" | "included_minutes">, minutes: number, free: number): number {
+  const charged = Math.max(0, Math.floor(minutes) - (p.included_minutes ?? 0));
+  const n = Math.min(charged, free);
+  if (n <= 0 || p.steps.length === 0) return 0;
+  if (p.step_logic === "volume") {
+    // Every minute has the one price the month's total reached.
+    const reached = [...p.steps].reverse().find((s) => s.from_minute <= charged) ?? p.steps[0]!;
+    return centsOf(n * reached.mills_per_minute);
+  }
+  return minuteLines({ steps: p.steps, step_logic: "graduated" }, n).reduce((sum, l) => sum + l.amount_cents, 0);
+}
+
+/**
+ * The whole statement. In order: each charge (licences, minute steps, at-home accounts) with the clinic's discount on
+ * it directly underneath; the package's own percentage; the clinic's discount on the whole statement; the package's
+ * minimum. A discount never takes off more than the charge it applies to, and a discount that takes nothing off
+ * leaves no line.
+ */
+export function statement(p: PriceList, c: MonthCounts, discounts: readonly Discount[] = []): Statement {
   const lines: StatementLine[] = [];
   const therapists = Math.max(0, Math.floor(c.therapists));
   const home = Math.max(0, Math.floor(c.home_accounts));
-  if (therapists > 0) lines.push({ kind: "licence", quantity: therapists, unit: p.licence_cents, amount_cents: therapists * p.licence_cents });
-  lines.push(...minuteLines(p, c.minutes));
-  if (home > 0) lines.push({ kind: "home", quantity: home, unit: p.home_cents, amount_cents: home * p.home_cents });
+
+  /** Adds the clinic's discounts on one charge, given what that charge came to and what its free units are worth. */
+  const discountOn = (target: DiscountTarget, charge: number, freeWorth: (units: number) => number) => {
+    let left = charge;
+    for (const d of discounts) {
+      if (d.applies_to !== target || left <= 0 || discountErrors(d).length) continue;
+      const wanted = d.form === "percent" ? percentOf(left, d.value) : d.form === "amount" ? d.value : freeWorth(d.value);
+      const off = Math.min(left, Math.max(0, wanted));
+      if (off <= 0) continue;
+      lines.push({ kind: "discount", quantity: d.value, amount_cents: -off, discount: { ...d } });
+      left -= off;
+    }
+  };
+
+  if (therapists > 0) {
+    lines.push({ kind: "licence", quantity: therapists, unit: p.licence_cents, amount_cents: therapists * p.licence_cents });
+    discountOn("licence", therapists * p.licence_cents, (n) => Math.min(n, therapists) * p.licence_cents);
+  }
+  const minutes = minuteLines(p, c.minutes);
+  if (minutes.length) {
+    lines.push(...minutes);
+    discountOn("minutes", minutes.reduce((sum, l) => sum + l.amount_cents, 0), (n) => firstMinutesCost(p, c.minutes, n));
+  }
+  if (home > 0) {
+    lines.push({ kind: "home", quantity: home, unit: p.home_cents, amount_cents: home * p.home_cents });
+    discountOn("home", home * p.home_cents, (n) => Math.min(n, home) * p.home_cents);
+  }
   let total = lines.reduce((sum, l) => sum + l.amount_cents, 0);
   if (p.discount_percent && total > 0) {
     const off = Math.round((total * p.discount_percent) / 100);
@@ -131,11 +215,21 @@ export function statement(p: PriceList, c: MonthCounts): Statement {
       total -= off;
     }
   }
+  if (total > 0) {
+    const before = lines.length;
+    discountOn("total", total, () => 0);
+    for (const l of lines.slice(before)) total += l.amount_cents;
+  }
   if (p.minimum_cents !== undefined && total < p.minimum_cents) {
     lines.push({ kind: "minimum", quantity: 1, amount_cents: p.minimum_cents - total });
     total = p.minimum_cents;
   }
   return { lines, total_cents: total };
+}
+
+/** How much the clinic's discounts took off a statement, in cents (a positive number). */
+export function discountTotal(lines: readonly StatementLine[]): number {
+  return -lines.reduce((sum, l) => sum + (l.kind === "discount" && l.discount ? l.amount_cents : 0), 0);
 }
 
 /** Where the month stands in the steps: the current price and how many minutes remain until the next, cheaper step. */
