@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { PrefsProvider } from "../src/i18n/index.tsx";
-import { canFullscreen, enterFullscreen, exitFullscreen, isFullscreen } from "../src/session/fullscreen.ts";
+import { canFullscreen, enterFullscreen, exitFullscreen, isFullscreen, leavePlayerFullscreen } from "../src/session/fullscreen.ts";
 import { FullscreenButton } from "../src/session/SessionPage.tsx";
 
 /** A browser that goes full screen when asked, and reports it the way browsers do. */
@@ -71,5 +71,24 @@ describe("full screen during a session", () => {
     // Escape: the browser leaves full screen by itself and says so.
     b.escape();
     expect(screen.getByRole("button", { name: "Full screen" })).toBeTruthy();
+  });
+
+  it("when a video ends in the player's own full screen, it steps back to the page so Continue can be seen", async () => {
+    // The page is full screen and the video was put on top of it with the player's own button.
+    const video = document.createElement("video");
+    const stack: Element[] = [document.documentElement, video];
+    const exit = vi.fn(async () => void stack.pop());
+    Object.defineProperty(document, "fullscreenElement", { configurable: true, get: () => stack.at(-1) ?? null });
+    Object.defineProperty(document, "exitFullscreen", { configurable: true, value: exit });
+    await leavePlayerFullscreen(video);
+    expect(exit).toHaveBeenCalledTimes(1);
+    expect(document.fullscreenElement).toBe(document.documentElement);
+    // The page's own full screen is left alone.
+    await leavePlayerFullscreen(video);
+    expect(exit).toHaveBeenCalledTimes(1);
+    // iPhone: the system player is closed.
+    const phone = Object.assign(document.createElement("video"), { webkitDisplayingFullscreen: true, webkitExitFullscreen: vi.fn() });
+    await leavePlayerFullscreen(phone);
+    expect(phone.webkitExitFullscreen).toHaveBeenCalledTimes(1);
   });
 });

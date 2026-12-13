@@ -7,6 +7,7 @@
 import { useEffect, useRef, useState } from "react";
 import { CloudOff, Play } from "lucide-react";
 import type { LaunchVideoStep, VideoViewInput } from "@emb/contracts";
+import { enterFullscreen, leavePlayerFullscreen } from "./fullscreen.ts";
 import { Alert, Button } from "@emb/ui";
 import { useT } from "../i18n/index.tsx";
 import { uuidv7 } from "../lib/ids.ts";
@@ -111,6 +112,13 @@ export function VideoStep({
     return () => window.clearInterval(tick);
   }, [v.source, offline]);
 
+  // Continue is drawn over the video. If the player was put in its own full screen (its button, where the browser
+  // shows one), the video alone fills the screen and Continue would be hidden: step back to the page as soon as
+  // there is something to press.
+  useEffect(() => {
+    if (canContinue) void leavePlayerFullscreen(videoRef.current);
+  }, [canContinue]);
+
   const finish = () => {
     const outcome = viewOutcome({ source: v.source, ended, watchedS: watched.current, durationS: v.duration_s });
     onDone({
@@ -128,7 +136,9 @@ export function VideoStep({
   if (finishRef) finishRef.current = finish;
 
   return (
-    <div className="videostep">
+    // Any press on the video brings the page back to full screen when it is not (the browser allows it only in
+    // answer to a press).
+    <div className="videostep" onPointerDownCapture={() => void enterFullscreen()}>
       <h1 className="videostep__title">{v.title}</h1>
       <div className="videostep__stage">
         {v.source === "upload" && v.file_url ? (

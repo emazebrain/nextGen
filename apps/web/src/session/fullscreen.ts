@@ -53,6 +53,29 @@ export async function exitFullscreen(): Promise<void> {
   }
 }
 
+/**
+ * A video player has a full-screen button of its own in some browsers, and it shows the video alone: whatever the
+ * page draws over the video (Continue, when it ends) is hidden. This leaves the player's own full screen and nothing
+ * else: if the page was full screen underneath, it still is. Never throws.
+ */
+export async function leavePlayerFullscreen(video: HTMLVideoElement | null): Promise<void> {
+  const d = doc();
+  if (!d) return;
+  const el = d.fullscreenElement ?? d.webkitFullscreenElement ?? null;
+  try {
+    // Full screen on something other than the page itself: one step back returns to the page.
+    if (el && el !== d.documentElement) {
+      if (typeof d.exitFullscreen === "function") await d.exitFullscreen();
+      else await d.webkitExitFullscreen?.();
+    }
+    // iPhone and iPad play a video in the system's own player, outside the page.
+    const v = video as (HTMLVideoElement & { webkitDisplayingFullscreen?: boolean; webkitExitFullscreen?: () => void }) | null;
+    if (v?.webkitDisplayingFullscreen) v.webkitExitFullscreen?.();
+  } catch {
+    // Already left: nothing to do.
+  }
+}
+
 /** Whether the page is full screen right now, kept up to date (Escape, F11 and the buttons all report here). */
 export function useFullscreen(): boolean {
   const [on, setOn] = useState(isFullscreen);
