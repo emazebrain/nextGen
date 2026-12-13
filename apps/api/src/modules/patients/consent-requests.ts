@@ -45,7 +45,7 @@ export function registerConsentRequestRoutes(
     const result = await run(c, async (db) => {
       // Verify patient exists (separate from clinic to avoid RLS JOIN issues)
       const { rows: patients } = await db.query(
-        `SELECT id, clinic_id FROM app.patient WHERE id = $1 AND deleted_at IS NULL`,
+        `SELECT id, clinic_id, needs_guardian FROM app.patient WHERE id = $1 AND deleted_at IS NULL`,
         [id],
       );
       if (!patients[0]) {
@@ -53,6 +53,8 @@ export function registerConsentRequestRoutes(
         return { error: "not_found" as const };
       }
       const { clinic_id } = patients[0];
+      // An adult who answers for themself is the only one asked; a patient who needs a guardian is never asked (ADR 0043).
+      if (!patients[0].needs_guardian !== !!input.to_patient) return { error: (patients[0].needs_guardian ? "guardian_required" : "patient_signs") as "guardian_required" | "patient_signs" };
       // Fetch clinic name separately (uses its own RLS policies incl. admin)
       const { rows: clinics } = await db.query(
         `SELECT name FROM app.clinic WHERE id = $1`,
@@ -68,6 +70,26 @@ export function registerConsentRequestRoutes(
       );
 
       const requests: ConsentRequestView[] = [];
+
+      if (input.to_patient) {
+        const own = (
+          await db.query<{ id: string; full_name: string; email: string | null; phone: string | null; preferred_locale: string }>(
+            `SELECT g.id, g.full_name, g.email, g.phone, g.preferred_locale FROM app.guardian g JOIN app.guardian_patient gp ON gp.guardian_id = g.id
+              WHERE gp.patient_id = $1 AND gp.relationship = 'self' AND g.deleted_at IS NULL`,
+            [id],
+          )
+        ).rows[0];
+        if (!own?.email) return { error: "patient_email_required" as const };
+        const reqId = uuidv7();
+        const token = uuidv7();
+        await db.query(
+          `INSERT INTO app.consent_request (id, patient_id, guardian_id, clinic_id, token, guardian_email, guardian_name, guardian_phone, created_by)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+          [reqId, id, own.id, clinic_id, token, own.email, own.full_name, own.phone, me],
+        );
+        requests.push({ id: reqId, guardian_id: own.id, guardian_name: own.full_name, guardian_email: own.email, status: "pending", sent_at: new Date().toISOString(), completed_at: null });
+        void mailer.sendConsentRequest(own.email, clinic_name, `${baseUrl}/consent/${token}`, own.preferred_locale, true);
+      }
 
       for (const g of input.guardians) {
         // The same person is never added twice: a guardian of this child with this email address is reused
@@ -122,7 +144,7 @@ export function registerConsentRequestRoutes(
       return { requests, clinic_name };
     });
 
-    if ("error" in result) return notFound(c);
+    if ("error" in result) return result.error === "not_found" ? notFound(c) : c.json({ error: result.error }, 422);
     return c.json({ consent_requests: result.requests }, 201);
   });
 
@@ -156,7 +178,8 @@ export function registerConsentRequestRoutes(
     if (!UUID.test(id) || !UUID.test(rid)) return notFound(c);
     const result = await run(c, async (db) => {
       const { rows } = await db.query(
-        `SELECT cr.token, cr.guardian_email, cr.guardian_name, cl.name AS clinic_name, g.preferred_locale
+        `SELECT cr.token, cr.guardian_email, cr.guardian_name, cl.name AS clinic_name, g.preferred_locale,
+                EXISTS (SELECT 1 FROM app.guardian_patient gp WHERE gp.guardian_id = cr.guardian_id AND gp.patient_id = cr.patient_id AND gp.relationship = 'self') AS is_self
            FROM app.consent_request cr
            JOIN app.clinic cl ON cl.id = cr.clinic_id
            JOIN app.guardian g ON g.id = cr.guardian_id
@@ -170,7 +193,7 @@ export function registerConsentRequestRoutes(
     });
     if (!result) return notFound(c);
     const consentUrl = `${baseUrl}/consent/${result.token}`;
-    void mailer.sendConsentRequest(result.guardian_email, result.clinic_name, consentUrl, result.preferred_locale);
+    void mailer.sendConsentRequest(result.guardian_email, result.clinic_name, consentUrl, result.preferred_locale, result.is_self);
     return c.json({ ok: true });
   });
 

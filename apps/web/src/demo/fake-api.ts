@@ -15,7 +15,7 @@
  */
 import { syntheticGuardian, syntheticPatients } from "@emb/db/synthetic";
 import { decide, type Rule } from "@emb/progression";
-import { ageBand, isVideoStep, regionCatalog, resolveRegion, scheduleDates, seededIndex } from "@emb/contracts";
+import { ageBand, isAdult, isVideoStep, regionCatalog, resolveRegion, scheduleDates, seededIndex } from "@emb/contracts";
 import { demoRegions } from "./regions.ts";
 import { timerPositionFor, timerShown } from "@emb/session-rules";
 import type {
@@ -49,8 +49,10 @@ const CLINIC_A = "0192f3a0-0000-7000-8000-00000000c11a";
 const CLINIC_B = "0192f3a0-0000-7000-8000-00000000c11b";
 
 type Auth = { email: string | null; name: string; mfa: boolean; stage: "out" | "pending_2fa" | "in" };
-interface Patient extends Omit<PatientDetail, "can_play" | "guardians" | "consents" | "care_team" | "consent_requests" | "consent_all_guardians" | "work_side"> {
+interface Patient extends Omit<PatientDetail, "can_play" | "guardians" | "consents" | "care_team" | "consent_requests" | "consent_all_guardians" | "work_side" | "needs_guardian" | "is_adult" | "email"> {
   consent_all_guardians?: boolean;
+  /** Absent = a guardian is needed (every seeded patient). */
+  needs_guardian?: boolean;
   work_side?: "left" | "right" | null;
   guardianIds: string[];
   legal: Record<string, boolean>;
@@ -569,12 +571,32 @@ const consentCurrent = (db: Db, pid: string) => {
 };
 const canPlay = (db: Db, p: Patient) => p.status === "active" && !p.archived && consentCurrent(db, p.id).get("treatment")?.decision === "granted";
 
+/** The patient's own record among the guardians: made on first use, brought up to date afterwards. */
+function setOwn(db: Db, p: Patient, email: string | null) {
+  p.needs_guardian = false;
+  const full_name = `${p.given_name} ${p.family_name}`;
+  const own = db.guardians.find((g) => p.guardianIds.includes(g.id) && p.relationship[g.id] === "self");
+  if (own) {
+    own.full_name = full_name;
+    if (email) own.email = email;
+    return;
+  }
+  const gid = uid();
+  db.guardians.push({ id: gid, full_name, email, phone: null, address: null, preferred_locale: p.preferred_locale, has_portal_account: false });
+  p.guardianIds.push(gid);
+  p.legal[gid] = true;
+  p.relationship[gid] = "self";
+}
+
 function detail(db: Db, p: Patient): PatientDetail {
   const { guardianIds, legal, relationship, ...rest } = p;
   return {
     ...rest,
     can_play: canPlay(db, p),
     consent_all_guardians: p.consent_all_guardians ?? false,
+    needs_guardian: p.needs_guardian ?? true,
+    is_adult: isAdult(p.date_of_birth),
+    email: db.guardians.find((g) => guardianIds.includes(g.id) && relationship[g.id] === "self")?.email ?? null,
     work_side: p.work_side ?? null,
     care_team: [{ user_id: ME, full_name: "Yael Bar", role: "primary" }],
     guardians: guardianIds
@@ -855,6 +877,8 @@ async function handle(path: string, method: string, q: URLSearchParams, body: Re
         legal: {},
         relationship: {},
       });
+      // An adult who answers for themself gets a record of their own among the guardians (ADR 0043).
+      if (body.needs_guardian === false) setOwn(db, db.patients.at(-1)!, String(body.email ?? ""));
       return done(json({ id }, 201));
     }
     const clinic = q.get("clinic");
@@ -878,6 +902,8 @@ async function handle(path: string, method: string, q: URLSearchParams, body: Re
         for (const k of ["given_name", "family_name", "date_of_birth", "preferred_locale", "sex", "handedness", "alert", "colour_vision_deficiency", "consent_all_guardians", "work_side"] as const) {
           if (k in body) (p as unknown as Record<string, unknown>)[k] = body[k] === "" ? null : body[k];
         }
+        if (body.needs_guardian === false) setOwn(db, p, typeof body.email === "string" ? body.email : null);
+        else if (body.needs_guardian === true) p.needs_guardian = true;
         return done(json({ patient: detail(db, p) }));
       }
       return json({ patient: detail(db, p) });

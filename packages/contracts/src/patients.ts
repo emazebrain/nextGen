@@ -19,6 +19,15 @@ export type Locale = (typeof LOCALES)[number];
 export type ConsentPurpose = (typeof CONSENT_PURPOSES)[number];
 export type PatientStatus = (typeof PATIENT_STATUSES)[number];
 export type Relationship = (typeof RELATIONSHIPS)[number];
+/** The patient's own record among the guardians: an adult who answers for themself (ADR 0043). Never chosen in a form. */
+export const SELF = "self" as const;
+
+/** 18 or over on a given day ("YYYY-MM-DD", default today): old enough to answer for themself. */
+export function isAdult(dateOfBirth: string, today: string = new Date().toLocaleDateString("en-CA")): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateOfBirth);
+  if (!m) return false;
+  return `${Number(m[1]) + 18}-${m[2]}-${m[3]}` <= today;
+}
 
 const name = z.string().trim().min(1).max(100);
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -32,6 +41,15 @@ export const dateOfBirth = isoDate.refine((s) => {
   const now = new Date();
   return valid && dt.getTime() <= now.getTime() && y >= now.getUTCFullYear() - 120;
 }, "invalid_date_of_birth");
+
+const emailEarly = z.string().trim().max(254).regex(/^[^@\s]+@[^@\s]+\.[^@\s]+$/, "invalid_email");
+/** For a patient aged 18 or over (ADR 0043). */
+const adultFields = {
+  /** A legal guardian approves and signs in for the patient. Always true under 18; an adult's default is false. */
+  needs_guardian: z.boolean().optional(),
+  /** The patient's own email address: how they are asked to consent and how they sign in. Required when no guardian is needed. */
+  email: emailEarly.nullable().optional(),
+};
 
 const patientFields = {
   given_name: name,
@@ -49,6 +67,7 @@ export const createPatient = z.object({
   ...patientFields,
   /** Primary therapist. Defaults to the creator; only managers may choose someone else. */
   therapist_id: uuid.optional(),
+  ...adultFields,
   /** Set after the user has seen the duplicate warning and chose to continue. */
   allow_duplicate: z.boolean().optional(),
 });
@@ -69,6 +88,7 @@ export const updatePatient = z
     work_side: z.enum(["left", "right"]).nullable(),
     /** Every legal guardian must consent before sessions can start; off means one is enough (ADR 0037). */
     consent_all_guardians: z.boolean(),
+    ...adultFields,
   })
   .partial();
 export type UpdatePatient = z.infer<typeof updatePatient>;
@@ -99,10 +119,13 @@ const consentGuardianEntry = z.object({
   preferred_locale: z.enum(LOCALES),
 });
 
-/** Request consent via email: 1 or 2 guardians. */
-export const requestConsent = z.object({
-  guardians: z.array(consentGuardianEntry).min(1).max(2),
-});
+/** Request consent via email: 1 or 2 guardians, or the patient themself when they need no guardian (ADR 0043). */
+export const requestConsent = z
+  .object({
+    guardians: z.array(consentGuardianEntry).max(2).default([]),
+    to_patient: z.boolean().optional(),
+  })
+  .refine((v) => (v.to_patient ? v.guardians.length === 0 : v.guardians.length >= 1), "no_recipient");
 export type RequestConsent = z.infer<typeof requestConsent>;
 
 /** Submit consent from the public page (guardian signs). */
@@ -144,7 +167,8 @@ export interface PatientListItem {
 export interface GuardianView {
   id: string;
   full_name: string;
-  relationship: Relationship;
+  /** "self": this is the patient's own record (an adult who answers for themself). */
+  relationship: Relationship | typeof SELF;
   is_legal_guardian: boolean;
   email: string | null;
   phone: string | null;
@@ -181,6 +205,12 @@ export interface PatientDetail {
   can_play: boolean;
   /** Every legal guardian must consent before sessions can start; false means one is enough. */
   consent_all_guardians: boolean;
+  /** A legal guardian approves and signs in for the patient; false: an adult patient does so themself (ADR 0043). */
+  needs_guardian: boolean;
+  /** 18 or over today, by the clinic's calendar. */
+  is_adult: boolean;
+  /** The patient's own email address, when they answer for themself. */
+  email: string | null;
   /** The side of the brain this child's sessions work on; tones and music follow it. Null = not chosen. */
   work_side: "left" | "right" | null;
   care_team: Array<{ user_id: string; full_name: string; role: "primary" | "secondary" | "assistant" }>;
@@ -205,6 +235,8 @@ export interface PublicConsentData {
   patient_first_name: string;
   guardian_name: string;
   guardian_email: string;
+  /** The person asked to sign is the patient (an adult who answers for themself). */
+  is_self: boolean;
   locale: Locale;
   policy_version: string;
   purposes: typeof CONSENT_PURPOSES;

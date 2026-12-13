@@ -61,6 +61,8 @@ export interface Mailer {
     clinicName: string,
     consentUrl: string,
     locale: string,
+    /** The person asked is the patient (an adult who answers for themself), not a guardian. */
+    forSelf?: boolean,
   ): Promise<boolean>;
   sendPasswordReset(
     to: string,
@@ -167,7 +169,7 @@ export function createMailer(env: MailerConfig): Mailer {
       }
     },
 
-    async sendConsentRequest(to, clinicName, consentUrl, _locale) {
+    async sendConsentRequest(to, clinicName, consentUrl, _locale, forSelf = false) {
       try {
         const res = await fetch(RESEND_API_URL, {
           method: "POST",
@@ -178,9 +180,9 @@ export function createMailer(env: MailerConfig): Mailer {
           body: JSON.stringify({
             from,
             to: [to],
-            subject: "Consent requested for your child's activities",
-            text: consentRequestText(clinicName, consentUrl),
-            html: consentRequestHtml(clinicName, consentUrl),
+            subject: forSelf ? "Consent requested for your activities" : "Consent requested for your child's activities",
+            text: consentRequestText(clinicName, consentUrl, forSelf),
+            html: consentRequestHtml(clinicName, consentUrl, forSelf),
           }),
         });
         if (!res.ok) {
@@ -347,11 +349,14 @@ function escapeHtml(s: string): string {
 // Consent request email templates — NO patient data (spec §Email, HIPAA safe harbor)
 // ---------------------------------------------------------------------------
 
-function consentRequestText(clinicName: string, consentUrl: string): string {
+/** Whose participation the consent is for: the reader's own, or their child's. Says nothing about the patient. */
+const consentWhose = (forSelf: boolean) => (forSelf ? "your participation" : "your child's participation");
+
+function consentRequestText(clinicName: string, consentUrl: string, forSelf = false): string {
   return [
     "Hello,",
     "",
-    `You have been asked to provide consent for your child's participation in game-based activities at ${clinicName}.`,
+    `You have been asked to provide consent for ${consentWhose(forSelf)} in game-based activities at ${clinicName}.`,
     "",
     "Please open the link below to review and sign the consent form:",
     consentUrl,
@@ -362,7 +367,7 @@ function consentRequestText(clinicName: string, consentUrl: string): string {
   ].join("\n");
 }
 
-function consentRequestHtml(clinicName: string, consentUrl: string): string {
+function consentRequestHtml(clinicName: string, consentUrl: string, forSelf = false): string {
   return `<!DOCTYPE html>
 <html dir="ltr" lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
@@ -371,7 +376,7 @@ function consentRequestHtml(clinicName: string, consentUrl: string): string {
 <tr><td>
   <h1 style="font-size:20px;margin:0 0 16px">eMazeBrain — Consent Request</h1>
   <p style="font-size:15px;line-height:1.5;color:#333">Hello,</p>
-  <p style="font-size:15px;line-height:1.5;color:#333">You have been asked to provide consent for your child's participation in game-based activities at <strong>${escapeHtml(clinicName)}</strong>.</p>
+  <p style="font-size:15px;line-height:1.5;color:#333">You have been asked to provide consent for ${consentWhose(forSelf)} in game-based activities at <strong>${escapeHtml(clinicName)}</strong>.</p>
   <p style="font-size:15px;line-height:1.5;color:#333">Please review and sign the consent form:</p>
   <p style="text-align:center;margin:24px 0"><a href="${escapeHtml(consentUrl)}" style="display:inline-block;padding:12px 24px;background:#2563eb;color:#fff;text-decoration:none;border-radius:6px;font-size:15px">Review &amp; Sign Consent</a></p>
   <p style="font-size:13px;color:#666">If you did not expect this email, you can safely ignore it.</p>
