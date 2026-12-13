@@ -12,7 +12,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { useIntl } from "react-intl";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, CircleCheck, CloudOff, Hand, Lock, Minus, Play, RotateCw, SkipForward, Square } from "lucide-react";
+import { ArrowDown, ArrowUp, CircleCheck, CloudOff, Hand, Lock, Maximize, Minus, Play, RotateCw, SkipForward, Square } from "lucide-react";
 import type { LaunchGameStep, LaunchPackage, LaunchStep, LaunchVideoStep, OfflineBundle, SessionPackage, VideoViewInput } from "@emb/contracts";
 import type { HostToFrame, LaunchParams, ResultEnvelope } from "@emb/game-runtime/protocol";
 import { Alert, Button, Card, Chip, Logo, MazeLoader, TextField } from "@emb/ui";
@@ -33,6 +33,7 @@ import { VideoStep, viewSummary } from "./VideoStep.tsx";
 import { launchFromPackage, type SessionPoint } from "./package.ts";
 import { preflight, type Preflight } from "./preflight.ts";
 import { TonePlayer } from "./TonePlayer.ts";
+import { canFullscreen, enterFullscreen, exitFullscreen, useFullscreen } from "./fullscreen.ts";
 import { MusicPlayer } from "./music/MusicPlayer.ts";
 import { pickTune, type Side } from "./music/tunes.ts";
 import { useOptionalDevice } from "../device/session.tsx";
@@ -64,6 +65,8 @@ interface OfflineStart {
 }
 
 export function SessionPage() {
+  // Whatever happened on this screen, leaving it leaves full screen.
+  useEffect(() => () => void exitFullscreen(), []);
   const t = useT();
   const { plannedSessionId = "" } = useParams();
   const location = useLocation();
@@ -331,8 +334,29 @@ function Runner({ pkg, space = null, fromParent = false }: { pkg: LaunchPackage;
 
   const next = (i: number) => setPhase(i < queue.length ? { k: "between", i } : { k: "finished" });
 
+  // Full screen from the first step to the last, as with F11: nothing but the activity on the screen. It is asked for
+  // from the buttons that start the session and each step (a browser only allows it in answer to a press); here it
+  // is asked once more as a step opens, which works when the press was a moment ago (a session started from the
+  // home screens) and is quietly refused otherwise. It ends with the session: on the therapist's summary, and when
+  // this screen is left.
+  const immersive = phase.k === "play" || phase.k === "between" || phase.k === "finished";
+  useEffect(() => {
+    if (phase.k === "play") void enterFullscreen();
+    if (!immersive) void exitFullscreen();
+  }, [phase.k, immersive]);
+  useEffect(() => () => void exitFullscreen(), []);
+
   if (phase.k === "handoff") {
-    return <Handoff pkg={pkg} games={queue.map((s) => (s.kind === "video" ? `▶ ${stepName(s)}` : stepName(s)))} onStart={() => setPhase({ k: "play", i: 0 })} backUrl={backUrl} />;
+    return (
+      <Handoff
+        pkg={pkg} games={queue.map((s) => (s.kind === "video" ? `▶ ${stepName(s)}` : stepName(s)))} 
+        onStart={() => {
+          void enterFullscreen();
+          setPhase({ k: "play", i: 0 });
+        }}
+        backUrl={backUrl}
+      />
+    );
   }
   if (phase.k === "play") {
     const step = queue[phase.i]!;
@@ -510,6 +534,7 @@ function PlayStep({ step, name, onResult, onDone }: { step: LaunchGameStep; name
           setFailed(true);
         }}
       />
+      <FullscreenButton />
       <LongPress label={t("run.controls")} onTrigger={openControls} />
       {controls !== "closed" && (
         <div className="run-overlay" role="dialog" aria-modal="true" aria-labelledby="run-controls-title">
@@ -564,6 +589,7 @@ function VideoPlay({ step, plannedSessionId, onView, onDone }: { step: LaunchVid
           onDone(how.current);
         }}
       />
+      <FullscreenButton />
       <LongPress label={t("run.controls")} onTrigger={() => setControls(pinGate ? "pin" : "menu")} />
       {controls !== "closed" && (
         <div className="run-overlay" role="dialog" aria-modal="true" aria-labelledby="run-controls-title">
@@ -592,6 +618,22 @@ function VideoPlay({ step, plannedSessionId, onView, onDone }: { step: LaunchVid
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * Back to full screen, shown on a game or a video only while the page is not full screen (after Escape, or when the
+ * browser did not allow it on its own). Nothing where the browser has no full screen.
+ */
+export function FullscreenButton() {
+  const t = useT();
+  const on = useFullscreen();
+  if (on || !canFullscreen()) return null;
+  return (
+    <button type="button" className="run-fullscreen" onClick={() => void enterFullscreen()}>
+      <Maximize size={16} aria-hidden="true" />
+      <span>{t("run.fullscreen")}</span>
+    </button>
   );
 }
 
@@ -653,7 +695,14 @@ function Between({ name, n, total, onGo }: { name: string; n: number; total: num
           <p className="run-count emb-tnum" aria-live="polite">
             {left}
           </p>
-          <Button size="lg" icon={<Play size={20} aria-hidden="true" />} onClick={onGo}>
+          <Button
+            size="lg"
+            icon={<Play size={20} aria-hidden="true" />}
+            onClick={() => {
+              void enterFullscreen();
+              onGo();
+            }}
+          >
             {t("run.between.go")}
           </Button>
         </div>

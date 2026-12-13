@@ -5210,3 +5210,40 @@ a.gamecard:hover {
   .sortslips__row { grid-template-columns: minmax(0, 1fr) auto; }
   .sortslips__bar { grid-column: 1 / -1; grid-row: 2; }
 }
+
+/* Back to full screen, on a game or a video that is not full screen (session/fullscreen.ts). Bottom centre on a
+   game: games keep the timer, the lives and pause along the top and their own buttons in the bottom corners. */
+.run-fullscreen {
+  position: fixed;
+  z-index: 2;
+  inset-block-end: calc(10px + env(safe-area-inset-bottom, 0px));
+  inset-inline: 0;
+  margin-inline: auto;
+  inline-size: fit-content;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: var(--target-min);
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: 999px;
+  background: rgb(17 24 39 / 0.72);
+  color: #ffffff;
+  font: inherit;
+  font-size: var(--text-14);
+  font-weight: 600;
+  cursor: pointer;
+}
+.run-fullscreen:hover {
+  background: rgb(17 24 39 / 0.9);
+}
+.run-fullscreen:focus-visible {
+  outline: 3px solid var(--focus-ring, #ffffff);
+  outline-offset: 2px;
+}
+/* On a video the bottom belongs to the player's controls and Continue: the top corner at the end side instead. */
+.playscreen--video .run-fullscreen {
+  inset-block: calc(8px + env(safe-area-inset-top, 0px)) auto;
+  inset-inline: auto calc(8px + env(safe-area-inset-right, 0px));
+  margin-inline: 0;
+}

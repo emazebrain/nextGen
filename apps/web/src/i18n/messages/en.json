@@ -668,6 +668,7 @@
   "run.handoff.body": "When you press Start, hand the tablet over. To skip a game or stop, press and hold the lock in the corner, then enter your PIN.",
   "run.start": "Start",
   "run.controls": "Therapist controls",
+  "run.fullscreen": "Full screen",
   "run.resume": "Back to the game",
   "run.skip": "Skip to the next game",
   "run.end": "End the session",

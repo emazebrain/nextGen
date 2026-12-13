@@ -13,6 +13,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "../../api/http.ts";
 import { useLaunchHomeSession, useSkipHomeSession, type HomePlannedSession } from "../../api/parent.ts";
 import { SessionItems } from "../sessionItems.tsx";
+import { enterFullscreen, exitFullscreen } from "../../session/fullscreen.ts";
 
 /** Today in the family's own time zone ("YYYY-MM-DD"), not UTC: before 02:00 in Israel the two differ. */
 export const localToday = () => new Date().toLocaleDateString("en-CA");
@@ -29,10 +30,13 @@ export function useStartHomeSession(childId: string) {
   const start = async (sessionId: string) => {
     setStarting(sessionId);
     setFailed(null);
+    // Asked for here, in answer to the press on Start: by the time the player opens the browser would refuse.
+    void enterFullscreen();
     try {
       const result = await launch.mutateAsync(sessionId);
       navigate(`/parent/session/${sessionId}`, { state: { launch: result.launch, fromParent: true } });
     } catch (err) {
+      void exitFullscreen();
       setStarting(null);
       setReason(err instanceof ApiError && err.code === "already_played" ? "alreadyPlayed" : "startFailed");
       setFailed(sessionId);

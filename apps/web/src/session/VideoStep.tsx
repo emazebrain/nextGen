@@ -140,6 +140,8 @@ export function VideoStep({
               className="videostep__video"
               src={src.url}
               controls
+              // The page itself is full screen during a session; the player's own full screen would cover Continue.
+              controlsList="nofullscreen"
               autoPlay
               playsInline
               preload="auto"
