@@ -1,6 +1,6 @@
 /** A parent is signed out after ten minutes without activity; playing counts as activity. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { renderHook } from "@testing-library/react";
+import { act, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, useLocation } from "react-router";
@@ -33,6 +33,9 @@ describe("parent inactivity sign-out", () => {
     expect(signOut).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(70_000);
     expect(signOut).toHaveBeenCalledTimes(1);
+    // The move to the sign-in page follows the sign-out a few turns later: give it those turns rather than assume
+    // they have already run (on a busy machine they had not).
+    for (let i = 0; i < 20 && h.result.current.pathname !== "/sign-in"; i++) await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
     expect(h.result.current.pathname + h.result.current.search).toBe("/sign-in?reason=idle");
   });
 
