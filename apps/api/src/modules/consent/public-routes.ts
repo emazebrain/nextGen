@@ -73,7 +73,8 @@ export function publicConsentRoutes(pool: pg.Pool) {
                 cr.guardian_name, cr.guardian_email, cr.guardian_phone, cr.created_by,
                 p.given_name AS patient_first_name,
                 cl.name AS clinic_name,
-                g.preferred_locale
+                g.preferred_locale,
+                EXISTS (SELECT 1 FROM app.guardian_patient gp WHERE gp.guardian_id = cr.guardian_id AND gp.patient_id = cr.patient_id AND gp.relationship = 'self') AS is_self
            FROM app.consent_request cr
            JOIN app.patient p ON p.id = cr.patient_id
            JOIN app.clinic cl ON cl.id = cr.clinic_id
@@ -94,6 +95,7 @@ export function publicConsentRoutes(pool: pg.Pool) {
         patient_first_name: req.patient_first_name,
         guardian_name: req.guardian_name,
         guardian_email: req.guardian_email,
+        is_self: req.is_self,
         locale: req.preferred_locale,
         policy_version: CONSENT_POLICY_VERSION,
         purposes: CONSENT_PURPOSES,

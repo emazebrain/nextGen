@@ -36,12 +36,46 @@ const emailTaken = async (db: pg.PoolClient, patientId: string, email: string, e
     )
   ).rows.length > 0;
 
+const selfOf = async (db: pg.PoolClient, patientId: string) =>
+  (
+    await db.query<{ id: string; email: string | null; user_id: string | null }>(
+      `SELECT g.id, g.email, g.user_id FROM app.guardian g JOIN app.guardian_patient gp ON gp.guardian_id = g.id
+        WHERE gp.patient_id = $1 AND gp.relationship = 'self' AND g.deleted_at IS NULL`,
+      [patientId],
+    )
+  ).rows[0] ?? null;
+
+/**
+ * An adult patient who answers for themself has a record of their own among the guardians (relationship 'self'):
+ * it carries the email address they are asked to consent at and sign in with (ADR 0043). Creates it, or brings its
+ * name and email up to date. "taken" when another guardian of the patient already uses the address.
+ */
+async function saveSelf(db: pg.PoolClient, patientId: string, email: string, by: string): Promise<"ok" | "taken"> {
+  const p = (await db.query<{ clinic_id: string; full_name: string; preferred_locale: string }>(`SELECT clinic_id, btrim(given_name || ' ' || family_name) AS full_name, preferred_locale FROM app.patient WHERE id = $1`, [patientId])).rows[0]!;
+  const own = await selfOf(db, patientId);
+  if (await emailTaken(db, patientId, email, own?.id ?? null)) return "taken";
+  if (own) {
+    // A new address is a new sign-in: the old account no longer opens this record.
+    const moved = (own.email ?? "").trim().toLowerCase() !== email.trim().toLowerCase();
+    await db.query(`UPDATE app.guardian SET full_name = $2, email = $3, preferred_locale = $4, user_id = CASE WHEN $5 THEN NULL ELSE user_id END WHERE id = $1`, [own.id, p.full_name, email, p.preferred_locale, moved]);
+    if (moved) await db.query(`UPDATE app.consent_request SET status = 'cancelled', cancelled_at = now() WHERE patient_id = $1 AND guardian_id = $2 AND status = 'pending'`, [patientId, own.id]);
+    return "ok";
+  }
+  const gid = uuidv7();
+  await db.query(`INSERT INTO app.guardian (id, clinic_id, full_name, email, preferred_locale, created_by) VALUES ($1,$2,$3,$4,$5,$6)`, [gid, p.clinic_id, p.full_name, email, p.preferred_locale, by]);
+  await db.query(`INSERT INTO app.guardian_patient (guardian_id, patient_id, relationship, is_legal_guardian) VALUES ($1,$2,'self',true)`, [gid, patientId]);
+  return "ok";
+}
+
 /** Loads everything the patient page shows. Returns null when the user can't see the patient. */
 export async function loadPatient(db: pg.PoolClient, id: string): Promise<PatientDetail | null> {
   const { rows } = await db.query(
     `SELECT id, clinic_id, given_name, family_name, to_char(date_of_birth, 'YYYY-MM-DD') AS date_of_birth,
             preferred_locale, status, sex, handedness, alert, colour_vision_deficiency,
             tones_enabled, tone_age_group, music_enabled, consent_all_guardians, work_side,
+            needs_guardian, app.is_adult(date_of_birth, clinic_id) AS is_adult,
+            (SELECT g.email FROM app.guardian g JOIN app.guardian_patient gp ON gp.guardian_id = g.id
+              WHERE gp.patient_id = patient.id AND gp.relationship = 'self' AND g.deleted_at IS NULL) AS email,
             deleted_at IS NOT NULL AS archived, app.patient_can_play(id) AS can_play
        FROM app.patient WHERE id = $1`,
     [id],
@@ -157,18 +191,26 @@ export function patientRoutes(pool: pg.Pool, mailer?: Mailer, publicAppUrl?: str
         ]);
         if (dup.rows[0]?.d) return { error: "possible_duplicate" as const };
       }
+      // Only an adult can answer for themself, and then their own email address is needed (ADR 0043).
+      const ownConsent = input.needs_guardian === false;
+      if (ownConsent) {
+        const adult = (await db.query<{ a: boolean }>(`SELECT app.is_adult($1::date, $2) AS a`, [input.date_of_birth, input.clinic_id])).rows[0]!.a;
+        if (!adult) return { error: "not_adult" as const };
+        if (!input.email) return { error: "patient_email_required" as const };
+      }
       const id = uuidv7();
       // No RETURNING: the creator can't see the row until the care team exists.
       await db.query(
-        `INSERT INTO app.patient (id, clinic_id, given_name, family_name, date_of_birth, preferred_locale, sex, handedness, alert, colour_vision_deficiency, created_by)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+        `INSERT INTO app.patient (id, clinic_id, given_name, family_name, date_of_birth, preferred_locale, sex, handedness, alert, colour_vision_deficiency, needs_guardian, created_by)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
         [id, input.clinic_id, input.given_name, input.family_name, input.date_of_birth, input.preferred_locale,
-         input.sex ?? null, input.handedness ?? null, input.alert || null, input.colour_vision_deficiency ?? false, me],
+         input.sex ?? null, input.handedness ?? null, input.alert || null, input.colour_vision_deficiency ?? false, !ownConsent, me],
       );
       await db.query(`INSERT INTO app.patient_care_team (patient_id, user_id, role) VALUES ($1,$2,'primary')`, [id, therapist]);
+      if (ownConsent) await saveSelf(db, id, input.email!, me);
       return { id };
     });
-    if ("error" in result) return c.json({ error: result.error }, result.error === "forbidden" ? 403 : 409);
+    if ("error" in result) return c.json({ error: result.error }, result.error === "forbidden" ? 403 : result.error === "not_adult" || result.error === "patient_email_required" ? 422 : 409);
     return c.json(result, 201);
   });
 
@@ -190,7 +232,23 @@ export function patientRoutes(pool: pg.Pool, mailer?: Mailer, publicAppUrl?: str
     const body = await parseBody(c, updatePatient);
     if (!body.ok) return body.response;
     const patch: Record<string, unknown> = { ...body.data };
+    // The patient's own email address is not a column: it lives on their own record among the guardians.
+    const ownEmail = body.data.email;
+    delete patch.email;
+    const me = c.get("user").id;
     const patient = await run(c, async (db) => {
+      const before = (await db.query<{ needs_guardian: boolean }>(`SELECT needs_guardian FROM app.patient WHERE id = $1 AND deleted_at IS NULL`, [id])).rows[0];
+      if (!before) return null;
+      const needs = body.data.needs_guardian ?? before.needs_guardian;
+      const own = await selfOf(db, id);
+      if (!needs) {
+        // Answering for themself: only an adult (with the date of birth as it will be), and an email address is needed.
+        const adult = (await db.query<{ a: boolean }>(`SELECT app.is_adult(COALESCE($2::date, date_of_birth), clinic_id) AS a FROM app.patient WHERE id = $1`, [id, body.data.date_of_birth ?? null])).rows[0]!.a;
+        if (!adult) return "not_adult" as const;
+        if (!(ownEmail ?? own?.email)) return "patient_email_required" as const;
+        // Checked before anything is written: a refusal must leave the record as it was.
+        if (await emailTaken(db, id, (ownEmail ?? own?.email)!, own?.id ?? null)) return "taken" as const;
+      }
       if (patch.status === "active") {
         // "Active" only sticks with consent for clinic sessions; otherwise it waits for consent.
         const { rows } = await db.query(`SELECT app.patient_consent_ok($1) AS ok`, [id]);
@@ -203,8 +261,19 @@ export function patientRoutes(pool: pg.Pool, mailer?: Mailer, publicAppUrl?: str
         const res = await db.query(`UPDATE app.patient SET ${sets} WHERE id = $1 AND deleted_at IS NULL`, [id, ...cols.map((k) => patch[k])]);
         if (res.rowCount === 0) return null;
       }
+      if (!needs) {
+        // After the patient's own columns, so the record carries the name as it is now.
+        if ((await saveSelf(db, id, (ownEmail ?? own?.email)!, me)) === "taken") return "taken" as const;
+      } else if (own && !before.needs_guardian) {
+        // A guardian is needed from now on: the patient's own sign-in no longer opens the record, and requests
+        // sent to the patient are withdrawn. The record itself and what was signed stay.
+        await db.query(`UPDATE app.guardian SET user_id = NULL WHERE id = $1`, [own.id]);
+        await db.query(`UPDATE app.consent_request SET status = 'cancelled', cancelled_at = now() WHERE patient_id = $1 AND guardian_id = $2 AND status = 'pending'`, [id, own.id]);
+      }
       return loadPatient(db, id);
     });
+    if (patient === "not_adult" || patient === "patient_email_required") return c.json({ error: patient }, 422);
+    if (patient === "taken") return c.json({ error: "guardian_email_taken" }, 409);
     return patient ? c.json({ patient }) : notFound(c);
   });
 
@@ -319,6 +388,8 @@ export function patientRoutes(pool: pg.Pool, mailer?: Mailer, publicAppUrl?: str
     if (!body.ok) return body.response;
     const g = body.data;
     const ok = await run(c, async (db) => {
+      // The patient's own record is changed through the patient, never as a guardian.
+      if ((await selfOf(db, id))?.id === gid) return "self" as const;
       if (g.email && (await emailTaken(db, id, g.email, gid))) return "taken" as const;
       const link = await db.query(
         `UPDATE app.guardian_patient SET relationship = $3, is_legal_guardian = $4 WHERE guardian_id = $1 AND patient_id = $2`,
@@ -331,13 +402,18 @@ export function patientRoutes(pool: pg.Pool, mailer?: Mailer, publicAppUrl?: str
       return true;
     });
     if (ok === "taken") return c.json({ error: "guardian_email_taken" }, 409);
+    if (ok === "self") return c.json({ error: "patient_record" }, 422);
     return ok ? c.json({ ok: true }) : notFound(c);
   });
 
   r.delete("/:id/guardians/:gid", async (c) => {
     const { id, gid } = c.req.param();
     if (!UUID.test(id) || !UUID.test(gid)) return notFound(c);
-    const ok = await run(c, async (db) => (await db.query(`DELETE FROM app.guardian_patient WHERE guardian_id = $1 AND patient_id = $2`, [gid, id])).rowCount === 1);
+    const ok = await run(c, async (db) => {
+      if ((await selfOf(db, id))?.id === gid) return "self" as const;
+      return (await db.query(`DELETE FROM app.guardian_patient WHERE guardian_id = $1 AND patient_id = $2`, [gid, id])).rowCount === 1;
+    });
+    if (ok === "self") return c.json({ error: "patient_record" }, 422);
     return ok ? c.json({ ok: true }) : notFound(c);
   });
 
@@ -359,6 +435,8 @@ export function patientRoutes(pool: pg.Pool, mailer?: Mailer, publicAppUrl?: str
       );
       if (!rows[0]) return { error: "not_found" as const };
       const guardian = rows[0];
+      // While a guardian is needed, the patient has no sign-in of their own (ADR 0043).
+      if ((await db.query(`SELECT 1 FROM app.guardian_patient gp JOIN app.patient p ON p.id = gp.patient_id WHERE gp.patient_id = $1 AND gp.guardian_id = $2 AND gp.relationship = 'self' AND p.needs_guardian`, [id, gid])).rows.length) return { error: "guardian_required" as const };
       if (guardian.user_id) return { error: "already_registered" as const };
       if (!guardian.email) return { error: "no_email" as const };
 
@@ -399,6 +477,7 @@ export function patientRoutes(pool: pg.Pool, mailer?: Mailer, publicAppUrl?: str
     if ("error" in result) {
       if (result.error === "not_found") return notFound(c);
       if (result.error === "already_registered") return c.json({ error: "already_registered" }, 409);
+      if (result.error === "guardian_required") return c.json({ error: "guardian_required" }, 422);
       if (result.error === "no_email") return c.json({ error: "no_email", message: "Guardian needs an email address for a portal invite" }, 422);
     }
 
@@ -446,12 +525,15 @@ export function patientRoutes(pool: pg.Pool, mailer?: Mailer, publicAppUrl?: str
     const input = body.data;
     const result = await run(c, async (db) => {
       const link = await db.query(
-        `SELECT gp.is_legal_guardian FROM app.guardian_patient gp JOIN app.patient p ON p.id = gp.patient_id
+        `SELECT gp.is_legal_guardian, gp.relationship = 'self' AS own, p.needs_guardian FROM app.guardian_patient gp JOIN app.patient p ON p.id = gp.patient_id
           WHERE gp.patient_id = $1 AND gp.guardian_id = $2 AND p.deleted_at IS NULL`,
         [id, input.guardian_id],
       );
       if (!link.rows[0]) return "not_found" as const;
       if (!link.rows[0].is_legal_guardian) return "not_legal_guardian" as const;
+      // An adult who answers for themself signs for themself; a patient who needs a guardian does not (ADR 0043).
+      if (link.rows[0].own && link.rows[0].needs_guardian) return "guardian_required" as const;
+      if (!link.rows[0].own && !link.rows[0].needs_guardian) return "patient_signs" as const;
       for (const purpose of CONSENT_PURPOSES) {
         const decision = input.decisions[purpose];
         if (!decision) continue;
@@ -464,7 +546,7 @@ export function patientRoutes(pool: pg.Pool, mailer?: Mailer, publicAppUrl?: str
       return loadPatient(db, id);
     });
     if (result === "not_found" || result === null) return notFound(c);
-    if (result === "not_legal_guardian") return c.json({ error: "not_legal_guardian" }, 422);
+    if (result === "not_legal_guardian" || result === "guardian_required" || result === "patient_signs") return c.json({ error: result }, 422);
     return c.json({ patient: result }, 201);
   });
 
