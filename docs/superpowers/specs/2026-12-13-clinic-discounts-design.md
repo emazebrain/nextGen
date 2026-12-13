@@ -102,6 +102,23 @@ A **Discounts** card on the clinic's billing page (admin side):
 
 A discount in its last month is marked "Ends after this month" so the next, higher statement is expected.
 
+### Seeing which clinics have a discount (added 2026-12-13, asked for by the user)
+
+The platform admin must be able to see, without opening each clinic, that a discount applies to a clinic, and what
+it is.
+
+- **Billing overview (the list of clinics):** a clinic with a running discount carries a "Discount" chip next to its
+  package name. Hovering or focusing it, or opening the row, lists each one: charge, value, label, period
+  ("Therapist licences · 50% off · Launch offer · Mar–May 2027, month 2 of 3"). A discount that starts in a later
+  month shows as "Discount from March 2027". The list can be filtered to "With a discount".
+- **The clinic's billing page (admin side):** the Discounts card, at the top next to the package, shows every
+  detail: charge, form and value, label, internal reason, first and last month, months used and left, who added it
+  and when, who stopped it and when, and how much it has taken off so far (the sum of its lines on issued
+  statements).
+- **Each statement and draft (admin side):** the discount line links back to the discount it came from, and shows
+  the amount it took off that month.
+- **Billing log:** every add, stop and removal, with the clinic, the details and who did it.
+
 ## How it is built
 
 - **`@emb/billing`**: `statement(prices, counts, discounts?)`. New line kinds are not needed: discount lines stay kind
