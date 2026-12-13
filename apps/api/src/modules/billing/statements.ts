@@ -66,7 +66,7 @@ export async function loadPlan(db: pg.PoolClient, statementId: string) {
   return { id: plan.id, created_at: plan.created_at, instalments };
 }
 
-export const LINE_COLS = `id, kind, description, quantity, unit, from_minute, to_minute, amount_cents`;
+export const LINE_COLS = `id, kind, description, quantity, unit, from_minute, to_minute, amount_cents, discount`;
 export const PAYMENT_COLS = `p.id, p.statement_id, to_char(p.paid_on, 'YYYY-MM-DD') AS paid_on, p.amount_cents, p.method, p.reference, p.note, p.reverses, p.created_at,
        EXISTS (SELECT 1 FROM app.billing_payment x WHERE x.reverses = p.id) AS reversed`;
 export const CREDIT_COLS = `k.id, k.statement_id, k.amount_cents, k.reason, k.created_at`;
@@ -91,7 +91,7 @@ const issueBody = z.object({ ids: z.array(z.string().regex(UUID)).min(1).max(500
 const draftsBody = z.object({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/), clinic_id: z.string().regex(UUID).optional() }).strict();
 
 /** Writes a draft's calculated lines and the items behind them from the month as it stands now; manual lines stay. */
-async function calculate(db: pg.PoolClient, statementId: string, clinic: ClinicRow, monthIso: string): Promise<"ok" | "no_package"> {
+export async function calculate(db: pg.PoolClient, statementId: string, clinic: ClinicRow, monthIso: string): Promise<"ok" | "no_package"> {
   const m = await monthFor(db, clinic, monthIso, "0000-00");
   if (!m.package) return "no_package";
   await db.query(`DELETE FROM app.billing_statement_line WHERE statement_id = $1 AND kind NOT IN ('credit', 'charge', 'note')`, [statementId]);
@@ -99,8 +99,9 @@ async function calculate(db: pg.PoolClient, statementId: string, clinic: ClinicR
   let position = 0;
   for (const l of m.lines) {
     await db.query(
-      `INSERT INTO app.billing_statement_line (statement_id, position, kind, quantity, unit, from_minute, to_minute, amount_cents) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-      [statementId, position++, l.kind, l.quantity, l.unit ?? null, l.from_minute ?? null, l.to_minute ?? null, l.amount_cents],
+      // quantity is a whole number in the table; a discount's exact value is kept in its own copy.
+      `INSERT INTO app.billing_statement_line (statement_id, position, kind, quantity, unit, from_minute, to_minute, amount_cents, discount) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb)`,
+      [statementId, position++, l.kind, Math.round(l.quantity), l.unit ?? null, l.from_minute ?? null, l.to_minute ?? null, l.amount_cents, l.discount ? JSON.stringify(l.discount) : null],
     );
   }
   await db.query(

@@ -39,7 +39,8 @@ import type {
 } from "@emb/contracts";
 import { GAMES, findGame } from "../games/registry.ts";
 import { caseloadSummary, type PlannedInput } from "@emb/metrics";
-import { BASIC, MELILLO, statement, stepProgress, type PriceList } from "@emb/billing";
+import { BASIC, MELILLO, statement, stepProgress, type Discount, type PriceList } from "@emb/billing";
+import type { ClinicDiscount } from "../api/billing.ts";
 
 const KEY = "emb.demo.v3";
 const DAY = 86_400_000;
@@ -639,6 +640,8 @@ function params(s: GameAssignmentStep, p: Patient) {
 
 // ------------------------------------------------------------------ routing
 
+/** Clinic discounts of the demo (synthetic), filled on first use. */
+const demoDiscounts: ClinicDiscount[] = [];
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "x-request-id": crypto.randomUUID() } });
 const notFound = () => json({ error: "not_found" }, 404);
 const delay = () => new Promise((r) => setTimeout(r, 120 + Math.random() * 180));
@@ -1203,16 +1206,62 @@ async function handle(path: string, method: string, q: URLSearchParams, body: Re
       return { id, name, description, state: "active" as const, is_default: isDefault, clinics, current: v, versions: [v] };
     };
     const packages = [pk("pk-basic", "Basic", "Standard price list", BASIC, true, 2), pk("pk-melillo", "Melillo Centers", "Price list for Melillo centres", MELILLO, false, 1)];
+    const nowMonth = new Date().toISOString().slice(0, 7);
+    const shift = (m: string, n: number) => {
+      const d = new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 1 + n, 1));
+      return d.toISOString().slice(0, 7);
+    };
+    const span = (a: string, b: string) => (Number(b.slice(0, 4)) - Number(a.slice(0, 4))) * 12 + Number(b.slice(5, 7)) - Number(a.slice(5, 7));
+    // Clinic discounts (synthetic): kept for the page's lifetime so adding, stopping and removing can be tried.
+    if (demoDiscounts.length === 0) {
+      const d = (id: string, clinic_id: string, applies_to: Discount["applies_to"], form: Discount["form"], value: number, first: string, months: number | null, label: string, reason: string, saved: number) => ({
+        id, clinic_id, applies_to, form, value, first_month: first, last_month: months === null ? null : shift(first, months - 1), month_count: months, label, reason,
+        created_at: `${shift(nowMonth, -1)}-03T09:00:00Z`, created_by_name: "Synthetic Admin", stopped_at: null, stopped_by_name: null, removed_at: null, removed_by_name: null,
+        saved_cents: saved, statements: saved ? 1 : 0,
+      }) satisfies ClinicDiscount;
+      demoDiscounts.push(
+        d("dd-1", "bc-1", "licence", "percent", 50, shift(nowMonth, -1), 3, "Launch offer", "Agreed when the clinic joined", 19800),
+        d("dd-2", "bc-1", "minutes", "free_units", 200, shift(nowMonth, -1), null, "Welcome minutes", "", 5000),
+        d("dd-3", "bc-2", "total", "amount", 5000, shift(nowMonth, 1), 1, "One-time gesture", "Service interruption in the autumn", 0),
+        d("dd-4", "bc-3", "home", "free_units", 2, shift(nowMonth, -5), 3, "Two at-home accounts free", "", 16800),
+      );
+    }
+    const running = (clinicId: string) =>
+      demoDiscounts
+        .filter((d) => d.clinic_id === clinicId && !d.removed_at && d.first_month <= month && (d.last_month === null || d.last_month >= month))
+        .map((d) => ({ id: d.id, applies_to: d.applies_to, form: d.form, value: d.value, label: d.label, ...(d.month_count ? { month_index: span(d.first_month, month) + 1, month_count: d.month_count } : {}) }) as Discount);
     const clinic = (id: string, name: string, org: string, pkg: (typeof packages)[number], therapists: number, minutes: number, home: number, notBilled = false) => {
-      const st = statement(pkg.current.price, { therapists, minutes, home_accounts: home });
+      const st = statement(pkg.current.price, { therapists, minutes, home_accounts: home }, running(id));
       return {
         clinic_id: id, clinic_name: name, organization_name: org, contact_name: null, contact_email: null, contact_phone: null, vat_number: null,
         billing_start: null, not_billed: notBilled, visible_to_clinic: false, month, billed: !notBilled && month >= "2027-01",
         package: { id: pkg.id, name: pkg.name, terms_days: 14, price: pkg.current.price },
         usage: { therapists, sessions: Math.round(minutes / 21), minutes, play_seconds: minutes * 57, home_accounts: home },
         lines: st.lines, total_cents: st.total_cents, step: stepProgress(pkg.current.price, minutes),
+        discounts: demoDiscounts.filter((d) => d.clinic_id === id),
       };
     };
+    const added = path.match(/^\/v1\/admin\/billing\/clinics\/([^/]+)\/discounts$/);
+    if (added && method === "POST") {
+      const b = body as unknown as { applies_to: Discount["applies_to"]; form: Discount["form"]; value: number; first_month: string; months: number | null; label: string; reason: string };
+      if (demoDiscounts.some((d) => d.clinic_id === added[1] && d.applies_to === b.applies_to && !d.removed_at && d.first_month <= (b.months === null ? "9999-12" : shift(b.first_month, b.months - 1)) && (d.last_month ?? "9999-12") >= b.first_month)) return json({ error: "overlap" }, 409);
+      demoDiscounts.push({ id: `dd-${demoDiscounts.length + 1}`, clinic_id: added[1]!, applies_to: b.applies_to, form: b.form, value: b.value, first_month: b.first_month, last_month: b.months === null ? null : shift(b.first_month, b.months - 1), month_count: b.months, label: b.label, reason: b.reason, created_at: new Date().toISOString(), created_by_name: "Synthetic Admin", stopped_at: null, stopped_by_name: null, removed_at: null, removed_by_name: null, saved_cents: 0, statements: 0 });
+      return json({ id: demoDiscounts.at(-1)!.id }, 201);
+    }
+    const changed = path.match(/^\/v1\/admin\/billing\/discounts\/([^/]+)(\/stop)?$/);
+    const target = changed && demoDiscounts.find((d) => d.id === changed[1]);
+    if (target && changed?.[2] && method === "POST") {
+      target.last_month = String(body.last_month);
+      target.month_count = span(target.first_month, target.last_month) + 1;
+      target.stopped_at = new Date().toISOString();
+      target.stopped_by_name = "Synthetic Admin";
+      return json({ ok: true });
+    }
+    if (target && method === "DELETE") {
+      target.removed_at = new Date().toISOString();
+      target.removed_by_name = "Synthetic Admin";
+      return json({ ok: true });
+    }
     const clinics = [
       clinic("bc-1", "Synthetic Clinic North", "Synthetic Group", packages[0]!, 4, 1840, 6),
       clinic("bc-2", "Synthetic Clinic South", "Synthetic Group", packages[0]!, 2, 520, 3),

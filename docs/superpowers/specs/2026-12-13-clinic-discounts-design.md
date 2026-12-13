@@ -1,6 +1,6 @@
 # Clinic discounts — design
 
-Date: 2026-12-13 · Status: waiting for approval
+Date: 2026-12-13 · Status: approved by the user 2026-12-13; built (see "As built")
 
 ## Why
 
@@ -140,3 +140,27 @@ it is.
 ## Left to the builder
 
 Component layout of the card, exact message wording, test file names.
+
+## As built (2026-12-13)
+
+Differences from the text above, each a builder's call:
+
+- **Free minutes** are worth the *first chargeable minutes of the month at their own step prices* (the dearest
+  minutes), shown as a discount line under the minutes. They are not added to the package's included minutes: that
+  would have left the clinic paying the dearest steps for the rest of its minutes, and the saving would have come
+  off the cheapest ones. The steps still count every minute played.
+- **Free therapists / at-home accounts** are likewise a discount line worth that many units at the unit price; the
+  charge line keeps the full quantity.
+- **Removing** is allowed for any discount that no issued statement carries (not only one that has not started), and
+  the record is kept and marked removed. **Stopping** never goes before the first month or before a month whose
+  issued statement carries the discount.
+- **A new discount cannot start in a month that already has an issued statement**, or before one.
+- **Drafts** of the clinic are recalculated whenever one of its discounts is added, stopped or removed.
+- **The statement line** carries a copy of the discount (`billing_statement_line.discount`, jsonb); there is no
+  separate copy on the statement itself.
+- **"Billing log"**: there is no general billing change log screen. Every add, stop and removal is written to the
+  audit trail (`record_audit`, resource `clinic_discount`), and the Discounts card shows who added, stopped or
+  removed each discount and when.
+- The overlap rule is a trigger with a per-clinic advisory lock, not an exclusion constraint (no new extension).
+- The package's own percentage on a draft was stored through a whole-number column; a fractional percentage would
+  have failed to save. The quantity is now rounded there and a clinic discount's exact value is in its copy.
