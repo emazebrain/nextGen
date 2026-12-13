@@ -6,11 +6,12 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useIntl } from "react-intl";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { ChevronLeft, ChevronRight, Plus, ReceiptText, Settings, Trash2 } from "lucide-react";
-import { minuteLines, priceListErrors, statement, type PriceList, type StatementLine } from "@emb/billing";
+import { minuteLines, priceListErrors, statement, type Discount, type PriceList, type StatementLine } from "@emb/billing";
 import { Alert, Button, Card, CheckboxField, Chip, DataList, EmptyState, MazeLoader, PageHeader, SelectField, TextField, type Column } from "@emb/ui";
 import {
   addMonths,
   amountText,
+  discountState,
   parseAmount,
   thisMonth,
   useBillingClinic,
@@ -31,6 +32,7 @@ import { BackLink, NoticeBar, useFlash } from "./common.tsx";
 import { DraftsBar, ReceivablesCards, StatementsCard, StatusChip } from "./billing-statements.tsx";
 import { ContactLogCard, FollowUpCard } from "./billing-follow-up.tsx";
 import { AccountCard, AccountChip } from "./billing-account.tsx";
+import { DiscountChip, DiscountsCard } from "./billing-discounts.tsx";
 
 export const routerLink = ({ href, className, children }: { href: string; className: string; children: React.ReactNode }) => (
   <Link to={href} className={className}>
@@ -76,7 +78,7 @@ export function MonthSwitch({ month, onChange }: { month: string; onChange: (m: 
 }
 
 /** One statement line in words: "4 therapists × $99.00", "Minutes 601–1,200 · 600 × $0.24". */
-export type AnyLine = Pick<StatementLine, "amount_cents"> & { kind: StatementLine["kind"] | "credit" | "charge" | "note"; quantity?: number | null; unit?: number | null | undefined; from_minute?: number | null | undefined; to_minute?: number | null | undefined; description?: string | null };
+export type AnyLine = Pick<StatementLine, "amount_cents"> & { kind: StatementLine["kind"] | "credit" | "charge" | "note"; quantity?: number | null; unit?: number | null | undefined; from_minute?: number | null | undefined; to_minute?: number | null | undefined; description?: string | null; discount?: Discount | null | undefined };
 
 function LineLabel({ line: raw }: { line: AnyLine }) {
   const t = useT();
@@ -94,10 +96,36 @@ function LineLabel({ line: raw }: { line: AnyLine }) {
     case "home":
       return <>{t("billing.line.home", { count: line.quantity, price: money.cents(line.unit ?? 0) })}</>;
     case "discount":
+      // A clinic's own discount carries its name and what it takes off; the package's percentage has neither.
+      if (line.discount) return <DiscountLineLabel discount={line.discount} />;
       return <>{t("billing.line.discount", { percent: line.quantity })}</>;
     case "minimum":
       return <>{t("billing.line.minimum")}</>;
   }
+}
+
+/** What a discount takes off, in words: "50% off therapist licences", "$50.00 off minutes", "200 free minutes". */
+export function useDiscountWords() {
+  const t = useT();
+  const money = useMoney();
+  return (d: Pick<Discount, "applies_to" | "form" | "value">) =>
+    d.form === "percent"
+      ? t("billing.discount.what.percent", { percent: d.value, target: d.applies_to })
+      : d.form === "amount"
+        ? t("billing.discount.what.amount", { amount: money.cents(d.value), target: d.applies_to })
+        : t("billing.discount.what.free", { count: d.value, target: d.applies_to });
+}
+
+function DiscountLineLabel({ discount: d }: { discount: Discount }) {
+  const t = useT();
+  const words = useDiscountWords();
+  return (
+    <>
+      <bdi>{d.label}</bdi>
+      {d.month_index && d.month_count ? <> {t("billing.discount.ofMonths", { index: d.month_index, count: d.month_count })}</> : null}
+      <span className="app-muted"> · {words(d)}</span>
+    </>
+  );
 }
 
 export function Lines({ lines, total }: { lines: AnyLine[]; total: number }) {
@@ -107,7 +135,7 @@ export function Lines({ lines, total }: { lines: AnyLine[]; total: number }) {
   return (
     <dl className="billing-lines">
       {lines.map((l, i) => (
-        <div key={i} className="billing-lines__row">
+        <div key={i} className={`billing-lines__row${l.kind === "discount" && l.discount && l.discount.applies_to !== "total" ? " billing-lines__row--under" : ""}`}>
           <dt>
             <LineLabel line={l} />
           </dt>
@@ -151,7 +179,13 @@ export function BillingOverviewPage() {
         </span>
       ),
     },
-    { id: "package", header: t("billing.col.package"), cell: (c) => (c.package ? <bdi>{c.package.name}</bdi> : "—") },
+    { id: "package", header: t("billing.col.package"), cell: (c) => (
+        <>
+          {c.package ? <bdi>{c.package.name}</bdi> : "—"}
+          <DiscountChip discounts={c.discounts} month={month} />
+        </>
+      ),
+    },
     { id: "therapists", header: t("billing.col.therapists"), numeric: true, cell: (c) => money.int(c.usage.therapists) },
     { id: "minutes", header: t("billing.col.minutes"), numeric: true, cell: (c) => money.int(c.usage.minutes) },
     { id: "home", header: t("billing.col.home"), numeric: true, cell: (c) => money.int(c.usage.home_accounts) },
@@ -164,6 +198,10 @@ export function BillingOverviewPage() {
       ),
     },
   ];
+  const [onlyDiscounted, setOnlyDiscounted] = useState(false);
+  const hasDiscount = (c: ClinicMonth) => (c.discounts ?? []).some((d) => ["running", "upcoming"].includes(discountState(d, month)));
+  const anyDiscount = (list.data?.clinics ?? []).some(hasDiscount);
+  const shown = (list.data?.clinics ?? []).filter((c) => !onlyDiscounted || !anyDiscount || hasDiscount(c));
   const billedTotal = (list.data?.clinics ?? []).filter((c) => c.billed).reduce((s, c) => s + c.total_cents, 0);
   const allTotal = (list.data?.clinics ?? []).filter((c) => !c.not_billed).reduce((s, c) => s + c.total_cents, 0);
   const comparison = !!list.data && month < list.data.first_billed_month;
@@ -221,8 +259,13 @@ export function BillingOverviewPage() {
             <EmptyState icon={<ReceiptText size={32} aria-hidden="true" />} title={t("billing.noClinics")} />
           ) : (
             <Card padded={false}>
+              {anyDiscount && (
+                <div className="billing-filter">
+                  <CheckboxField label={t("billing.discount.filter")} checked={onlyDiscounted} onChange={(e) => setOnlyDiscounted(e.target.checked)} />
+                </div>
+              )}
               <DataList
-                rows={list.data.clinics}
+                rows={shown}
                 columns={columns}
                 getRowKey={(c) => c.clinic_id}
                 caption={t("billing.caption", { month: money.month(month) })}
@@ -348,6 +391,7 @@ export function BillingClinicPage() {
           <p className="app-muted">{t("billing.managersFree")}</p>
         </Card>
       </div>
+      <DiscountsCard clinic={c} month={month} onNotice={setNotice} />
       <StatementsCard clinic={id} />
       <AccountCard clinic={id} onNotice={setNotice} />
       <ContactLogCard clinic={id} onNotice={setNotice} />

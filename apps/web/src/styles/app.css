@@ -5210,3 +5210,66 @@ a.gamecard:hover {
   .sortslips__row { grid-template-columns: minmax(0, 1fr) auto; }
   .sortslips__bar { grid-column: 1 / -1; grid-row: 2; }
 }
+
+/* Clinic discounts (clinic discounts design, 2026-12-13). */
+.billing-lines__row--under {
+  padding-inline-start: var(--space-4);
+  font-size: var(--text-14);
+}
+.billing-discounts {
+  display: grid;
+  gap: var(--space-3);
+  margin-block: var(--space-2) var(--space-4);
+}
+.billing-discount {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border-decorative);
+  border-radius: var(--radius-control);
+}
+.billing-discount--off {
+  color: var(--text-secondary);
+}
+.billing-discount__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.billing-discount__head > strong {
+  font-size: var(--text-16);
+}
+.billing-discount__head > .billing-actions__buttons {
+  margin-inline-start: auto;
+  margin-block: 0;
+}
+.billing-discount__facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+  font-size: var(--text-14);
+}
+.billing-discount__facts dt {
+  color: var(--text-secondary);
+}
+.billing-discount__facts dd {
+  margin: 0;
+}
+.billing-discount__preview {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--bg-subtle);
+}
+.billing-discountchip {
+  display: inline-flex;
+  margin-inline-start: var(--space-2);
+}
+.billing-filter {
+  display: flex;
+  justify-content: flex-end;
+  padding: var(--space-3) var(--space-4) 0;
+}

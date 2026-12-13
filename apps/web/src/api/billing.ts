@@ -4,7 +4,7 @@
  * editor's calculator uses the same package in the browser.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { PriceList, StatementLine } from "@emb/billing";
+import type { Discount, PriceList, StatementLine } from "@emb/billing";
 import { apiGet, apiSend } from "./http.ts";
 
 export interface PackageVersion {
@@ -60,6 +60,8 @@ export interface ClinicMonth {
   lines: StatementLine[];
   total_cents: number;
   step: { mills_per_minute: number; next_at: number | null; minutes_to_next: number | null; next_mills: number | null } | null;
+  /** The clinic's discounts: on the list, those that run in the month or start later; on the clinic's page, all of them. */
+  discounts?: ClinicDiscount[];
   /** The month's statement, once drafts have been made. */
   statement?: { id: string; status: StatementStatus; number: string | null; total_cents: number; balance_cents: number; due_date: string | null } | null;
 }
@@ -68,6 +70,57 @@ export interface ClinicMonthDetail extends ClinicMonth {
   therapists: Array<{ user_id: string; full_name: string; first_day: string }>;
   days: Array<{ day: string; sessions: number; minutes: number }>;
   package_history: Array<{ effective_month: string; package_id: string; package_name: string }>;
+}
+
+/** A discount given to one clinic (clinic discounts design, 2026-12-13). Never edited: stopped or removed. */
+export interface ClinicDiscount {
+  id: string;
+  clinic_id: string;
+  applies_to: Discount["applies_to"];
+  form: Discount["form"];
+  /** A percentage, whole cents, or a number of free units, by `form`. */
+  value: number;
+  /** "YYYY-MM" */
+  first_month: string;
+  /** "YYYY-MM"; null = until stopped. */
+  last_month: string | null;
+  month_count: number | null;
+  /** What the clinic reads on its statement. */
+  label: string;
+  /** Why it was given; for the platform admin only. */
+  reason: string;
+  created_at: string;
+  created_by_name: string | null;
+  stopped_at: string | null;
+  stopped_by_name: string | null;
+  removed_at: string | null;
+  removed_by_name: string | null;
+  /** What it has taken off issued statements so far, and on how many. */
+  saved_cents: number;
+  statements: number;
+}
+export interface DiscountInput {
+  applies_to: Discount["applies_to"];
+  form: Discount["form"];
+  value: number;
+  first_month: string;
+  /** null = until stopped. */
+  months: number | null;
+  label: string;
+  reason: string;
+}
+export type DiscountState = "running" | "upcoming" | "ended" | "removed";
+/** Where a discount stands in a month ("YYYY-MM"). */
+export function discountState(d: Pick<ClinicDiscount, "first_month" | "last_month" | "removed_at">, month: string): DiscountState {
+  if (d.removed_at) return "removed";
+  if (d.first_month > month) return "upcoming";
+  return d.last_month && d.last_month < month ? "ended" : "running";
+}
+/** Whole months from one "YYYY-MM" to another. */
+export function monthsBetween(from: string, to: string): number {
+  const [fy, fm] = from.split("-").map(Number) as [number, number];
+  const [ty, tm] = to.split("-").map(Number) as [number, number];
+  return (ty - fy) * 12 + (tm - fm);
 }
 
 const key = ["admin", "billing"] as const;
@@ -124,6 +177,10 @@ export const useCreatePackage = () => useBillingMutation((body: PackageInput) =>
 export const useUpdatePackage = (id: string) => useBillingMutation((body: PackageInput) => apiSend<{ ok: true }>("PUT", `/v1/admin/billing/packages/${id}`, body));
 export const useUpdateClinicBilling = (id: string) => useBillingMutation((body: ClinicBillingInput) => apiSend<{ ok: true }>("PUT", `/v1/admin/billing/clinics/${id}`, body));
 
+export const useAddDiscount = (clinic: string) => useBillingMutation((body: DiscountInput) => apiSend<{ id: string }>("POST", `/v1/admin/billing/clinics/${clinic}/discounts`, body));
+export const useStopDiscount = () => useBillingMutation((x: { id: string; last_month: string }) => apiSend<{ ok: true }>("POST", `/v1/admin/billing/discounts/${x.id}/stop`, { last_month: x.last_month }));
+export const useRemoveDiscount = () => useBillingMutation((id: string) => apiSend<{ ok: true }>("DELETE", `/v1/admin/billing/discounts/${id}`));
+
 /** "12.50" → 1250 with scale 100 (cents), "0.25" → 250 with scale 1000 (mills). Null when it is not a plain amount. */
 export function parseAmount(text: string, scale: 100 | 1000): number | null {
   const m = /^\s*\$?\s*(\d{1,7})(?:\.(\d{1,3}))?\s*$/.exec(text);
@@ -158,6 +215,8 @@ export interface StoredLine {
   from_minute: number | null;
   to_minute: number | null;
   amount_cents: number;
+  /** On a discount line that came from a clinic's discount: a copy of that discount. */
+  discount?: Discount | null;
 }
 export type PaymentMethod = "bank_transfer" | "card" | "cheque" | "cash" | "other";
 export interface Payment {

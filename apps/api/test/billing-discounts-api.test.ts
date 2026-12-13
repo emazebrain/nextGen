@@ -149,7 +149,7 @@ describe.skipIf(!ADMIN_URL)("clinic discounts API", () => {
   });
 
   it("the database refuses edits, deletion and anyone but the platform admin", async () => {
-    const [{ id }] = (await env.db.query<{ id: string }>(`SELECT id FROM app.clinic_discount WHERE label = 'Launch offer'`)).rows;
+    const { id } = (await env.db.query<{ id: string }>(`SELECT id FROM app.clinic_discount WHERE label = 'Launch offer'`)).rows[0]!;
     await expect(env.db.query(`UPDATE app.clinic_discount SET value = 90 WHERE id = $1`, [id])).rejects.toThrow(/cannot be edited/);
     await expect(env.db.query(`UPDATE app.clinic_discount SET last_month = NULL WHERE id = $1`, [id])).rejects.toThrow(/only be shortened/);
     await expect(env.db.query(`DELETE FROM app.clinic_discount WHERE id = $1`, [id])).rejects.toThrow(/never deleted/);
