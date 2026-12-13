@@ -76,7 +76,8 @@ export function ConsentPage() {
 
 function ChooseGuardian({ patient: p, back, onChoose }: { patient: PatientDetail; back: React.ReactNode; onChoose: (id: string) => void }) {
   const t = useT();
-  const legal = p.guardians.filter((g) => g.is_legal_guardian);
+  // Who signs: the patient, when they answer for themself; otherwise a legal guardian, never the patient (ADR 0043).
+  const legal = p.guardians.filter((g) => g.is_legal_guardian && (g.relationship === "self") === !p.needs_guardian);
   const [chosen, setChosen] = useState(legal[0]?.id ?? "");
   const name = legal.find((g) => g.id === chosen)?.full_name ?? "";
   return (
@@ -191,7 +192,7 @@ function SignConsent({ patient: p, guardianId, onSigned, onBack }: { patient: Pa
         {(ct) => (
           <form className="handoff__form" onSubmit={(e) => void submit(e)} noValidate>
             <h1 className="auth__title">{ct("consentDoc.title", { child: p.given_name })}</h1>
-            <p className="consent__intro">{ct("consentDoc.intro", { clinic: clinicName, child: p.given_name })}</p>
+            <p className="consent__intro">{ct(guardian.relationship === "self" ? "consentDoc.introSelf" : "consentDoc.intro", { clinic: clinicName, child: p.given_name })}</p>
             <p className="app-muted consent__draft">{ct("consentDoc.draft")}</p>
             {error && <Alert tone="danger">{ct(error)}</Alert>}
             <div className="consent__items">
@@ -200,7 +201,7 @@ function SignConsent({ patient: p, guardianId, onSigned, onBack }: { patient: Pa
                   key={purpose}
                   className="consent__item"
                   label={ct("consent.purpose", { purpose })}
-                  hint={ct(`consentDoc.${purpose}` as MessageId)}
+                  hint={ct((purpose === "messaging" && guardian.relationship === "self" ? "consentDoc.messagingSelf" : `consentDoc.${purpose}`) as MessageId)}
                   {...(purpose === "treatment" ? { tag: ct("consentDoc.required") } : {})}
                   checked={choices[purpose]}
                   onChange={(e) => {
@@ -222,7 +223,7 @@ function SignConsent({ patient: p, guardianId, onSigned, onBack }: { patient: Pa
               }}
             />
             <CheckboxField
-              label={ct("consentDoc.confirm", { child: p.given_name })}
+              label={ct(guardian.relationship === "self" ? "consentDoc.confirmSelf" : "consentDoc.confirm", { child: p.given_name })}
               checked={confirmed}
               onChange={(e) => {
                 setConfirmed(e.target.checked);

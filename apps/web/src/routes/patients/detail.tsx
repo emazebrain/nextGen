@@ -68,6 +68,7 @@ export function PatientLayout() {
     const st = location.state as { flash?: string; flashText?: string } | null;
     const f = st?.flash;
     if (f === "created") setFlash(t("patient.created"));
+    else if (f === "createdSelf") setFlash(t("patient.createdSelf"));
     else if (f === "saved") setFlash(t("patient.saved"));
     else if (st?.flashText) setFlash(st.flashText);
     if (st) navigate(location.pathname, { replace: true, state: null });
@@ -294,10 +295,17 @@ export function PatientFamily() {
   const resend = useResendConsentRequest(p.id);
   const cancelReq = useCancelConsentRequest(p.id);
   const consents = new Map(p.consents.map((c) => [c.purpose, c]));
-  const hasLegal = p.guardians.some((g) => g.is_legal_guardian);
-  const legalCount = p.guardians.filter((g) => g.is_legal_guardian).length;
+  // An adult who answers for themself has a record of their own among the guardians; while a guardian is needed
+  // that record is set aside (ADR 0043).
+  const ownConsent = !p.needs_guardian;
+  const own = p.guardians.find((g) => g.relationship === "self");
+  const shown = p.guardians.filter((g) => g.relationship !== "self" || ownConsent).sort((a, b) => Number(b.relationship === "self") - Number(a.relationship === "self"));
+  const others = p.guardians.filter((g) => g.relationship !== "self");
+  const hasLegal = ownConsent ? !!own : others.some((g) => g.is_legal_guardian);
+  const legalCount = others.filter((g) => g.is_legal_guardian).length;
   const update = useUpdatePatient(p.id);
-  const waitingFor = p.consent_all_guardians ? p.guardians.filter((g) => g.is_legal_guardian && !g.consented).length : 0;
+  const askPatient = useRequestConsent(p.id);
+  const waitingFor = !ownConsent && p.consent_all_guardians ? others.filter((g) => g.is_legal_guardian && !g.consented).length : 0;
   const anyConsent = p.consents.length > 0;
   const pendingReqs = (p.consent_requests ?? []).filter((r) => r.status === "pending");
   const completedReqs = (p.consent_requests ?? []).filter((r) => r.status !== "pending");
@@ -315,13 +323,14 @@ export function PatientFamily() {
             </Button>
           )}
         </div>
+        {ownConsent && <p className="app-muted">{t("family.ownConsent")}</p>}
         {editing === "new" && <GuardianForm patientId={p.id} onDone={() => setEditing(null)} />}
-        {p.guardians.length === 0 && editing !== "new" ? (
+        {shown.length === 0 && editing !== "new" ? (
           <p className="app-muted">{t("family.noGuardians")}</p>
         ) : (
           <ul className="plainlist">
-            {p.guardians.map((g) =>
-              editing === g.id ? (
+            {shown.map((g) =>
+              editing === g.id && g.relationship !== "self" ? (
                 <li key={g.id}>
                   <GuardianForm patientId={p.id} guardian={g} onDone={() => setEditing(null)} />
                 </li>
@@ -331,8 +340,9 @@ export function PatientFamily() {
                   <div className="guardian__text">
                     <p className="guardian__name">
                       <bdi>{g.full_name}</bdi>
-                      {g.is_legal_guardian && <Chip tone="brand">{t("guardian.legalChip")}</Chip>}
-                      {p.consent_all_guardians && g.is_legal_guardian && <Chip tone={g.consented ? "success" : "warning"}>{t(g.consented ? "family.signed" : "family.notSigned")}</Chip>}
+                      {g.relationship === "self" ? <Chip tone="brand">{t("family.patientChip")}</Chip> : g.is_legal_guardian && !ownConsent && <Chip tone="brand">{t("guardian.legalChip")}</Chip>}
+                      {g.relationship === "self" && <Chip tone={g.consented ? "success" : "warning"}>{t(g.consented ? "family.signed" : "family.notSigned")}</Chip>}
+                      {!ownConsent && p.consent_all_guardians && g.is_legal_guardian && <Chip tone={g.consented ? "success" : "warning"}>{t(g.consented ? "family.signed" : "family.notSigned")}</Chip>}
                     </p>
                     <p className="app-muted">
                       {t("guardian.relValue", { rel: g.relationship })}
@@ -365,12 +375,22 @@ export function PatientFamily() {
                           {t("guardian.portalInvite")}
                         </Button>
                       ) : null}
-                      <Button variant="ghost" icon={<Pencil size={18} aria-hidden="true" />} onClick={() => setEditing(g.id)} aria-label={t("family.editGuardian", { name: g.full_name })}>
-                        {t("common.edit")}
-                      </Button>
-                      <Button variant="ghost" icon={<Unlink size={18} aria-hidden="true" />} onClick={() => setUnlinking({ id: g.id, name: g.full_name })}>
-                        {t("guardian.unlink")}
-                      </Button>
+                      {g.relationship === "self" ? (
+                        // The patient's own name and email are changed with the patient's details.
+                        <Link to={`/patients/${p.id}/edit`} className="emb-btn emb-btn--ghost">
+                          <Pencil size={18} aria-hidden="true" />
+                          <span>{t("common.edit")}</span>
+                        </Link>
+                      ) : (
+                        <>
+                          <Button variant="ghost" icon={<Pencil size={18} aria-hidden="true" />} onClick={() => setEditing(g.id)} aria-label={t("family.editGuardian", { name: g.full_name })}>
+                            {t("common.edit")}
+                          </Button>
+                          <Button variant="ghost" icon={<Unlink size={18} aria-hidden="true" />} onClick={() => setUnlinking({ id: g.id, name: g.full_name })}>
+                            {t("guardian.unlink")}
+                          </Button>
+                        </>
+                      )}
                     </div>
                   )}
                 </li>
@@ -379,7 +399,7 @@ export function PatientFamily() {
           </ul>
         )}
         {/* Whether one legal guardian's consent is enough, or all of them must sign (ADR 0037). */}
-        {(legalCount > 1 || p.consent_all_guardians) && (
+        {!ownConsent && (legalCount > 1 || p.consent_all_guardians) && (
           <div className="family-all">
             <CheckboxField
               label={t("family.allMustSign")}
@@ -401,9 +421,16 @@ export function PatientFamily() {
           </h2>
           {!p.archived && hasLegal && !showConsentForm && (
             <div className="consent__actions">
-              <Button icon={<Mail size={18} aria-hidden="true" />} onClick={() => setShowConsentForm(true)}>
-                {t("consentReq.send")}
-              </Button>
+              {ownConsent ? (
+                // The patient is the one asked: their address is already on the record, so there is nothing to fill in.
+                <Button icon={<Mail size={18} aria-hidden="true" />} loading={askPatient.isPending} onClick={() => askPatient.mutate({ guardians: [], to_patient: true })}>
+                  {t("consentReq.sendPatient")}
+                </Button>
+              ) : (
+                <Button icon={<Mail size={18} aria-hidden="true" />} onClick={() => setShowConsentForm(true)}>
+                  {t("consentReq.send")}
+                </Button>
+              )}
               <span className="app-muted">{t("consentReq.or")}</span>
               <Link to={`/patients/${p.id}/consent`} className="emb-btn emb-btn--secondary">
                 <ShieldCheck size={18} aria-hidden="true" />
@@ -413,8 +440,9 @@ export function PatientFamily() {
           )}
         </div>
         {!hasLegal && <p className="app-muted">{t("consentFlow.noLegal")}</p>}
-        {showConsentForm && (
-          <ConsentRequestForm patientId={p.id} guardians={p.guardians} onDone={() => setShowConsentForm(false)} />
+        {askPatient.isError && <Alert tone="danger">{t("errors.generic")}</Alert>}
+        {showConsentForm && !ownConsent && (
+          <ConsentRequestForm patientId={p.id} guardians={others} onDone={() => setShowConsentForm(false)} />
         )}
         {pendingReqs.length > 0 && (
           <ul className="plainlist">
@@ -526,7 +554,7 @@ function GuardianForm({ patientId, guardian, onDone }: { patientId: string; guar
   const save = useSaveGuardian(patientId);
   const [g, setG] = useState({
     full_name: guardian?.full_name ?? "",
-    relationship: (guardian?.relationship ?? "mother") as Relationship,
+    relationship: (guardian && guardian.relationship !== "self" ? guardian.relationship : "mother") as Relationship,
     is_legal_guardian: guardian?.is_legal_guardian ?? true,
     phone: guardian?.phone ?? "",
     email: guardian?.email ?? "",
@@ -619,7 +647,7 @@ function ConsentRequestForm({ patientId, guardians, onDone }: { patientId: strin
         full_name: found.full_name,
         email: found.email ?? "",
         phone: found.phone ?? "",
-        relationship: found.relationship,
+        relationship: found.relationship === "self" ? "other" : found.relationship,
         preferred_locale: found.preferred_locale,
       });
       setErrors({});

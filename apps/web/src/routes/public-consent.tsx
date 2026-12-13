@@ -176,7 +176,7 @@ function ConsentForm({ data, token, onDone }: { data: PublicConsentData; token: 
     <Card>
       <form className="handoff__form" onSubmit={(e) => void submit(e)} noValidate>
         <h1 className="auth__title">{t("consentDoc.title", { child: data.patient_first_name })}</h1>
-        <p className="consent__intro">{t("consentDoc.intro", { clinic: data.clinic_name, child: data.patient_first_name })}</p>
+        <p className="consent__intro">{t(data.is_self ? "consentDoc.introSelf" : "consentDoc.intro", { clinic: data.clinic_name, child: data.patient_first_name })}</p>
         <p className="app-muted consent__draft">{t("consentDoc.draft")}</p>
         {error && <Alert tone="danger">{error}</Alert>}
         <div className="consent__items">
@@ -185,7 +185,7 @@ function ConsentForm({ data, token, onDone }: { data: PublicConsentData; token: 
               key={purpose}
               className="consent__item"
               label={t("consent.purpose", { purpose })}
-              hint={t(`consentDoc.${purpose}` as MessageId)}
+              hint={t((purpose === "messaging" && data.is_self ? "consentDoc.messagingSelf" : `consentDoc.${purpose}`) as MessageId)}
               {...(purpose === "treatment" ? { tag: t("consentDoc.required") } : {})}
               checked={choices[purpose]}
               onChange={(e) => {
@@ -220,7 +220,7 @@ function ConsentForm({ data, token, onDone }: { data: PublicConsentData; token: 
           onChange={(e) => { setSigner(e.target.value); setError(null); }}
         />
         <CheckboxField
-          label={t("consentDoc.confirm", { child: data.patient_first_name })}
+          label={t(data.is_self ? "consentDoc.confirmSelf" : "consentDoc.confirm", { child: data.patient_first_name })}
           checked={confirmed}
           onChange={(e) => { setConfirmed(e.target.checked); setError(null); }}
         />

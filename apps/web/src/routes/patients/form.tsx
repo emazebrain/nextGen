@@ -6,7 +6,7 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { ArrowLeft } from "lucide-react";
-import { createPatient, LOCALES, SEXES, HANDEDNESS, type CreatePatient, type Locale } from "@emb/contracts";
+import { createPatient, isAdult, LOCALES, SEXES, HANDEDNESS, type CreatePatient, type Locale } from "@emb/contracts";
 import { TONE_AGE_GROUPS } from "@emb/tones";
 import { Alert, Button, Card, CheckboxField, MazeLoader, PageHeader, SelectField, TextAreaField, TextField } from "@emb/ui";
 import { ApiError, apiSend } from "../../api/http.ts";
@@ -31,6 +31,10 @@ type Draft = {
   music_enabled: boolean;
   work_side: "" | "left" | "right";
   tone_age_group: string;
+  /** For a patient of 18 or over: a legal guardian approves; unticked, the patient does (ADR 0043). */
+  needs_guardian: boolean;
+  /** The patient's own email address, when they answer for themself. */
+  email: string;
 };
 type Errors = Partial<Record<keyof Draft | "form", MessageId>>;
 
@@ -85,6 +89,9 @@ function PatientFormPage({ existing }: { existing?: PatientDetail }) {
     music_enabled: (existing as unknown as { music_enabled?: boolean })?.music_enabled ?? false,
     work_side: existing?.work_side ?? "",
     tone_age_group: String((existing as unknown as { tone_age_group?: number | null })?.tone_age_group ?? ""),
+    // A new adult patient answers for themself unless the box is ticked; an existing patient keeps what is recorded.
+    needs_guardian: existing?.needs_guardian ?? false,
+    email: existing?.email ?? "",
   }));
   const title = existing ? t("patientForm.editTitle") : t("patientForm.newTitle");
   useTitle(title);
@@ -101,6 +108,9 @@ function PatientFormPage({ existing }: { existing?: PatientDetail }) {
     ? draft.therapist_id || (therapists.some((s) => s.id === me.data?.user.id) ? me.data!.user.id : (therapists[0]?.id ?? ""))
     : "";
   const busy = create.isPending || update.isPending;
+  const adult = isAdult(draft.date_of_birth);
+  // Under 18 a guardian is always needed, whatever the box said before the date of birth was typed.
+  const ownConsent = adult && !draft.needs_guardian;
 
   const submit = async (e: FormEvent, allowDuplicate = false) => {
     e.preventDefault();
@@ -114,6 +124,7 @@ function PatientFormPage({ existing }: { existing?: PatientDetail }) {
       handedness: (draft.handedness || null) as CreatePatient["handedness"],
       alert: draft.alert.trim() || null,
       colour_vision_deficiency: draft.colour_vision_deficiency,
+      ...(ownConsent ? { needs_guardian: false, email: draft.email.trim() } : adult || existing ? { needs_guardian: true } : {}),
       ...(chosenTherapist ? { therapist_id: chosenTherapist } : {}),
       ...(allowDuplicate ? { allow_duplicate: true } : {}),
     };
@@ -140,11 +151,14 @@ function PatientFormPage({ existing }: { existing?: PatientDetail }) {
         // The side and sound settings are saved right after: the child exists by now, so a failure here must not
         // look like the child was not added.
         if (sound.work_side || sound.tones_enabled || sound.music_enabled) await apiSend("PATCH", `/v1/patients/${id}`, sound).catch(() => undefined);
-        navigate(`/patients/${id}`, { state: { flash: "created" } });
+        navigate(`/patients/${id}`, { state: { flash: ownConsent ? "createdSelf" : "created" } });
       }
     } catch (err) {
       if (err instanceof ApiError && err.code === "possible_duplicate") setDuplicate(true);
       else if (err instanceof ApiError && err.code === "clinic_restricted") setErrors({ form: "account.blocked.patients" });
+      else if (err instanceof ApiError && err.code === "patient_email_required") setErrors({ email: "errors.email", form: "errors.fieldsInvalid" });
+      else if (err instanceof ApiError && err.code === "guardian_email_taken") setErrors({ email: "patientForm.emailTaken", form: "errors.fieldsInvalid" });
+      else if (err instanceof ApiError && err.code === "not_adult") setErrors({ date_of_birth: "patientForm.notAdult", form: "errors.fieldsInvalid" });
       else if (err instanceof ApiError && err.status === 400) setErrors({ ...issuesToErrors(err.issues), form: "errors.fieldsInvalid" });
       else if (err instanceof ApiError && err.status === 403) setErrors({ form: "errors.forbidden" });
       else setErrors({ form: err instanceof ApiError && err.status === 0 ? "errors.network" : "errors.generic" });
@@ -199,6 +213,29 @@ function PatientFormPage({ existing }: { existing?: PatientDetail }) {
               ))}
             </SelectField>
           </div>
+          {/* 18 or over: a guardian is needed only when the clinic says so (ADR 0043). */}
+          {adult && (
+            <>
+              <CheckboxField label={t("patientForm.needsGuardian")} hint={t("patientForm.needsGuardianHint")} checked={draft.needs_guardian} onChange={(e) => set("needs_guardian", e.target.checked)} />
+              {ownConsent && (
+                <TextField
+                  label={t("patientForm.email")}
+                  hint={t("patientForm.emailHint")}
+                  name="email"
+                  type="email"
+                  inputMode="email"
+                  autoComplete="off"
+                  dir="ltr"
+                  required
+                  value={draft.email}
+                  onChange={(e) => set("email", e.target.value)}
+                  error={err("email")}
+                />
+              )}
+              {existing && existing.needs_guardian && ownConsent && <Alert tone="warning">{t("patientForm.toOwnConsent")}</Alert>}
+              {existing && !existing.needs_guardian && draft.needs_guardian && <Alert tone="warning">{t("patientForm.toGuardian")}</Alert>}
+            </>
+          )}
           {isManager && !existing && (
             <SelectField label={t("patientForm.therapist")} name="therapist_id" value={chosenTherapist} onChange={(e) => set("therapist_id", e.target.value)}>
               {therapists.map((s) => (
