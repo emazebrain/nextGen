@@ -1,6 +1,6 @@
 # OPK library and OPK steps — design
 
-Date: 2026-12-15 · Revised 2026-12-21 (Resilience settings, speed, billing) · Status: waiting for approval
+Date: 2026-12-15 · Revised 2026-12-21 (OPK and Resilience settings, speed, fixation, billing) · Status: waiting for approval
 
 ## Why
 
@@ -79,6 +79,30 @@ Colours: black and white, as in the reference images. *(My call. The table's war
 used for OPK; say if the stripes should be tinted.)* When a row lists two directions, the pattern changes direction
 half-way through the step.
 
+Added 2026-12-21 (second round):
+
+- **Sections on the patient form.** A new **OPK** section holds OPK speed and Fixation. **Resilience** holds
+  Difficulty level and TBT (the placeholder).
+- **Fixation: Yes / No** (No by default). When Yes, a fixation object sits in the centre of the screen while an OPK
+  plays, on top of the moving pattern.
+- **Which object** follows the patient's side to work on: left hemisphere, a 2D target; right hemisphere, a 3D
+  smiley. **The product owner supplies both images**; until they arrive the build shows plain placeholders (a ring
+  target, a plain circle face), clearly temporary.
+- **Size:** 1 cm (left) and 2 cm (right) as measured on an iPad 10 (10th generation, 10.9-inch), keeping the same
+  proportion on every screen. See "Fixation size" below.
+
+### Fixation size
+
+A web app cannot reliably learn a screen's physical size, so the size is a share of the screen, not centimetres.
+The iPad 10's screen is 1640 × 2360 pixels at 264 pixels per inch: its shorter side is 15.78 cm.
+
+    diameter = shorter side of the play area × k      k(left) = 1 / 15.78 = 0.0634      k(right) = 2 / 15.78 = 0.1267
+
+"Shorter side" is the smaller of the play area's width and height in CSS pixels, so the object does not change when
+the device is turned, and screen resolution and pixel density do not matter. On an iPad 10 this gives 1.0 cm and
+2.0 cm; on a larger screen the object grows with the picture, as the pattern does. The two constants live in
+`@emb/opk` with a test for the iPad 10 case.
+
 ### Speed
 
 The patient's OPK speed (1–10 Hz) sets how many objects cross the centre of the screen each second, on every screen
@@ -119,6 +143,7 @@ screen. What an object is, per shape:
     has an `opk_id` and a `duration_s` (15–180) and no game or video fields.
   - `patient.opk_speed_hz smallint` — NULL = off (the default, and every existing patient), or 1–10; with
     `opk_speed_confirmed_by` / `opk_speed_confirmed_at`, required by a check when the speed is above 3.
+  - `patient.opk_fixation boolean NOT NULL DEFAULT false`.
   - `patient.difficulty_level smallint` — NULL = not set, or 1–5.
   - Billing: `app.billing_month_sessions` also adds the seconds shown in `opk_view` for clinic sessions, as it adds
     video watch time.
@@ -134,8 +159,8 @@ screen. What an object is, per shape:
   when the patient has no side to work on; the hand-off screen says so. Assigning a protocol with OPK steps to such
   a patient shows a warning, not a refusal. *(My call.)*
 - **Web**: an "OPK" entry in the library navigation (list, tags, filter by region, preview); "Add OPK" in the
-  protocol builder next to "Add video"; the OPK step in the session player; the Resilience section on the patient
-  form and on the patient's Details card; the
+  protocol builder next to "Add video"; the OPK step in the session player; the OPK and Resilience sections on
+  the patient form and on the patient's Details card; the fixation object in the OPK player; the
   played OPKs in the session summary. English and Hebrew.
 - **ADR 0044** records the decisions.
 
