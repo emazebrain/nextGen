@@ -1,6 +1,6 @@
 # OPK library and OPK steps — design
 
-Date: 2026-12-15 · Status: waiting for approval
+Date: 2026-12-15 · Revised 2026-12-21 (Resilience settings, speed, billing) · Status: waiting for approval
 
 ## Why
 
@@ -14,7 +14,23 @@ OPKs, each tied to one brain region and its Brodmann areas, that anyone who buil
   patient's "Side to work on".
 - **Drawn live by the app**, not video files.
 - **Length is set per step**: 15 seconds to 3 minutes, default 60 seconds.
-- **A per-patient switch** allows OPK; off by default. Speed and contrast stay within fixed limits.
+- **A per-patient setting** allows OPK; off by default.
+
+Added 2026-12-21:
+
+- **A "Resilience" section on the patient** with three settings: OPK speed, Difficulty level, and TBT (a
+  placeholder, shown but inactive until it is defined).
+- **OPK speed is one setting: Off (the default) or 1–10 Hz.** Choosing a speed is what allows OPK for the patient,
+  in the clinic and at home alike. There is no separate switch.
+- **1 Hz means one object crosses the centre of the screen each second.** The speed applies to every OPK the
+  patient plays.
+- **More than 3 Hz needs a confirmation** by whoever sets it, once per change, and the confirmation is recorded
+  (who and when). The usual photosensitivity guidance is to stay under three flashes a second; going past it is the
+  clinic's decision, made knowingly.
+- **Difficulty level (1–5) is the starting level** of the games in that patient's protocols; the usual up/down
+  progression continues from there.
+- **OPK time in clinic sessions counts toward billed minutes, like video watch time**: only the seconds actually
+  shown. An OPK that was left out or not played counts nothing; OPK at home counts nothing.
 
 ## Goals
 
@@ -63,10 +79,23 @@ Colours: black and white, as in the reference images. *(My call. The table's war
 used for OPK; say if the stripes should be tinted.)* When a row lists two directions, the pattern changes direction
 half-way through the step.
 
-### Fixed limits (safety)
+### Speed
 
-- At any point on the screen, light and dark alternate **at most twice a second** (the common photosensitivity
-  guidance is to stay under three). Speed is derived from stripe width so this holds on every screen size.
+The patient's OPK speed (1–10 Hz) sets how many objects cross the centre of the screen each second, on every screen
+size: the pattern's speed is derived from its spacing, so 1 Hz is one object a second whether on a phone or a wall
+screen. What an object is, per shape:
+
+- stripes, broad bars, widening stripes, chevrons, waves, checkerboard: one dark band (for the checkerboard, one
+  dark square) crossing the centre;
+- rings: one ring crossing the centre;
+- spiral, petals, twisting squares: nothing crosses the exact centre of a turning shape, so one arm (or one edge)
+  passing a fixed point beside the centre.
+
+*(The last two lines are my reading of "object"; say if a turning shape should be counted differently.)*
+
+### Safety
+
+- More than 3 Hz only after the recorded confirmation above.
 - No full-screen flashes: patterns only move; they start and end with a one-second fade.
 - A **Stop** button is always on the screen. Stopping records the step as not finished and moves on.
 - If the device asks for reduced motion, the OPK does not start by itself: a notice and a Start button are shown.
@@ -88,21 +117,30 @@ half-way through the step.
 - **Migration** (needs the product owner's review):
   - `template_step` / `assignment_step`: `step_type` also accepts `'opk'`; new column `opk_id text`; an OPK step
     has an `opk_id` and a `duration_s` (15–180) and no game or video fields.
-  - `patient.opk_allowed text NOT NULL DEFAULT 'no'` — `no`, `clinic` (clinic sessions only) or `all` (clinic and
-    home). *(My call: three levels, so a therapist can allow it in the room before allowing it at home.)*
+  - `patient.opk_speed_hz smallint` — NULL = off (the default, and every existing patient), or 1–10; with
+    `opk_speed_confirmed_by` / `opk_speed_confirmed_at`, required by a check when the speed is above 3.
+  - `patient.difficulty_level smallint` — NULL = not set, or 1–5.
+  - Billing: `app.billing_month_sessions` also adds the seconds shown in `opk_view` for clinic sessions, as it adds
+    video watch time.
   - `opk_view`: append-only record of each play (session, step, patient, clinic, OPK id, side, the row's revision,
     started, ended, seconds shown, finished), with row-level security like `video_view`, and the device-sync path.
 - **API**: the catalogue with its tags (`GET /v1/opk`); steps validated in templates and assignments; the launch
   package carries an OPK step with the row for the patient's side; recording a play; the patient switch.
-- **Launch rules**: an OPK step is **left out of a session** when the patient's switch does not allow it there, or
+- **Difficulty level**: when a protocol is assigned to the patient, each game step starts at the patient's level
+  (shown, and still changeable per step, on the assign screen). Changing the patient's level later applies to
+  protocols assigned afterwards; running protocols keep the level their progression has reached. Not set = the
+  protocol's own starting levels, as today. *(My call on both points.)*
+- **Launch rules**: an OPK step is **left out of a session** when the patient's OPK speed is Off, or
   when the patient has no side to work on; the hand-off screen says so. Assigning a protocol with OPK steps to such
   a patient shows a warning, not a refusal. *(My call.)*
 - **Web**: an "OPK" entry in the library navigation (list, tags, filter by region, preview); "Add OPK" in the
-  protocol builder next to "Add video"; the OPK step in the session player; the switch on the patient form; the
+  protocol builder next to "Add video"; the OPK step in the session player; the Resilience section on the patient
+  form and on the patient's Details card; the
   played OPKs in the session summary. English and Hebrew.
 - **ADR 0044** records the decisions.
 
-OPK time does not count as billed play minutes (videos do not either).
+OPK time shown in clinic sessions counts as billed play minutes, as video watch time does (corrected 2026-12-21:
+an earlier draft said neither was billed; video watch time is).
 
 ## Left to the builder
 
