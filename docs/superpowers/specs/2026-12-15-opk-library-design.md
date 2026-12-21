@@ -86,8 +86,11 @@ Added 2026-12-21 (second round):
 - **Fixation: Yes / No** (No by default). When Yes, a fixation object sits in the centre of the screen while an OPK
   plays, on top of the moving pattern.
 - **Which object** follows the patient's side to work on: left hemisphere, a 2D target; right hemisphere, a 3D
-  smiley. **The product owner supplies both images**; until they arrive the build shows plain placeholders (a ring
-  target, a plain circle face), clearly temporary.
+  smiley. **The product owner supplied both images** on 2026-12-21; they are in
+  `apps/web/src/session/opk/` (`fixation-target.png`, `fixation-smiley.png`), trimmed to the artwork with no
+  padding, square, 1024 pixels. The size rule applies to the whole picture (for the target, rings and dart
+  together). The target's white rings were see-through in the file received; a white disc was put under them so the
+  moving pattern never shows through the object.
 - **Size:** 1 cm (left) and 2 cm (right) as measured on an iPad 10 (10th generation, 10.9-inch), keeping the same
   proportion on every screen. See "Fixation size" below.
 
