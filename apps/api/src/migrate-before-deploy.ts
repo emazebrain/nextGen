@@ -11,20 +11,22 @@ import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { migrate } from "@emb/db";
 
-/** Left in the built image once the migrations are in place; /health reports it. */
+/** Left in the built image with what happened: "done", "no_address" or "unreachable". No file: the step never ran. /health reports it. */
 export const MIGRATED_MARKER = fileURLToPath(new URL("../.migrated-before-deploy", import.meta.url));
 
-export async function migrateBeforeDeploy(url: string | undefined, log: (line: string) => void = console.log): Promise<"done" | "skipped"> {
+export type BuildMigration = "done" | "no_address" | "unreachable";
+
+export async function migrateBeforeDeploy(url: string | undefined, log: (line: string) => void = console.log): Promise<BuildMigration> {
   if (!url) {
     log("[migrate] no DATABASE_URL in the build: the server will run the migrations as it starts");
-    return "skipped";
+    return "no_address";
   }
   const client = new pg.Client({ connectionString: url, connectionTimeoutMillis: 20_000 });
   try {
     await client.connect();
   } catch (err) {
     log(`[migrate] the database cannot be reached from the build (${(err as { code?: string }).code ?? "no code"}): the server will run the migrations as it starts`);
-    return "skipped";
+    return "unreachable";
   }
   try {
     const applied = await migrate(client);
@@ -40,7 +42,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   setDefaultResultOrder("ipv4first");
   rmSync(MIGRATED_MARKER, { force: true });
   try {
-    if ((await migrateBeforeDeploy(process.env.DATABASE_URL)) === "done") writeFileSync(MIGRATED_MARKER, "");
+    writeFileSync(MIGRATED_MARKER, await migrateBeforeDeploy(process.env.DATABASE_URL));
   } catch (err) {
     console.error(`[migrate] ${(err as Error).message}`);
     console.error("[migrate] the deploy stops here; the version that is running stays");

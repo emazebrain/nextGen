@@ -8,8 +8,8 @@ import { serve } from "@hono/node-server";
 import pg from "pg";
 import { migrate } from "@emb/db";
 import { createApp, type AppInfo } from "./app.ts";
-import { MIGRATED_MARKER } from "./migrate-before-deploy.ts";
-import { existsSync } from "node:fs";
+import { MIGRATED_MARKER, type BuildMigration } from "./migrate-before-deploy.ts";
+import { existsSync, readFileSync } from "node:fs";
 import { startBillingJob } from "./modules/billing/job.ts";
 import { resumeConversions } from "./modules/videos/convert.ts";
 import { createAuth } from "./auth.ts";
@@ -59,7 +59,7 @@ const app = createApp(info, { pool, auth, tickets, files, filesDurable: storage.
 // Migrations normally ran already, in the deploy's build step, where a failure stops the deploy (ADR 0045). They are
 // run here too, for places without that step. A failure here does not stop the server: uploads live on an attached
 // disk, so Railway stops the old version before starting this one, and exiting would take the whole service down.
-info.migratedBeforeDeploy = existsSync(MIGRATED_MARKER);
+info.migrationsInBuild = existsSync(MIGRATED_MARKER) ? (readFileSync(MIGRATED_MARKER, "utf8") as BuildMigration) : "not_run";
 info.database = "behind";
 try {
   const migrationClient = new pg.Client({ connectionString: databaseUrl });

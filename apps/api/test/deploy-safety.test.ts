@@ -6,8 +6,8 @@ import { migrateBeforeDeploy } from "../src/migrate-before-deploy.ts";
 describe("migrations in the build step", () => {
   it("lets the build go on when there is no database to reach", async () => {
     const lines: string[] = [];
-    expect(await migrateBeforeDeploy(undefined, (l) => lines.push(l))).toBe("skipped");
-    expect(await migrateBeforeDeploy("postgres://nobody:secret@127.0.0.1:1/none", (l) => lines.push(l))).toBe("skipped");
+    expect(await migrateBeforeDeploy(undefined, (l) => lines.push(l))).toBe("no_address");
+    expect(await migrateBeforeDeploy("postgres://nobody:secret@127.0.0.1:1/none", (l) => lines.push(l))).toBe("unreachable");
     expect(lines.join("\n")).not.toContain("secret");
   });
 });
