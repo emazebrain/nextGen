@@ -75,9 +75,17 @@ Sample sheet: `assets/opk-sample-sheet.png`.
 | 9 | Mesencephalon | subcortical | Chevrons | move down or up, as the row says |
 | 10 | Cerebellum | subcortical | Waves | drift along the row's diagonal |
 
-Colours: black and white, as in the reference images. *(My call. The table's warm / cold background colour is not
-used for OPK; say if the stripes should be tinted.)* When a row lists two directions, the pattern changes direction
-half-way through the step.
+**Colours** (decided 2026-12-22). An OPK is shown in one of two ways:
+
+- **Black and white**, on both sides; or
+- **Side colours**: warm for the left hemisphere, cold for the right, following the product owner's left / right
+  table (the same one behind "game objects selection by hemisphere"; the fixation object follows it too: 2D target
+  on the left, 3D smiley on the right).
+
+Which one is a switch on the OPK step, "Black and white", like the one game steps already have (ADR 0009). It is on
+by default for an OPK step, matching the reference images. *(My call: per step, and on by default.)* In side
+colours the two tones keep the same light / dark contrast as black and white (a dark warm tone on a light warm one;
+a dark cold tone on a light cold one), taken from the warm and cold palettes the games already use.
 
 Added 2026-12-21 (second round):
 
@@ -143,7 +151,7 @@ screen. What an object is, per shape:
   `maxSpeed(stripeWidth)` for the flicker limit; the pattern formulas, shared by the shader and the tests.
 - **Migration** (needs the product owner's review):
   - `template_step` / `assignment_step`: `step_type` also accepts `'opk'`; new column `opk_id text`; an OPK step
-    has an `opk_id` and a `duration_s` (15–180) and no game or video fields.
+    has an `opk_id`, a `duration_s` (15–180) and `monochrome` (default true), and no other game or video fields.
   - `patient.opk_speed_hz smallint` — NULL = off (the default, and every existing patient), or 1–10; with
     `opk_speed_confirmed_by` / `opk_speed_confirmed_at`, required by a check when the speed is above 3.
   - `patient.opk_fixation boolean NOT NULL DEFAULT false`.
