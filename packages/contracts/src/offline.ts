@@ -5,7 +5,7 @@
 import { z } from "zod";
 import type { PatientDetail, PatientListItem } from "./patients.ts";
 import type { AssignmentView, ProgressionRule, TemplateSummary, TodayItem } from "./protocols.ts";
-import type { LaunchPackage, LaunchVideoStep } from "./sessions.ts";
+import type { LaunchOpkStep, LaunchPackage, LaunchVideoStep } from "./sessions.ts";
 
 /** What a v2 ticket allows: these settings exactly as assigned, and a difficulty range. Seed, practice and instructions are free. */
 export interface AllowedParams {
@@ -66,7 +66,7 @@ export interface PackageGameStep {
 
 export interface SessionPackage extends Omit<LaunchPackage, "steps"> {
   planned_date: string;
-  steps: Array<PackageGameStep | LaunchVideoStep>;
+  steps: Array<PackageGameStep | LaunchVideoStep | LaunchOpkStep>;
 }
 
 export interface OfflineVideoRef {

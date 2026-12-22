@@ -26,6 +26,9 @@ importers:
       '@emb/game-sdk':
         specifier: workspace:*
         version: link:../../packages/game-sdk
+      '@emb/opk':
+        specifier: workspace:*
+        version: link:../../packages/opk
       '@emb/session-rules':
         specifier: workspace:*
         version: link:../../packages/session-rules
@@ -126,6 +129,9 @@ importers:
       '@emb/metrics':
         specifier: workspace:*
         version: link:../../packages/metrics
+      '@emb/opk':
+        specifier: workspace:*
+        version: link:../../packages/opk
       '@emb/progression':
         specifier: workspace:*
         version: link:../../packages/progression
@@ -464,6 +470,9 @@ importers:
 
   packages/contracts:
     dependencies:
+      '@emb/opk':
+        specifier: workspace:*
+        version: link:../opk
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -566,6 +575,15 @@ importers:
         version: 5.9.3
 
   packages/metrics:
+    devDependencies:
+      typescript:
+        specifier: ^5.8.0
+        version: 5.9.3
+      vitest:
+        specifier: ^3.2.0
+        version: 3.2.7(@types/node@22.20.5)(jsdom@26.1.0)(terser@5.51.2)(yaml@2.9.1)
+
+  packages/opk:
     devDependencies:
       typescript:
         specifier: ^5.8.0

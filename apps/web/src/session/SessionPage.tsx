@@ -13,7 +13,7 @@ import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { useIntl } from "react-intl";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, CircleCheck, CloudOff, Hand, Lock, Maximize, Minus, Play, RotateCw, SkipForward, Square } from "lucide-react";
-import type { LaunchGameStep, LaunchPackage, LaunchStep, LaunchVideoStep, OfflineBundle, SessionPackage, VideoViewInput } from "@emb/contracts";
+import type { LaunchGameStep, LaunchOpkStep, LaunchPackage, LaunchStep, LaunchVideoStep, OfflineBundle, OpkViewInput, SessionPackage, VideoViewInput } from "@emb/contracts";
 import type { HostToFrame, LaunchParams, ResultEnvelope } from "@emb/game-runtime/protocol";
 import { Alert, Button, Card, Chip, Logo, MazeLoader, TextField } from "@emb/ui";
 import { ApiError } from "../api/http.ts";
@@ -30,6 +30,7 @@ import { useParentMe } from "../api/parent.ts";
 import { checkPin, hasPin, PIN_PATTERN, setPin } from "./kidmode.ts";
 import { enqueueAndSend, enqueueViewAndSend, send, sendView, type SendResult, type ViewSendResult } from "./outbox.ts";
 import { VideoStep, viewSummary } from "./VideoStep.tsx";
+import { OpkStep } from "./opk/OpkStep.tsx";
 import { launchFromPackage, type SessionPoint } from "./package.ts";
 import { preflight, type Preflight } from "./preflight.ts";
 import { TonePlayer } from "./TonePlayer.ts";
@@ -54,7 +55,8 @@ type Phase =
 
 type Played =
   | { kind: "game"; id: string; step: LaunchGameStep; envelope: ResultEnvelope; send: SendResult | { state: "sending" } }
-  | { kind: "video"; id: string; step: LaunchVideoStep; view: VideoViewInput; send: ViewSendResult | { state: "sending" } };
+  | { kind: "video"; id: string; step: LaunchVideoStep; view: VideoViewInput; send: ViewSendResult | { state: "sending" } }
+  | { kind: "opk"; id: string; step: LaunchOpkStep; view: OpkViewInput; send: ViewSendResult | { state: "sending" } };
 
 /** A session started from the device's package (no connection): the package, what to launch, and the pre-flight. */
 interface OfflineStart {
@@ -268,7 +270,7 @@ function Runner({ pkg, space = null, fromParent = false }: { pkg: LaunchPackage;
     };
   }, []);
   const gameName = (id: string) => (findGame(id) ? localText(findGame(id)!.manifest.name, locale) : id);
-  const stepName = (s: LaunchStep) => (s.kind === "video" ? s.video.title : gameName(s.game_id));
+  const stepName = (s: LaunchStep) => (s.kind === "video" ? s.video.title : s.kind === "opk" ? t("opk.name") : gameName(s.game_id));
 
   const refresh = useCallback(() => {
     void qc.invalidateQueries({ queryKey: assignmentKey(pkg.patient.id) });
@@ -305,11 +307,11 @@ function Runner({ pkg, space = null, fromParent = false }: { pkg: LaunchPackage;
   );
 
   const recordView = useCallback(
-    (step: LaunchVideoStep, raw: VideoViewInput) => {
+    (step: LaunchVideoStep | LaunchOpkStep, raw: VideoViewInput | OpkViewInput) => {
       // From a package the step carries its v2 ticket: whoever sends the view later, it's credited correctly.
       const view = step.ticket ? { ...raw, ticket: step.ticket } : raw;
       const id = view.client_view_id;
-      setPlayed((p) => [...p, { kind: "video", id, step, view, send: { state: "sending" } }]);
+      setPlayed((p) => [...p, { kind: step.kind, id, step, view, send: { state: "sending" } } as Played]);
       void enqueueViewAndSend(view).then(({ stored, result }) => {
         if (!stored) setNotStored(true);
         settle(id, result);
@@ -349,7 +351,8 @@ function Runner({ pkg, space = null, fromParent = false }: { pkg: LaunchPackage;
   if (phase.k === "handoff") {
     return (
       <Handoff
-        pkg={pkg} games={queue.map((s) => (s.kind === "video" ? `▶ ${stepName(s)}` : stepName(s)))} 
+        pkg={pkg} games={queue.map((s) => (s.kind === "video" ? `▶ ${stepName(s)}` : stepName(s)))}
+        opkLeftOut={pkg.opk_left_out ?? 0}
         onStart={() => {
           void enterFullscreen();
           setPhase({ k: "play", i: 0 });
@@ -364,6 +367,19 @@ function Runner({ pkg, space = null, fromParent = false }: { pkg: LaunchPackage;
       return (
         <PinGate.Provider value={!fromParent}>
         <VideoPlay
+          key={step.assignment_step_id}
+          step={step}
+          plannedSessionId={pkg.planned_session_id}
+          onView={(view) => recordView(step, view)}
+          onDone={(how) => (how === "end" ? setPhase({ k: "finished" }) : next(phase.i + 1))}
+        />
+        </PinGate.Provider>
+      );
+    }
+    if (step.kind === "opk") {
+      return (
+        <PinGate.Provider value={!fromParent}>
+        <OpkPlay
           key={step.assignment_step_id}
           step={step}
           plannedSessionId={pkg.planned_session_id}
@@ -408,7 +424,7 @@ function Runner({ pkg, space = null, fromParent = false }: { pkg: LaunchPackage;
 
 // ------------------------------------------------------------------ hand-off
 
-function Handoff({ pkg, games, onStart, backUrl }: { pkg: LaunchPackage; games: string[]; onStart: () => void; backUrl: string }) {
+function Handoff({ pkg, games, opkLeftOut, onStart, backUrl }: { pkg: LaunchPackage; games: string[]; opkLeftOut: number; onStart: () => void; backUrl: string }) {
   const t = useT();
   const [pinReady, setPinReady] = useState(hasPin);
   const hasTones = !!pkg.tones;
@@ -427,6 +443,7 @@ function Handoff({ pkg, games, onStart, backUrl }: { pkg: LaunchPackage; games: 
               <li key={i}>{g}</li>
             ))}
           </ol>
+          {opkLeftOut > 0 && <p className="app-muted">{t("run.opkLeftOut", { n: opkLeftOut, name: iso(pkg.patient.given_name) })}</p>}
           {pinReady ? (
             <>
               <p className="app-muted">{t("run.handoff.body")}</p>
@@ -551,6 +568,64 @@ function PlayStep({ step, name, onResult, onDone }: { step: LaunchGameStep; name
                     {t("run.resume")}
                   </Button>
                   <Button variant="secondary" icon={<SkipForward size={18} aria-hidden="true" className="emb-flip-rtl" />} onClick={() => stop("skip")}>
+                    {t("run.skip")}
+                  </Button>
+                  <Button variant="ghost" icon={<Square size={18} aria-hidden="true" />} onClick={() => stop("end")}>
+                    {t("run.end")}
+                  </Button>
+                </div>
+              )}
+            </div>
+          </Card>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** An OPK step, with the same corner controls as a game (skip and end record it as not finished). */
+function OpkPlay({ step, plannedSessionId, onView, onDone }: { step: LaunchOpkStep; plannedSessionId: string; onView: (v: OpkViewInput) => void; onDone: (how: "next" | "end") => void }) {
+  const t = useT();
+  const { locale } = usePrefs();
+  const pinGate = useContext(PinGate);
+  const [controls, setControls] = useState<"closed" | "pin" | "menu">("closed");
+  const finishRef = useRef<(() => void) | null>(null);
+  const how = useRef<"next" | "end">("next");
+  const stop = (h: "next" | "end") => {
+    setControls("closed");
+    how.current = h;
+    finishRef.current?.();
+  };
+  return (
+    <div className="playscreen playscreen--video">
+      <OpkStep
+        step={step}
+        plannedSessionId={plannedSessionId}
+        lang={locale}
+        finishRef={finishRef}
+        paused={controls !== "closed"}
+        onDone={(view) => {
+          onView(view);
+          onDone(how.current);
+        }}
+      />
+      <FullscreenButton />
+      <LongPress label={t("run.controls")} onTrigger={() => setControls(pinGate ? "pin" : "menu")} />
+      {controls !== "closed" && (
+        <div className="run-overlay" role="dialog" aria-modal="true" aria-labelledby="run-controls-title">
+          <Card>
+            <div className="handoff__form">
+              <h2 id="run-controls-title" className="app-cardtitle">
+                {t("run.controls")}
+              </h2>
+              {controls === "pin" ? (
+                <CheckPinForm onOk={() => setControls("menu")} onCancel={() => setControls("closed")} />
+              ) : (
+                <div className="run-menu">
+                  <Button icon={<Play size={20} aria-hidden="true" />} onClick={() => setControls("closed")}>
+                    {t("run.resume")}
+                  </Button>
+                  <Button variant="secondary" icon={<SkipForward size={18} aria-hidden="true" className="emb-flip-rtl" />} onClick={() => stop("next")}>
                     {t("run.skip")}
                   </Button>
                   <Button variant="ghost" icon={<Square size={18} aria-hidden="true" />} onClick={() => stop("end")}>
@@ -799,8 +874,9 @@ function Summary({ pkg, played, stepName, retry, backUrl, fromParent = false }: 
           </h1>
         </div>
         {played.length === 0 && <Alert tone="info">{t("run.summary.none")}</Alert>}
+        {(pkg.opk_left_out ?? 0) > 0 && <Alert tone="info">{t("run.opkLeftOut", { n: pkg.opk_left_out ?? 0, name: iso(pkg.patient.given_name) })}</Alert>}
         {played.map((p) =>
-          p.kind === "video" ? (
+          p.kind === "video" || p.kind === "opk" ? (
             <Card key={p.id} as="section" labelledBy={`r-${p.id}`}>
               <div className="app-cardrow">
                 <h2 id={`r-${p.id}`} className="app-cardtitle">
@@ -808,7 +884,7 @@ function Summary({ pkg, played, stepName, retry, backUrl, fromParent = false }: 
                 </h2>
                 <SendChip s={p.send} />
               </div>
-              <p>{(({ id, time }) => t(id, { time }))(viewSummary(p.view))}</p>
+              <p>{p.kind === "opk" ? t(p.view.completed ? "opk.summary.shown" : "opk.summary.stopped", { s: p.view.watched_s }) : (({ id, time }) => t(id, { time }))(viewSummary(p.view))}</p>
             </Card>
           ) : (
           <Card key={p.id} as="section" labelledBy={`r-${p.id}`}>

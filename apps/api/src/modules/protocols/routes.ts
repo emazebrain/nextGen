@@ -8,6 +8,8 @@ import type { Mailer } from "../../email.ts";
 import { Hono, type Context } from "hono";
 import type pg from "pg";
 import {
+  isGameStep,
+  isOpkStep,
   isVideoStep,
   assignInput,
   scheduleDates,
@@ -25,6 +27,7 @@ import { withUser, type Env } from "../../context.ts";
 import { loadRegionCatalog } from "../../regions.ts";
 import { checkStepAgainstGame } from "../../games.ts";
 import { uuidv7 } from "../../ids.ts";
+import { objectAllowed, opkSettingFor } from "@emb/opk";
 import { parseBody } from "../../validate.ts";
 import { UUID } from "../patients/routes.ts";
 import { pick } from "../videos/routes.ts";
@@ -36,6 +39,11 @@ const STEP_COLUMNS = `game_id, session_mode, duration_s, lives, difficulty_start
 function stepValues(s: StepInput) {
   // A video step carries no game settings; the not-null game columns get neutral values (ADR 0018).
   if (isVideoStep(s)) return [null, null, null, null, 3, "left", "hidden", "off", null, "{}", null, false, false, "video", s.video_id, null, s.tones_enabled === true];
+  // An OPK step (ADR 0044): its side, region and length are columns; what moves is kept in game_params.
+  if (isOpkStep(s)) {
+    const params = { "opk.object": s.object, ...(s.bg_type ? { "opk.bg_type": s.bg_type } : {}) };
+    return [null, null, s.duration_s, null, 3, s.hemisphere, "hidden", "off", null, JSON.stringify(params), null, s.monochrome !== false, false, "opk", null, s.region_id, s.tones_enabled === true];
+  }
   // The timer corner is derived from the hemisphere (ADR 0008); only shown or hidden comes from the client.
   return [s.game_id, s.session_mode, s.duration_s, s.lives, s.difficulty_start, s.hemisphere, timerPositionFor(s.hemisphere, timerShown(s.timer_position)), s.practice, s.trial_window_ms, JSON.stringify(s.game_params), s.progression ? JSON.stringify(s.progression) : null, s.monochrome === true, s.lives_auto === true, "game", null, s.region_id ?? null, s.tones_enabled === true];
 }
@@ -45,12 +53,12 @@ function stepValues(s: StepInput) {
  * area with a settings row, not retired) and on the step's side. Checked here for clear errors; a trigger backs it up.
  */
 async function regionIssues(db: pg.PoolClient, steps: StepInput[]) {
-  if (!steps.some((s) => !isVideoStep(s) && (s as GameStepInput).region_id)) return [];
+  if (!steps.some((s) => isGameStep(s) && (s as GameStepInput).region_id)) return [];
   const cat = await loadRegionCatalog(db);
   const issues: Array<{ path: string; code: string }> = [];
   for (const [i, s] of steps.entries()) {
     const g = s as GameStepInput;
-    if (isVideoStep(s) || !g.region_id) continue;
+    if (!isGameStep(s) || !g.region_id) continue;
     if (gameRegionError(cat, g.region_id)) issues.push({ path: `steps.${i}.region_id`, code: "region_not_for_games" });
     else if (sideOf(cat.byId.get(g.region_id)!) !== g.hemisphere) issues.push({ path: `steps.${i}.region_id`, code: "region_side" });
   }
@@ -62,18 +70,36 @@ async function regionIssues(db: pg.PoolClient, steps: StepInput[]) {
  * the same game (editing a template, or assigning one); an explicit null clears it.
  */
 async function carryRegions<T extends StepInput>(db: pg.PoolClient, table: "template_step", templateId: string | null, steps: T[]): Promise<T[]> {
-  if (!templateId || !steps.some((s) => !isVideoStep(s) && (s as GameStepInput).region_id === undefined)) return steps;
+  if (!templateId || !steps.some((s) => isGameStep(s) && (s as GameStepInput).region_id === undefined)) return steps;
   const { rows } = await db.query<{ ordinal: number; game_id: string | null; region_id: string | null }>(`SELECT ordinal, game_id, region_id FROM app.${table} WHERE template_id = $1`, [templateId]);
   return steps.map((s, i) => {
     const g = s as GameStepInput;
-    if (isVideoStep(s) || g.region_id !== undefined) return s;
+    if (!isGameStep(s) || g.region_id !== undefined) return s;
     const prev = rows.find((r) => r.ordinal === i + 1 && r.game_id === g.game_id);
     return { ...g, region_id: prev?.region_id ?? null } as T;
   });
 }
 
 function gameIssues(steps: StepInput[]) {
-  return steps.flatMap((s, i) => (isVideoStep(s) ? [] : checkStepAgainstGame(s as GameStepInput, i)));
+  return steps.flatMap((s, i) => (isGameStep(s) ? checkStepAgainstGame(s as GameStepInput, i) : []));
+}
+
+/**
+ * An OPK step (ADR 0044): its region is one of the twelve sub-lobes of the OPK table, on the step's side, and its
+ * object type is one offered on that side (pictures belong to one side). A trigger backs up the region.
+ */
+async function opkIssues(db: pg.PoolClient, steps: StepInput[]) {
+  if (!steps.some(isOpkStep)) return [];
+  const cat = await loadRegionCatalog(db);
+  const issues: Array<{ path: string; code: string }> = [];
+  for (const [i, s] of steps.entries()) {
+    if (!isOpkStep(s)) continue;
+    const region = cat.byId.get(s.region_id);
+    if (!region || region.kind !== "sublobe" || !opkSettingFor(region.path)) issues.push({ path: `steps.${i}.region_id`, code: "region_not_for_opk" });
+    else if (sideOf(region) !== s.hemisphere) issues.push({ path: `steps.${i}.region_id`, code: "region_side" });
+    if (!objectAllowed(s.hemisphere, s.object)) issues.push({ path: `steps.${i}.object`, code: "object_not_for_side" });
+  }
+  return issues;
 }
 
 /** A video step may only use a published video, unless the protocol being edited already had it (it stays). */
@@ -94,17 +120,28 @@ export function cleanStep<T extends Record<string, unknown>>(row: T): T {
     for (const k of ["id", "ordinal", "current_difficulty", "sessions_completed"]) if (k in row) out[k] = row[k];
     return out as T;
   }
+  if (row.step_type === "opk") {
+    const params = (row.game_params ?? {}) as Record<string, unknown>;
+    const out: Record<string, unknown> = {
+      step_type: "opk", hemisphere: row.hemisphere, region_id: row.region_id, duration_s: row.duration_s, object: params["opk.object"], bg_type: params["opk.bg_type"] ?? null,
+      monochrome: row.monochrome, tones_enabled: row.tones_enabled,
+    };
+    for (const k of ["id", "ordinal", "current_difficulty", "sessions_completed"]) if (k in row) out[k] = row[k];
+    return out as T;
+  }
   const { video_id: _v, ...rest } = row;
   return rest as unknown as T;
 }
 
-type RawItem = { kind: "game" | "video"; game_id: string | null; video_id: string | null; titles: Record<string, string> | null };
+type RawItem = { kind: "game" | "video" | "opk"; game_id: string | null; video_id: string | null; titles: Record<string, string> | null; object: string | null; region_id: string | null };
 export const ITEMS_SQL = (table: "template_step" | "assignment_step", key: string, owner: string) => `
-  COALESCE((SELECT json_agg(json_build_object('kind', s.step_type, 'game_id', s.game_id, 'video_id', s.video_id,
+  COALESCE((SELECT json_agg(json_build_object('kind', s.step_type, 'game_id', s.game_id, 'video_id', s.video_id, 'object', s.game_params ->> 'opk.object', 'region_id', s.region_id,
                     'titles', (SELECT jsonb_object_agg(i.locale, i.title) FROM app.video_i18n i WHERE i.video_id = s.video_id)) ORDER BY s.ordinal)
               FROM app.${table} s WHERE s.${key} = ${owner}${table === "assignment_step" ? " AND s.removed_at IS NULL" : ""}), '[]') AS items`;
 export function toItems(raw: RawItem[], lang: string): StepItem[] {
-  return raw.map((r) => (r.kind === "video" ? { kind: "video", video_id: r.video_id!, title: pick(r.titles ?? {}, lang) ?? "" } : { kind: "game", game_id: r.game_id! }));
+  return raw.map((r) =>
+    r.kind === "video" ? { kind: "video", video_id: r.video_id!, title: pick(r.titles ?? {}, lang) ?? "" } : r.kind === "opk" ? { kind: "opk", object: r.object ?? "", region_id: r.region_id } : { kind: "game", game_id: r.game_id! },
+  );
 }
 const LANGS = new Set(["en", "he", "ar", "ru", "fr", "es", "zh"]);
 const langOf = (c: Context) => (LANGS.has(c.req.query("lang") ?? "") ? c.req.query("lang")! : "en");
@@ -237,7 +274,7 @@ export function protocolRoutes(pool: pg.Pool, mailer?: Mailer, appUrl?: string) 
     const me = c.get("user").id;
     const asked: { name: string | null } = { name: null };
     const result = await run(c, async (db) => {
-      const vIssues = [...(await videoIssues(db, input.steps)), ...(await regionIssues(db, input.steps))];
+      const vIssues = [...(await videoIssues(db, input.steps)), ...(await regionIssues(db, input.steps)), ...(await opkIssues(db, input.steps))];
       if (vIssues.length) return { issues: vIssues };
 
       let orgId: string | null = null;
@@ -289,7 +326,7 @@ export function protocolRoutes(pool: pg.Pool, mailer?: Mailer, appUrl?: string) 
     const result = await run(c, async (db) => {
       const had = await db.query<{ video_id: string }>(`SELECT video_id FROM app.template_step WHERE template_id = $1 AND video_id IS NOT NULL`, [id]);
       input.steps = await carryRegions(db, "template_step", id, input.steps);
-      const vIssues = [...(await videoIssues(db, input.steps, new Set(had.rows.map((r) => r.video_id)))), ...(await regionIssues(db, input.steps))];
+      const vIssues = [...(await videoIssues(db, input.steps, new Set(had.rows.map((r) => r.video_id)))), ...(await regionIssues(db, input.steps)), ...(await opkIssues(db, input.steps))];
       if (vIssues.length) return { issues: vIssues };
 
       // Resolve org_id for the update
@@ -507,7 +544,7 @@ export function protocolRoutes(pool: pg.Pool, mailer?: Mailer, appUrl?: string) 
         ? (await db.query<{ video_id: string }>(`SELECT video_id FROM app.template_step WHERE template_id = $1 AND video_id IS NOT NULL`, [input.template_id])).rows.map((r) => r.video_id)
         : [];
       input.steps = await carryRegions(db, "template_step", input.template_id, input.steps);
-      const vIssues = [...(await videoIssues(db, input.steps, new Set(fromTemplate))), ...(await regionIssues(db, input.steps))];
+      const vIssues = [...(await videoIssues(db, input.steps, new Set(fromTemplate))), ...(await regionIssues(db, input.steps)), ...(await opkIssues(db, input.steps))];
       if (vIssues.length) return { issues: vIssues };
       let version: number | null = null;
       if (input.template_id) {
