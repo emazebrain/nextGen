@@ -24,6 +24,7 @@ import { ConsentPage } from "./routes/patients/consent.tsx";
 import { PublicConsentPage } from "./routes/public-consent.tsx";
 import { TeamPage } from "./routes/team.tsx";
 import { GamePage, GamePreviewPage, LibraryPage } from "./routes/library.tsx";
+import { OpkLibraryPage } from "./routes/opk-library.tsx";
 import { AssignPage, ProtocolsPage, TemplateBuilderPage } from "./routes/protocols/pages.tsx";
 import { useIdleTimeout } from "./lib/idle.ts";
 import { useSignOut } from "./shell/ClinicShell.tsx";
@@ -271,6 +272,7 @@ export const routes: RouteObject[] = [
       { path: "/patients/:id/reports/new", element: <NewProgressReportPage /> },
       { path: "/patients/:id/reports/:rid", element: <ProgressReportPage /> },
       { path: "/library", element: <LibraryPage /> },
+      { path: "/library/opk", element: <OpkLibraryPage /> },
       { path: "/library/:gameId", element: <GamePage /> },
       { path: "/messages", element: <MessagesPage /> },
       { path: "/reports", element: <ReportsPage /> },

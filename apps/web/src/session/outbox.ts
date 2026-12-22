@@ -14,7 +14,7 @@
  * ticket) keeps it, marked as needing help, and it isn't retried automatically.
  */
 import type { ResultEnvelope } from "@emb/game-runtime/protocol";
-import type { ResultReceipt, VideoViewInput, VideoViewReceipt } from "@emb/contracts";
+import type { OpkViewInput, ResultReceipt, VideoViewInput, VideoViewReceipt } from "@emb/contracts";
 import { useEffect, useState } from "react";
 import { apiSend, ApiError } from "../api/http.ts";
 import { openWithPrivate, sealToPublic } from "../device/crypto.ts";
@@ -31,8 +31,10 @@ export interface OutboxItem {
   /** Last failure: "network", "signed_out", "needs_help", … */
   last_error?: string;
 }
-type LocalView = VideoViewInput & { last_error?: string };
-type Payload = { kind: "result"; ticket: string; envelope: ResultEnvelope } | { kind: "view"; view: VideoViewInput };
+/** A watched video, or an OPK play (the one without a video): both wait here and are sent the same way. */
+export type AnyView = VideoViewInput | OpkViewInput;
+type LocalView = AnyView & { last_error?: string };
+type Payload = { kind: "result"; ticket: string; envelope: ResultEnvelope } | { kind: "view"; view: AnyView };
 
 export type SendResult = { state: "saved"; receipt: ResultReceipt } | { state: "rejected"; code: string } | { state: "waiting"; code: string };
 export type ViewSendResult = { state: "saved"; receipt: VideoViewReceipt } | { state: "rejected"; code: string } | { state: "waiting"; code: string };
@@ -157,7 +159,7 @@ export async function enqueue(ticket: string, envelope: ResultEnvelope): Promise
   writeLocal(items);
 }
 
-export async function enqueueView(view: VideoViewInput): Promise<void> {
+export async function enqueueView(view: AnyView): Promise<void> {
   if (cfg) return putSealed(cfg.publicKey, view.client_view_id, { kind: "view", view });
   const items = readLocalViews();
   if (!items.some((v) => v.client_view_id === view.client_view_id)) items.push(view);
@@ -202,8 +204,8 @@ export function send(item: Pick<OutboxItem, "ticket" | "envelope">): Promise<Sen
   return deliver("result", item.envelope.session_id, () => apiSend<ResultReceipt>("POST", `${base}/results`, { ticket: item.ticket, envelope: item.envelope }));
 }
 
-export function sendView(view: VideoViewInput): Promise<ViewSendResult> {
-  return deliver("view", view.client_view_id, () => apiSend<VideoViewReceipt>("POST", `${base}/video-views`, view));
+export function sendView(view: AnyView): Promise<ViewSendResult> {
+  return deliver("view", view.client_view_id, () => apiSend<VideoViewReceipt>("POST", `${base}/${"video_id" in view ? "video-views" : "opk-views"}`, view));
 }
 
 /**
@@ -218,7 +220,7 @@ export async function enqueueAndSend(ticket: string, envelope: ResultEnvelope): 
   return { stored, result: await send({ ticket, envelope }) };
 }
 
-export async function enqueueViewAndSend(view: VideoViewInput): Promise<{ stored: boolean; result: ViewSendResult }> {
+export async function enqueueViewAndSend(view: AnyView): Promise<{ stored: boolean; result: ViewSendResult }> {
   const stored = await enqueueView(view).then(
     () => true,
     () => false,
@@ -307,7 +309,7 @@ export async function outboxStatus(): Promise<OutboxStatus> {
 export function pending(): OutboxItem[] {
   return readLocal();
 }
-export function pendingViews(): VideoViewInput[] {
+export function pendingViews(): AnyView[] {
   return readLocalViews();
 }
 

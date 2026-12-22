@@ -414,7 +414,8 @@ export function useProgression(patientId: string) {
 export interface ReviewQueueItem {
   id: string;
   therapists?: string[];
-  kind: "game" | "video";
+  /** "opk": an OPK play; it is kept with watched videos and reviewed the same way. */
+  kind: "game" | "video" | "opk";
   game_id: string | null;
   video_id: string | null;
   ended_at: string;
@@ -444,8 +445,8 @@ export function useReviewQueue(clinicId: string | null, patientId?: string | nul
 export function useReviewFromQueue(clinicId: string | null) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, kind, decision, note }: { id: string; kind: "game" | "video"; decision: "accept" | "exclude"; note?: string }) =>
-      apiSend<{ decision: string }>("POST", `/v1/${kind === "video" ? "video-views" : "results"}/${id}/review`, { decision, ...(note ? { note } : {}) }),
+    mutationFn: ({ id, kind, decision, note }: { id: string; kind: "game" | "video" | "opk"; decision: "accept" | "exclude"; note?: string }) =>
+      apiSend<{ decision: string }>("POST", `/v1/${kind === "game" ? "results" : "video-views"}/${id}/review`, { decision, ...(note ? { note } : {}) }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["reviewQueue"] });
       void qc.invalidateQueries({ queryKey: ["today"] });
