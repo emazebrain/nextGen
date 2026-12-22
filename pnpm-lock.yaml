@@ -26,6 +26,9 @@ importers:
       '@emb/game-sdk':
         specifier: workspace:*
         version: link:../../packages/game-sdk
+      '@emb/opk':
+        specifier: workspace:*
+        version: link:../../packages/opk
       '@emb/session-rules':
         specifier: workspace:*
         version: link:../../packages/session-rules
@@ -126,6 +129,9 @@ importers:
       '@emb/metrics':
         specifier: workspace:*
         version: link:../../packages/metrics
+      '@emb/opk':
+        specifier: workspace:*
+        version: link:../../packages/opk
       '@emb/progression':
         specifier: workspace:*
         version: link:../../packages/progression
@@ -464,6 +470,9 @@ importers:
 
   packages/contracts:
     dependencies:
+      '@emb/opk':
+        specifier: workspace:*
+        version: link:../opk
       zod:
         specifier: 4.6.7
         version: 4.6.7

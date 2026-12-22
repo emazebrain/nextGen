@@ -15,6 +15,7 @@
     "@emb/billing": "workspace:*",
     "@emb/db": "workspace:*",
     "@emb/game-sdk": "workspace:*",
+    "@emb/opk": "workspace:*",
     "@emb/session-rules": "workspace:*",
     "@emb/tones": "workspace:*",
     "@hono/node-server": "^1.14.0",

@@ -6,6 +6,7 @@
 --   1. the step type 'opk' on template and assignment steps,
 --   2. the patient's OPK speed, fixation and difficulty level,
 --   3. a play of an OPK, recorded where a watched video is recorded.
+-- (A missing key makes jsonb_typeof NULL, and a CHECK passes on NULL: hence the COALESCE in the checks below.)
 -- Expand only: checks are widened, columns are added (all nullable or defaulted), one function gains a column.
 -- Every existing row passes the new checks and no existing row changes.
 
@@ -24,7 +25,7 @@ ALTER TABLE app.template_step
   ADD CONSTRAINT step_mode_fields CHECK (
     (step_type = 'video' AND video_id IS NOT NULL AND game_id IS NULL AND session_mode IS NULL AND duration_s IS NULL AND lives IS NULL AND NOT lives_auto)
     OR (step_type = 'opk' AND video_id IS NULL AND game_id IS NULL AND session_mode IS NULL AND lives IS NULL AND NOT lives_auto
-        AND duration_s BETWEEN 15 AND 180 AND region_id IS NOT NULL AND jsonb_typeof(game_params -> 'opk.object') = 'string')
+        AND duration_s IS NOT NULL AND duration_s BETWEEN 15 AND 180 AND region_id IS NOT NULL AND COALESCE(jsonb_typeof(game_params -> 'opk.object') = 'string', false))
     OR (step_type = 'game' AND game_id IS NOT NULL AND video_id IS NULL AND (duration_s IS NULL OR duration_s >= 30) AND (
           (session_mode = 'timed' AND duration_s IS NOT NULL AND lives IS NULL AND NOT lives_auto)
        OR (session_mode = 'lives' AND duration_s IS NULL AND ((lives IS NOT NULL AND NOT lives_auto) OR (lives IS NULL AND lives_auto)))
@@ -40,7 +41,7 @@ ALTER TABLE app.assignment_step
   ADD CONSTRAINT astep_mode_fields CHECK (
     (step_type = 'video' AND video_id IS NOT NULL AND game_id IS NULL AND session_mode IS NULL AND duration_s IS NULL AND lives IS NULL AND NOT lives_auto)
     OR (step_type = 'opk' AND video_id IS NULL AND game_id IS NULL AND session_mode IS NULL AND lives IS NULL AND NOT lives_auto
-        AND duration_s BETWEEN 15 AND 180 AND region_id IS NOT NULL AND jsonb_typeof(game_params -> 'opk.object') = 'string')
+        AND duration_s IS NOT NULL AND duration_s BETWEEN 15 AND 180 AND region_id IS NOT NULL AND COALESCE(jsonb_typeof(game_params -> 'opk.object') = 'string', false))
     OR (step_type = 'game' AND game_id IS NOT NULL AND video_id IS NULL AND (duration_s IS NULL OR duration_s >= 30) AND (
           (session_mode = 'timed' AND duration_s IS NOT NULL AND lives IS NULL AND NOT lives_auto)
        OR (session_mode = 'lives' AND duration_s IS NULL AND ((lives IS NOT NULL AND NOT lives_auto) OR (lives IS NULL AND lives_auto)))
@@ -96,7 +97,7 @@ ALTER TABLE app.video_view
   ADD COLUMN opk jsonb,
   ADD CONSTRAINT video_view_video_or_opk CHECK (
     (video_id IS NOT NULL AND video_version IS NOT NULL AND opk IS NULL)
-    OR (video_id IS NULL AND video_version IS NULL AND jsonb_typeof(opk) = 'object' AND jsonb_typeof(opk -> 'object') = 'string'));
+    OR (video_id IS NULL AND video_version IS NULL AND COALESCE(jsonb_typeof(opk) = 'object' AND jsonb_typeof(opk -> 'object') = 'string', false)));
 
 -- Same function as 0011, with the new column.
 CREATE OR REPLACE FUNCTION app.ingest_video_view(p jsonb) RETURNS uuid
@@ -117,3 +118,15 @@ BEGIN
   RETURNING id INTO out_id;
   RETURN out_id;
 END $$;
+
+-- The patient's OPK speed and fixation at the moment a play is stored, for the ticketed ingest path (same guard,
+-- owner and grants as the other ticket_* lookups of 0013). Two settings; no patient data.
+CREATE FUNCTION app.ticket_patient_opk(p_patient uuid) RETURNS TABLE (hz smallint, fixation boolean)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = app, pg_temp AS $$
+BEGIN
+  IF NOT app.ticket_actor_ok() THEN RAISE EXCEPTION 'ticketed_ingest_forbidden' USING ERRCODE = '42501'; END IF;
+  RETURN QUERY SELECT p.opk_speed_hz, p.opk_fixation FROM app.patient p WHERE p.id = p_patient;
+END $$;
+ALTER FUNCTION app.ticket_patient_opk(uuid) OWNER TO emb_rls_helper;
+REVOKE EXECUTE ON FUNCTION app.ticket_patient_opk(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION app.ticket_patient_opk(uuid) TO emb_app;

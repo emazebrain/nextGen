@@ -51,6 +51,18 @@ const adultFields = {
   email: emailEarly.nullable().optional(),
 };
 
+/** OPK and Resilience settings on the patient (OPK design 2026-12-15; ADR 0044). */
+const opkFields = {
+  /** OPK speed in Hz (objects crossing the centre each second). null = OPK is off for this patient. */
+  opk_speed_hz: z.number().int().min(1).max(10).nullable().optional(),
+  /** Sent as true when the speed is above 3 Hz: the person saving confirms they chose it knowingly. */
+  opk_speed_confirmed: z.boolean().optional(),
+  /** A fixation object in the centre of the screen while an OPK plays. */
+  opk_fixation: z.boolean().optional(),
+  /** Resilience: the level the games of this patient's protocols start at. null = the protocol's own levels. */
+  difficulty_level: z.number().int().min(1).max(5).nullable().optional(),
+};
+
 const patientFields = {
   given_name: name,
   family_name: name,
@@ -89,6 +101,7 @@ export const updatePatient = z
     /** Every legal guardian must consent before sessions can start; off means one is enough (ADR 0037). */
     consent_all_guardians: z.boolean(),
     ...adultFields,
+    ...opkFields,
   })
   .partial();
 export type UpdatePatient = z.infer<typeof updatePatient>;
@@ -211,6 +224,14 @@ export interface PatientDetail {
   is_adult: boolean;
   /** The patient's own email address, when they answer for themself. */
   email: string | null;
+  /** OPK speed in Hz; null = OPK is off for this patient. */
+  opk_speed_hz: number | null;
+  /** Who confirmed a speed above 3 Hz, and when; null otherwise. */
+  opk_speed_confirmed_by_name: string | null;
+  opk_speed_confirmed_at: string | null;
+  opk_fixation: boolean;
+  /** Resilience: the starting level of the games in this patient's protocols; null = not set. */
+  difficulty_level: number | null;
   /** The side of the brain this child's sessions work on; tones and music follow it. Null = not chosen. */
   work_side: "left" | "right" | null;
   care_team: Array<{ user_id: string; full_name: string; role: "primary" | "secondary" | "assistant" }>;
