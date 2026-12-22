@@ -7,10 +7,11 @@
  *   - a pattern that drifts (stripes, bars, chevrons, waves, …): drawn as bands across a rotated canvas,
  *   - a pattern that turns (spiral, petals, twisting squares): computed once, then drawn rotated,
  *   - rings that grow from the centre,
- *   - pictures or plain discs: a grid of upright objects moving along the direction.
+ *   - pictures or plain discs: upright objects moving along the direction, in one line through the centre of the
+ *     screen (isSingleLine) or filling it.
  * No network, no clock of its own, no patient data.
  */
-import { directionAt, directionVector, driftSpeed, objectSpacing, parseObject, turnSign, turnSpeed, type BgTemperature, type BgType, type Direction, type OpkObject, type Pattern } from "@emb/opk";
+import { directionAt, directionVector, driftSpeed, isSingleLine, lineSpacing, objectSpacing, parseObject, turnSign, turnSpeed, type BgTemperature, type BgType, type Direction, type OpkObject, type Pattern } from "@emb/opk";
 
 export interface OpkScene {
   object: OpkObject;
@@ -251,16 +252,19 @@ export class OpkRenderer {
   private drawObjects(direction: Direction, tt: number): void {
     const { ctx, width: w, height: h, scene } = this;
     const v = directionVector(direction);
-    const P = objectSpacing(direction, w, h, scene.objects_across);
+    // One line through the centre for the types that ask for it; otherwise as many lines as fill the screen.
+    const line = isSingleLine(scene.object);
+    const P = (line ? lineSpacing : objectSpacing)(direction, w, h, scene.objects_across);
     const travelled = driftSpeed(P, scene.hz) * tt;
     const offset = travelled % P;
     const steps = Math.floor(travelled / P);
     const size = P * 0.62;
     const R = Math.hypot(w, h) / 2 + P;
     const n = Math.ceil(R / P) + 1;
+    const lanes = line ? 0 : n;
     ctx.fillStyle = this.palette.dark;
     for (let k = -n; k <= n; k++) {
-      for (let lane = -n; lane <= n; lane++) {
+      for (let lane = -lanes; lane <= lanes; lane++) {
         const u = k * P + offset;
         const across = lane * P;
         // Upright on the screen whatever the direction: only the position follows the movement.

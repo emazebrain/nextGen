@@ -186,7 +186,7 @@ export function OpkStep({
           <Alert tone="info">{t("opk.reducedMotion")}</Alert>
         </div>
       )}
-      <div className="videostep__actions">
+      <div className={phase === "running" ? "videostep__actions opkstep__stop" : "videostep__actions"}>
         {phase === "ready" && (
           <Button
             size="lg"

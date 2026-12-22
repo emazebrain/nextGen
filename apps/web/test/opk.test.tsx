@@ -11,7 +11,7 @@ import { PrefsProvider } from "../src/i18n/index.tsx";
 import { withPatientLevel } from "../src/routes/protocols/pages.tsx";
 import { sceneFor } from "../src/routes/protocols/OpkStepEditor.tsx";
 import { OpkStep, sceneOf } from "../src/session/opk/OpkStep.tsx";
-import { paletteFor } from "../src/session/opk/render.ts";
+import { OpkRenderer, paletteFor, type OpkScene } from "../src/session/opk/render.ts";
 import { picturesOf } from "../src/session/opk/pictures.ts";
 
 const CLINIC = "11111111-1111-4111-8111-111111111111";
@@ -56,6 +56,45 @@ describe("OPK object types", () => {
     const warm = paletteFor({ monochrome: false, bg_temperature: "warm" });
     expect(cold.dark).not.toBe(warm.dark);
     expect(OPK_REGIONS).toHaveLength(12);
+  });
+});
+
+describe("object types shown as one line", () => {
+  const W = 1180;
+  const H = 820;
+  /** Where the middle of each picture is drawn, on a stand-in canvas. */
+  const drawn = (over: Partial<OpkScene>, t: number): Array<[number, number]> => {
+    const at: Array<[number, number]> = [];
+    const ctx = new Proxy({} as Record<string, unknown>, {
+      get: (o, k: string) => (k === "drawImage" ? (_p: unknown, x: number, y: number, w: number, h: number) => at.push([x + w / 2, y + h / 2]) : (o[k] ?? (() => null))),
+      set: (o, k: string, v) => ((o[k] = v), true),
+    });
+    const canvas = { getContext: () => ctx, getBoundingClientRect: () => ({ width: W, height: H }), width: 0, height: 0 } as unknown as HTMLCanvasElement;
+    const scene: OpkScene = { object: "pictures:letters", monochrome: true, bg_temperature: "warm", bg_type: "solid", objects_across: 10, directions: ["rtl"], hz: 2, duration_s: 60, ...over };
+    new OpkRenderer(canvas, scene, [{} as CanvasImageSource]).draw(t);
+    return at;
+  };
+
+  it("keeps every picture on the line through the centre: across, up and on the diagonals", () => {
+    for (const [d, off] of [
+      ["rtl", (_x: number, y: number) => y - H / 2],
+      ["btt", (x: number) => x - W / 2],
+      ["trdbl", (x: number, y: number) => x - W / 2 + (y - H / 2)],
+      ["bldtr", (x: number, y: number) => x - W / 2 + (y - H / 2)],
+    ] as const) {
+      for (const t of [0, 0.13, 7.77]) {
+        const at = drawn({ directions: [d] }, t);
+        expect(at.length, d).toBeGreaterThanOrEqual(9);
+        for (const [x, y] of at) expect(off(x, y), d).toBeCloseTo(0, 6);
+      }
+      // One is exactly in the centre at the start, and again after 1 / Hz seconds.
+      for (const t of [0, 0.5]) expect(drawn({ directions: [d] }, t).some(([x, y]) => Math.hypot(x - W / 2, y - H / 2) < 1e-6), `${d} ${t}`).toBe(true);
+    }
+  });
+
+  it("leaves the other picture types filling the screen", () => {
+    const rows = new Set(drawn({ object: "pictures:shapes" }, 0).map(([, y]) => Math.round(y)));
+    expect(rows.size).toBeGreaterThan(3);
   });
 });
 

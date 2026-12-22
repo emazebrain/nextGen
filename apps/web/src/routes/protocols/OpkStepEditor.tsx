@@ -10,7 +10,7 @@ import { useIntl } from "react-intl";
 import type { OpkStepInput, RegionCatalog } from "@emb/contracts";
 import {
   bgTypeFor,
-  defaultObjectFor,
+  defaultObjectFor, isSingleLine,
   objectAllowed,
   objectTypesFor,
   OPK_REGIONS,
@@ -125,10 +125,10 @@ export function OpkThumb({
   if (o.kind === "pictures") {
     return (
       <span
-        className={`opkthumb opkthumb--pictures${monochrome ? " opkthumb--mono" : ""}`}
+        className={`opkthumb opkthumb--pictures${isSingleLine(object) ? " opkthumb--line" : ""}${monochrome ? " opkthumb--mono" : ""}`}
         aria-hidden="true"
       >
-        {picturesOf(o.category, locale, 4).map((p) => {
+        {picturesOf(o.category, locale, isSingleLine(object) ? 3 : 4).map((p) => {
           const url = pictureUrl(p);
           return url ? (
             <img key={p.id} src={url} alt="" loading="lazy" />

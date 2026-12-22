@@ -5334,6 +5334,11 @@ a.gamecard:hover {
   pointer-events: none;
   user-select: none;
 }
+/* Stop sits in the bottom corner while objects move, clear of a line of them running up the middle. */
+.opkstep__stop {
+  inset-block-end: calc(var(--space-4) + env(safe-area-inset-bottom, 0px));
+  inset-inline: auto calc(var(--space-4) + env(safe-area-inset-right, 0px));
+}
 .opkstep .videostep__stage {
   pointer-events: none;
 }
@@ -5392,6 +5397,9 @@ a.gamecard:hover {
   block-size: 100%;
   min-block-size: 0;
   object-fit: contain;
+}
+.opkthumb--line {
+  grid-template-columns: repeat(3, 1fr);
 }
 .opkthumb--mono > img {
   filter: grayscale(1);

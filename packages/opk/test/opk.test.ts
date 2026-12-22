@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import {
+import { isSingleLine, lineSpacing,
   OPK_REGIONS, OPK_SETTINGS, PATTERNS, PATTERN_MOTION, PICTURE_CATEGORIES, REGION_PATTERN, bgTypeFor, crossingSeconds, defaultObjectFor, directionAt, directionVector,
   driftSpeed, extentAlong, fixationShare, fixationSize, objectAllowed, objectSpacing, objectTypesFor, opkSettingFor, parseObject, speedNeedsConfirmation, turnSign, turnSpeed, validSpeed,
 } from "../src/index.ts";
@@ -158,5 +158,19 @@ describe("the fixation object", () => {
       expect(fixationSize("right", w, h) / Math.min(w, h)).toBeCloseTo(fixationShare("right"));
       expect(fixationSize("right", w, h)).toBeCloseTo(2 * fixationSize("left", w, h));
     }
+  });
+});
+
+describe("object types shown as one line", () => {
+  it("are the seven left-side picture types and nothing else", () => {
+    const all = [...objectTypesFor("left"), ...objectTypesFor("right")];
+    expect([...new Set(all.filter(isSingleLine))].sort()).toEqual(["cartoon_faces", "cartoons", "everyday", "flat_objects", "letters", "numbers", "operations"].map((c) => `pictures:${c}`));
+  });
+
+  it("fit N objects on the line itself, from edge to edge, in every direction", () => {
+    expect(lineSpacing("rtl", 1180, 820, 10)).toBeCloseTo(118);
+    expect(lineSpacing("btt", 1180, 820, 10)).toBeCloseTo(82);
+    // 45 degrees through the centre of a wide screen: from the top edge to the bottom edge.
+    expect(lineSpacing("trdbl", 1180, 820, 10)).toBeCloseTo((820 * Math.SQRT2) / 10);
   });
 });
