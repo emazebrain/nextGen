@@ -50,6 +50,9 @@ watch time.
 - No new table and no new step columns; migration 0075 widens checks, adds the patient columns, makes
   `video_view.video_id` / `video_version` nullable with a check that a row is either a video or an OPK play, and adds
   `app.ticket_patient_opk`. `video_view` stays append-only.
+- `app.ticket_patient_opk` stays with the role that runs the migrations: the live database's role is not a superuser
+  and may not hand a function to `emb_rls_helper`. The first version of 0075 did, and failed there (2026-12-22);
+  `packages/db/test/live-role.test.ts` now applies new migrations as such a role.
 - Changing the table is a code change with a test, reviewed like any other; it is not editable by an admin.
 - Reports that list watched videos must treat a row without a video as an OPK play (the review queue does).
 - The earlier idea of leaving OPK out "when the patient has no side to work on" is dropped: the side is the step's.

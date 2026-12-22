@@ -119,14 +119,15 @@ BEGIN
   RETURN out_id;
 END $$;
 
--- The patient's OPK speed and fixation at the moment a play is stored, for the ticketed ingest path (same guard,
--- owner and grants as the other ticket_* lookups of 0013). Two settings; no patient data.
+-- The patient's OPK speed and fixation at the moment a play is stored, for the ticketed ingest path (same guard and
+-- grants as the other ticket_* lookups of 0013). Two settings; no patient data. It stays with the role that runs the
+-- migrations, which bypasses row-level security on the live database: that role may not hand a function over to
+-- emb_rls_helper there (as in 0024).
 CREATE FUNCTION app.ticket_patient_opk(p_patient uuid) RETURNS TABLE (hz smallint, fixation boolean)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = app, pg_temp AS $$
 BEGIN
   IF NOT app.ticket_actor_ok() THEN RAISE EXCEPTION 'ticketed_ingest_forbidden' USING ERRCODE = '42501'; END IF;
   RETURN QUERY SELECT p.opk_speed_hz, p.opk_fixation FROM app.patient p WHERE p.id = p_patient;
 END $$;
-ALTER FUNCTION app.ticket_patient_opk(uuid) OWNER TO emb_rls_helper;
 REVOKE EXECUTE ON FUNCTION app.ticket_patient_opk(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app.ticket_patient_opk(uuid) TO emb_app;
