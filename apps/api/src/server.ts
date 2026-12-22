@@ -69,6 +69,7 @@ try {
     if (applied.length) console.log(`migrations applied: ${applied.join(", ")}`);
     else console.log("migrations: up to date");
     info.database = "ok";
+    info.migration = (await migrationClient.query<{ n: string }>("SELECT left(max(name), 4) AS n FROM public.schema_migrations")).rows[0]!.n;
   } finally {
     await migrationClient.end();
   }

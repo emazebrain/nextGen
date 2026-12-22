@@ -41,6 +41,8 @@ export interface AppInfo {
   version: string;
   /** Whether every migration this code needs is in place; set at start-up. */
   database?: "ok" | "behind";
+  /** The number of the last migration applied, e.g. "0075"; set at start-up. */
+  migration?: string;
   /** Whether the deploy's build step ran the migrations (it stops the deploy when one fails, ADR 0045). */
   migrationsInBuild?: "done" | "no_address" | "unreachable" | "not_railway" | "not_run";
 }
@@ -83,7 +85,7 @@ export function createApp(info: AppInfo, deps?: AppDeps) {
 
   // Public: is it up, and does the database match this version of the code ("ok"), or did a migration fail ("behind")?
   // Everything more detailed is for the system admin, signed in: /v1/admin/health/* (ADR 0045).
-  app.get("/health", (c) => c.json({ status: "ok", cell: info.cell, version: info.version, ...(info.database ? { database: info.database } : {}), ...(info.migrationsInBuild ? { migrations_in_build: info.migrationsInBuild } : {}) }));
+  app.get("/health", (c) => c.json({ status: "ok", cell: info.cell, version: info.version, ...(info.database ? { database: info.database } : {}), ...(info.migration ? { migration: info.migration } : {}), ...(info.migrationsInBuild ? { migrations_in_build: info.migrationsInBuild } : {}) }));
   app.get("/version", (c) => c.json({ version: info.version }));
 
   if (deps) {
