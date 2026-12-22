@@ -7,7 +7,9 @@ import { deviceKey } from "./device-crypto.ts";
 import { serve } from "@hono/node-server";
 import pg from "pg";
 import { migrate } from "@emb/db";
-import { createApp } from "./app.ts";
+import { createApp, type AppInfo } from "./app.ts";
+import { MIGRATED_MARKER } from "./migrate-before-deploy.ts";
+import { existsSync } from "node:fs";
 import { startBillingJob } from "./modules/billing/job.ts";
 import { resumeConversions } from "./modules/videos/convert.ts";
 import { createAuth } from "./auth.ts";
@@ -23,7 +25,7 @@ function required(name: string): string {
 
 const port = Number(process.env.PORT ?? 8787);
 const pkgVersion = await import("node:fs").then((fs) => { try { return JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8")).version as string; } catch { return undefined; } });
-const info = { cell: process.env.CELL ?? "local", version: process.env.APP_VERSION ?? pkgVersion ?? "dev" };
+const info: AppInfo = { cell: process.env.CELL ?? "local", version: process.env.APP_VERSION ?? pkgVersion ?? "dev" };
 const databaseUrl = required("DATABASE_URL");
 const pool = new pg.Pool({ connectionString: databaseUrl, max: 10 });
 const mailer = createMailer(process.env);
@@ -54,7 +56,11 @@ const files = localFileStore(storage.dir);
 if (!storage.durable) console.warn(`[files] uploads are stored in ${storage.dir} on the container's own disk and will be lost on the next deploy. Attach a volume to this service, or set FILE_STORE_DIR.`);
 const app = createApp(info, { pool, auth, tickets, files, filesDurable: storage.durable, deviceKey: deviceKey(process.env.DEVICE_SECRET_KEY), mailer, publicAppUrl: process.env.PUBLIC_APP_URL });
 
-// Run pending migrations before accepting traffic.
+// Migrations normally ran already, in the deploy's build step, where a failure stops the deploy (ADR 0045). They are
+// run here too, for places without that step. A failure here does not stop the server: uploads live on an attached
+// disk, so Railway stops the old version before starting this one, and exiting would take the whole service down.
+info.migratedBeforeDeploy = existsSync(MIGRATED_MARKER);
+info.database = "behind";
 try {
   const migrationClient = new pg.Client({ connectionString: databaseUrl });
   await migrationClient.connect();
@@ -62,6 +68,7 @@ try {
     const applied = await migrate(migrationClient);
     if (applied.length) console.log(`migrations applied: ${applied.join(", ")}`);
     else console.log("migrations: up to date");
+    info.database = "ok";
   } finally {
     await migrationClient.end();
   }
