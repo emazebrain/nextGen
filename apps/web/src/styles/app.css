@@ -5246,6 +5246,7 @@ a.gamecard:hover {
   inset-block: calc(8px + env(safe-area-inset-top, 0px)) auto;
   inset-inline: auto calc(8px + env(safe-area-inset-right, 0px));
   margin-inline: 0;
+}
 /* Clinic discounts (clinic discounts design, 2026-12-13). */
 .billing-lines__row--under {
   padding-inline-start: var(--space-4);
@@ -5307,4 +5308,156 @@ a.gamecard:hover {
   display: flex;
   justify-content: flex-end;
   padding: var(--space-3) var(--space-4) 0;
+}
+
+/* OPK activities (session/opk): the moving picture fills its box; the fixation object sits in the middle, its size
+   set in code as a share of the box's shorter side. Physical, not mirrored: left and right mean the screen's. */
+.opk {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.opk__canvas {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  display: block;
+}
+.opk__canvas--mono {
+  filter: grayscale(1);
+}
+.opk__fixation {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  pointer-events: none;
+  user-select: none;
+}
+.opkstep .videostep__stage {
+  pointer-events: none;
+}
+
+/* Choosing an OPK object type: one thumbnail per type, one selected (protocol builder). */
+.opkpick__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 112px), 1fr));
+  gap: var(--space-2);
+}
+.opkpick__item {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  border: 2px solid var(--border-decorative);
+  border-radius: var(--radius-control);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  cursor: pointer;
+  min-inline-size: 0;
+}
+.opkpick__item:hover {
+  border-color: var(--border-control);
+}
+.opkpick__item.is-selected {
+  border-color: var(--brand-primary);
+  background: var(--brand-primary-subtle);
+}
+.opkpick__item:focus-within {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.opkpick__name {
+  font-size: var(--text-14);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.opkthumb {
+  position: relative;
+  display: block;
+  inline-size: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: calc(var(--radius-control) - 2px);
+  overflow: hidden;
+  background: #fff;
+}
+.opkthumb--pictures {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  place-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1);
+}
+.opkthumb--pictures > img {
+  inline-size: 100%;
+  block-size: 100%;
+  min-block-size: 0;
+  object-fit: contain;
+}
+.opkthumb--mono > img {
+  filter: grayscale(1);
+}
+.opkpreview {
+  display: grid;
+  gap: var(--space-2);
+}
+.opkpreview__screen {
+  position: relative;
+  inline-size: 100%;
+  max-inline-size: 40rem;
+  aspect-ratio: 4 / 3;
+  border: 1px solid var(--border-decorative);
+  border-radius: var(--radius-control);
+  overflow: hidden;
+}
+
+/* The OPK library: the regions of one side beside the preview of the chosen one. */
+.opklib {
+  display: grid;
+  grid-template-columns: minmax(0, 22rem) minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+  margin-block-start: var(--space-4);
+}
+.opklib__list {
+  display: grid;
+  gap: var(--space-2);
+}
+.opklib__item {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: center;
+  inline-size: 100%;
+  min-block-size: var(--target-min);
+  padding: var(--space-2);
+  border: 2px solid var(--border-decorative);
+  border-radius: var(--radius-control);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  text-align: start;
+  cursor: pointer;
+}
+.opklib__item:hover {
+  border-color: var(--border-control);
+}
+.opklib__item.is-selected {
+  border-color: var(--brand-primary);
+  background: var(--brand-primary-subtle);
+}
+.opklib__text {
+  display: grid;
+  font-size: var(--text-14);
+}
+.opklib__preview {
+  position: sticky;
+  inset-block-start: var(--space-4);
+}
+@media (max-width: 860px) {
+  .opklib {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .opklib__preview {
+    position: static;
+    order: -1;
+  }
 }

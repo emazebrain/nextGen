@@ -33,4 +33,18 @@ describe("stylesheets", () => {
     }
     expect([...missing].map(([name, file]) => `${name} (${file})`)).toEqual([]);
   });
+
+  // A missing "}" nests every rule after it inside the open one, so none of them apply (the clinic-discount styles
+  // were lost this way once).
+  it("close every block they open", () => {
+    const css = [join(root, "apps/web/src"), join(root, "packages/ui/src")].flatMap((d) => walk(d, /\.css$/));
+    const unbalanced: string[] = [];
+    for (const f of css) {
+      const text = readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/"[^"\n]*"|'[^'\n]*'/g, "");
+      const open = (text.match(/{/g) ?? []).length;
+      const close = (text.match(/}/g) ?? []).length;
+      if (open !== close) unbalanced.push(`${f.slice(root.length)}: ${open} "{" and ${close} "}"`);
+    }
+    expect(unbalanced).toEqual([]);
+  });
 });

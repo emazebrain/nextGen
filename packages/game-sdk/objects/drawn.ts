@@ -66,8 +66,10 @@ const SHAPES: Record<string, (fill: string) => string> = {
   oval: (f) => `<ellipse cx="128" cy="128" rx="112" ry="72" fill="${f}"/>`,
 };
 
+// The gradient gets one set of coordinates: a repeated attribute is not valid XML, and the picture then fails to load
+// as an image.
 const stroke = (d: string, i: number, extra = ""): string =>
-  svg(`<path d="${d}" fill="none" stroke="url(#g)" stroke-width="34" stroke-linecap="round" stroke-linejoin="round" ${extra}/>`, grad(i).replace('id="g"', 'id="g" gradientUnits="userSpaceOnUse" x2="256" y2="256"'));
+  svg(`<path d="${d}" fill="none" stroke="url(#g)" stroke-width="34" stroke-linecap="round" stroke-linejoin="round" ${extra}/>`, grad(i).replace('id="g" x1="0" y1="0" x2="1" y2="1"', 'id="g" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="256" y2="256"'));
 
 const STRAIGHT = "M36 128H216M150 62l66 66-66 66";
 const ARROWS: Record<string, string> = {
