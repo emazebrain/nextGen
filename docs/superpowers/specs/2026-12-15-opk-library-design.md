@@ -87,6 +87,8 @@ by default for an OPK step, matching the reference images. *(My call: per step, 
 colours the two tones keep the same light / dark contrast as black and white (a dark warm tone on a light warm one;
 a dark cold tone on a light cold one), taken from the warm and cold palettes the games already use.
 
+When a row lists two directions, the pattern changes direction half-way through the step.
+
 Added 2026-12-21 (second round):
 
 - **Sections on the patient form.** A new **OPK** section holds OPK speed and Fixation. **Resilience** holds
