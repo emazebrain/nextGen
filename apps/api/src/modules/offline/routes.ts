@@ -10,7 +10,6 @@ import type {
   AssignmentView,
   LibraryManifest,
   LaunchVideoStep,
-  LaunchOpkStep,
   OfflineBundle,
   OfflineVideoRef,
   PackageGameStep,
@@ -23,7 +22,7 @@ import type { TicketSigner } from "../../tickets.ts";
 import { loadPatient, UUID } from "../patients/routes.ts";
 import { listTemplates, loadAssignment, todayItems } from "../protocols/routes.ts";
 import { loadRegionCatalog } from "../../regions.ts";
-import { allowedParamsFor, buildParams, loadLaunchRows, opkLaunchStep, opkLeftOut, OFFLINE_TICKET_TTL_S } from "../sessions/routes.ts";
+import { allowedParamsFor, buildParams, loadLaunchRows, OFFLINE_TICKET_TTL_S } from "../sessions/routes.ts";
 import { pick } from "../videos/routes.ts";
 import { therapistsOf } from "../patients/therapists.ts";
 
@@ -121,7 +120,7 @@ export function offlineRoutes(pool: pg.Pool, tickets: TicketSigner) {
         const loaded = await loadLaunchRows(db, id);
         if ("error" in loaded) continue; // e.g. consent or care changed between the two queries
         const { row, steps, videos: vids } = loaded;
-        for (const s of steps) if (s.step_type !== "video" && s.step_type !== "opk") await historyOf(s.id);
+        for (const s of steps) if (s.step_type !== "video") await historyOf(s.id);
         packages.push({
           planned_session_id: id,
           planned_date: row.planned_date,
@@ -130,32 +129,26 @@ export function offlineRoutes(pool: pg.Pool, tickets: TicketSigner) {
           total: row.total,
           patient: { id: row.patient_id, given_name: row.given_name, family_name: row.family_name, preferred_locale: row.preferred_locale, alert: row.alert },
           assignment: { id: row.assignment_id, name: row.assignment_name },
-          ...opkLeftOut(steps, row),
-          steps: steps.flatMap((s): Array<PackageGameStep | LaunchVideoStep | LaunchOpkStep> => {
-            if (s.step_type === "opk") {
-              // Ticketed like a video view: whoever later sends the play from this device, it is credited to the caller.
-              const o = opkLaunchStep(s, row, regions, tickets.signV2({ jti: randomUUID(), psid: id, asid: s.id, pid: row.patient_id, gid: "video", sub: user.id, dev: device, allowed: { exact: {}, difficulty: { min: 1, max: 5 } } }, OFFLINE_TICKET_TTL_S));
-              return o ? [o] : [];
-            }
+          steps: steps.map((s): PackageGameStep | LaunchVideoStep => {
             if (s.step_type === "video") {
               const v = vids.get(s.video_id!)!;
               const url = v.source === "upload" && v.has_file ? fileUrl(v.id, v.version) : null;
               if (url && v.sha256) videos.set(v.id, { id: v.id, version: v.version, sha256: v.sha256.toString("hex"), bytes: v.bytes ?? 0, file_url: url });
               // A ticket on the view too: whoever later sends it from this device, it is credited to the caller.
               const vticket = tickets.signV2({ jti: randomUUID(), psid: id, asid: s.id, pid: row.patient_id, gid: "video", sub: user.id, dev: device, allowed: { exact: {}, difficulty: { min: 1, max: 5 } } }, OFFLINE_TICKET_TTL_S);
-              return [{
+              return {
                 kind: "video",
                 assignment_step_id: s.id,
                 ordinal: s.ordinal,
                 ticket: vticket,
                 video: { id: v.id, version: v.version, source: v.source, youtube_id: v.youtube_id, duration_s: v.duration_s, title: pick(v.titles, row.preferred_locale) ?? "", file_url: url, sha256: v.sha256 ? v.sha256.toString("hex") : null, hemisphere: v.hemisphere },
                 done: s.done,
-              }];
+              };
             }
             const base = buildParams(s, row, randomInt(1, 2 ** 31), regions);
             const allowed = allowedParamsFor(base, { min: 1, max: 5 });
             const ticket = tickets.signV2({ jti: randomUUID(), psid: id, asid: s.id, pid: row.patient_id, gid: s.game_id, sub: user.id, dev: device, allowed }, OFFLINE_TICKET_TTL_S);
-            return [{
+            return {
               kind: "game",
               assignment_step_id: s.id,
               ordinal: s.ordinal,
@@ -169,7 +162,7 @@ export function offlineRoutes(pool: pg.Pool, tickets: TicketSigner) {
               difficulty: s.current_difficulty,
               history: histories.get(s.id) ?? [],
               done: s.done,
-            }];
+            };
           }),
         });
       }

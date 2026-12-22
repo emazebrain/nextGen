@@ -19,8 +19,7 @@ import { ageBand, resolveRegion, seededIndex } from "../../../../../packages/con
 import type { Env } from "../../context.ts";
 import type { TicketSigner } from "../../tickets.ts";
 import { paramsHash } from "../../tickets.ts";
-import { buildParams, opkLaunchStep, opkLeftOut, patientSide, videoHemisphereSql, type StepRow } from "../sessions/routes.ts";
-import { validSpeed } from "@emb/opk";
+import { buildParams, patientSide, videoHemisphereSql, type StepRow } from "../sessions/routes.ts";
 import { pick } from "../videos/routes.ts";
 import { loadRegionCatalog } from "../../regions.ts";
 import { ITEMS_SQL, toItems } from "../protocols/routes.ts";
@@ -363,7 +362,6 @@ export function parentRoutes(servicePool: pg.Pool, tickets?: TicketSigner) {
                 ps.planned_date <= ${TODAY_SQL} AS due,
                 p.id AS patient_id, p.given_name, p.family_name, p.preferred_locale, p.alert, p.colour_vision_deficiency,
                 to_char(p.date_of_birth, 'YYYY-MM-DD') AS date_of_birth, p.tone_age_group, p.tones_enabled, p.music_enabled, p.work_side,
-                p.opk_speed_hz, p.opk_fixation,
                 app.clinic_account_state(ps.clinic_id) AS account
            FROM app.planned_session ps
            JOIN app.protocol_assignment a ON a.id = ps.assignment_id
@@ -388,7 +386,7 @@ export function parentRoutes(servicePool: pg.Pool, tickets?: TicketSigner) {
         `SELECT s.id, s.ordinal, s.step_type, s.video_id, s.game_id, s.session_mode, s.duration_s, s.lives, s.lives_auto,
                 s.current_difficulty, s.hemisphere, s.timer_position, s.monochrome, s.practice, s.trial_window_ms,
                 s.game_params, s.sessions_completed, s.progression, s.region_id, s.tones_enabled,
-                CASE WHEN s.step_type IN ('video', 'opk')
+                CASE WHEN s.step_type = 'video'
                      THEN EXISTS (SELECT 1 FROM app.video_view w WHERE w.planned_session_id = $2 AND w.assignment_step_id = s.id)
                      ELSE EXISTS (SELECT 1 FROM app.game_session g WHERE g.planned_session_id = $2 AND g.assignment_step_id = s.id) END AS done
            FROM app.assignment_step s WHERE s.assignment_id = $1 AND s.removed_at IS NULL ORDER BY s.ordinal`,
@@ -397,9 +395,7 @@ export function parentRoutes(servicePool: pg.Pool, tickets?: TicketSigner) {
 
       // Everything in it was already played but the session never closed (for example the last result is waiting
       // for the clinic's review): close it now, so it does not sit in the list as a session that will not start.
-      // (An OPK step counts only while OPK is on for the child: otherwise the session goes without it.)
-      const waitedFor = steps.rows.filter((s) => s.step_type !== "opk" || validSpeed(row.opk_speed_hz));
-      if (waitedFor.length > 0 && waitedFor.every((s) => s.done)) {
+      if (steps.rows.length > 0 && steps.rows.every((s) => s.done)) {
         await db.query(`UPDATE app.planned_session SET status = 'done', completed_at = COALESCE(completed_at, now()) WHERE id = $1 AND status IN ('planned', 'in_progress')`, [sessionId]);
         return { error: "already_played" as const };
       }
@@ -435,14 +431,10 @@ export function parentRoutes(servicePool: pg.Pool, tickets?: TicketSigner) {
         seq: row.seq, week: row.week, total: row.total,
         patient: { id: row.patient_id, given_name: row.given_name, family_name: row.family_name, preferred_locale: row.preferred_locale, alert: row.alert },
         assignment: { id: row.assignment_id, name: row.assignment_name },
-        steps: steps.rows.flatMap((s): LaunchStep[] => {
-          if (s.step_type === "opk") {
-            const o = opkLaunchStep(s, row, regions);
-            return o ? [o] : [];
-          }
+        steps: steps.rows.map((s): LaunchStep => {
           if (s.step_type === "video") {
             const v = videos.get(s.video_id!)!;
-            return [{
+            return {
               kind: "video", assignment_step_id: s.id, ordinal: s.ordinal,
               video: {
                 id: v.id, version: v.version, source: v.source, youtube_id: v.youtube_id, duration_s: v.duration_s,
@@ -452,13 +444,12 @@ export function parentRoutes(servicePool: pg.Pool, tickets?: TicketSigner) {
                 sha256: v.sha256 ? v.sha256.toString("hex") : null,
               },
               done: s.done,
-            }];
+            };
           }
           const params = buildParams(s, row, randomInt(1, 2 ** 31), regions);
           const ticket = tickets.sign({ jti: crypto.randomUUID(), psid: sessionId, asid: s.id, pid: row.patient_id, gid: s.game_id, ph: paramsHash(params), sub: me, home: true }, HOME_TICKET_TTL_S);
-          return [{ kind: "game", assignment_step_id: s.id, ordinal: s.ordinal, game_id: s.game_id, params, ticket, done: s.done }];
+          return { kind: "game", assignment_step_id: s.id, ordinal: s.ordinal, game_id: s.game_id, params, ticket, done: s.done };
         }),
-        ...opkLeftOut(steps.rows, row),
         ...(sessionTones ? { tones: sessionTones } : {}),
         ...(side ? { side } : {}),
         ...(row.music_enabled && side ? { music: true, music_tracks: musicTracks } : {}),

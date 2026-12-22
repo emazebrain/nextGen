@@ -297,7 +297,6 @@ export function createApp(info: AppInfo, deps?: AppDeps) {
     // only, checked against the guardian link in the database), and the videos it shows.
     parentV1.post("/parent/results", sessions.postResults(true));
     parentV1.post("/parent/video-views", sessions.postVideoView(true));
-    parentV1.post("/parent/opk-views", sessions.postVideoView(true, "opk"));
     // Videos: for guardians only (anyone else uses the staff route, behind two-step sign-in). What they may read is
     // then decided by the video rules in the database, as on the staff route.
     // Uploaded session music: the database decides (a guardian hears only what their child's sessions may play).

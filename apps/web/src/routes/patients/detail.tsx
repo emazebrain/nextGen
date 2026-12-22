@@ -247,9 +247,6 @@ export function PatientOverview() {
           <Row label={t("patient.sex")}>{p.sex ? t("patientForm.sexValue", { sex: p.sex }) : t("common.notSet")}</Row>
           <Row label={t("patient.handedness")}>{p.handedness ? t("patientForm.handValue", { hand: p.handedness }) : t("common.notSet")}</Row>
           <Row label={t("patientForm.side")}>{p.work_side ? t("patientForm.sideValue", { side: p.work_side }) : t("common.notSet")}</Row>
-          <Row label={t("patientForm.opkSpeed")}>{p.opk_speed_hz ? t("patientForm.opkHz", { hz: p.opk_speed_hz }) : t("patientForm.opkOff")}</Row>
-          {p.opk_speed_hz !== null && <Row label={t("patientForm.opkFixation")}>{t(p.opk_fixation ? "common.yes" : "common.no")}</Row>}
-          <Row label={t("patientForm.difficultyLevel")}>{p.difficulty_level ?? t("common.notSet")}</Row>
           <Row label={t("patient.cvd")}>{t("patient.cvdValue", { cvd: p.colour_vision_deficiency ? "yes" : "no" })}</Row>
         </dl>
       </Card>

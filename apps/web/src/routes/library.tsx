@@ -7,7 +7,7 @@ import { useState, type FormEvent } from "react";
 import { timerPositionFor } from "@emb/session-rules";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useIntl } from "react-intl";
-import { Aperture, ArrowDownToLine, ArrowLeft, ArrowLeftRight, Blocks, Clock, Crosshair, Eye, Gamepad2, Focus, KeyboardMusic, Orbit, Play, Rocket, Route, Scan, Volume2, X, type LucideIcon } from "lucide-react";
+import { ArrowDownToLine, ArrowLeft, ArrowLeftRight, Blocks, Clock, Crosshair, Eye, Gamepad2, Focus, KeyboardMusic, Orbit, Play, Rocket, Route, Scan, Volume2, X, type LucideIcon } from "lucide-react";
 import type { PlatformParams, SessionMode } from "@emb/game-sdk";
 import type { ResultEnvelope } from "@emb/game-runtime/protocol";
 import { Alert, Button, Card, CheckboxField, Chip, EmptyState, PageHeader, Segmented, SelectField } from "@emb/ui";
@@ -53,20 +53,6 @@ export function LibraryPage() {
             </div>
           </li>
         ))}
-      </ul>
-      <h2 className="app-sectiontitle">{t("opkLibrary.title")}</h2>
-      <ul className="gamegrid">
-        <li>
-          <Link to="/library/opk" className="gamecard">
-            <span className="gameart gameart--cold" aria-hidden="true">
-              <Aperture size={28} />
-            </span>
-            <span className="gamecard__body">
-              <span className="gamecard__name">{t("opkLibrary.title")}</span>
-              <span className="gamecard__summary">{t("opkLibrary.card")}</span>
-            </span>
-          </Link>
-        </li>
       </ul>
     </div>
   );

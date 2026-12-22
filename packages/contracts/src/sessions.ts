@@ -104,55 +104,7 @@ export interface LaunchVideoStep {
   ticket?: string;
 }
 
-/**
- * An OPK activity: drawn by the app itself for a set time, recorded like a watched video (ADR 0044). Everything the
- * player needs is here: the row of the OPK table for the step's side and region, and the patient's speed and fixation.
- */
-export interface LaunchOpkStep {
-  kind: "opk";
-  assignment_step_id: string;
-  ordinal: number;
-  opk: {
-    /** "pattern:stripes", "pictures:letters" or "shape:disc". */
-    object: string;
-    /** The region's path in the brain-region tree ("left.frontal.dlpfc") and its name for staff. */
-    region: string;
-    region_label: string;
-    side: "left" | "right";
-    duration_s: number;
-    /** Black and white on both sides instead of the row's colours. */
-    monochrome: boolean;
-    bg_temperature: "warm" | "cold";
-    bg_type: "solid" | "textured";
-    objects_across: number;
-    directions: string[];
-    /** The patient's OPK speed: objects crossing the centre each second. */
-    hz: number;
-    /** The patient's fixation setting: an object in the centre of the screen. */
-    fixation: boolean;
-  };
-  /** Already played in this session. */
-  done: boolean;
-  /** Offline packages only: the step's v2 ticket, sent with the play. */
-  ticket?: string;
-}
-
-export type LaunchStep = LaunchGameStep | LaunchVideoStep | LaunchOpkStep;
-
-/** A play of an OPK step: how long it was shown and whether it ran to the end. Stored where video views are. */
-export const opkViewInput = z
-  .object({
-    client_view_id: z.string().regex(UUID_V7, "invalid_view_id"),
-    planned_session_id: z.string().uuid(),
-    assignment_step_id: z.string().uuid(),
-    started_at: z.string().datetime(),
-    ended_at: z.string().datetime(),
-    watched_s: z.number().int().min(0).max(600),
-    completed: z.boolean(),
-    ticket: z.string().max(4096).optional(),
-  })
-  .refine((v) => v.ended_at >= v.started_at, { path: ["ended_at"], message: "ends_before_start" });
-export type OpkViewInput = z.infer<typeof opkViewInput>;
+export type LaunchStep = LaunchGameStep | LaunchVideoStep;
 
 export const videoViewInput = z
   .object({
@@ -187,8 +139,6 @@ export interface LaunchPackage {
   patient: { id: string; given_name: string; family_name: string; preferred_locale: string; alert: string | null };
   assignment: { id: string; name: string };
   steps: LaunchStep[];
-  /** OPK steps of the protocol left out of this session because OPK is off for the patient (no OPK speed set). */
-  opk_left_out?: number;
   /** Session-level tone params (when patient has tones enabled). Plays throughout the entire session. */
   tones?: StepToneParams | undefined;
   /** The side of the brain this child's sessions work on (set on the patient). Tones and music follow it. */

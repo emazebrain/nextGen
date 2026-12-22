@@ -6,8 +6,6 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { ArrowLeft } from "lucide-react";
-import { useIntl } from "react-intl";
-import { OPK_SPEED, speedNeedsConfirmation } from "@emb/opk";
 import { createPatient, isAdult, LOCALES, SEXES, HANDEDNESS, type CreatePatient, type Locale } from "@emb/contracts";
 import { TONE_AGE_GROUPS } from "@emb/tones";
 import { Alert, Button, Card, CheckboxField, MazeLoader, PageHeader, SelectField, TextAreaField, TextField } from "@emb/ui";
@@ -37,12 +35,6 @@ type Draft = {
   needs_guardian: boolean;
   /** The patient's own email address, when they answer for themself. */
   email: string;
-  /** OPK speed in Hz ("" = off), whether a speed above 3 Hz was confirmed on this form, and the fixation object. */
-  opk_speed: string;
-  opk_confirmed: boolean;
-  opk_fixation: boolean;
-  /** Resilience: the level the games of this patient's protocols start at ("" = the protocol's own). */
-  difficulty_level: string;
 };
 type Errors = Partial<Record<keyof Draft | "form", MessageId>>;
 
@@ -81,7 +73,6 @@ function PatientFormPage({ existing }: { existing?: PatientDetail }) {
   const staff = useStaff(clinicId, isManager && !existing);
   const create = useCreatePatient();
   const update = useUpdatePatient(existing?.id ?? "");
-  const intl = useIntl();
   const [errors, setErrors] = useState<Errors>({});
   const [duplicate, setDuplicate] = useState(false);
   const [draft, setDraft] = useState<Draft>(() => ({
@@ -101,10 +92,6 @@ function PatientFormPage({ existing }: { existing?: PatientDetail }) {
     // A new adult patient answers for themself unless the box is ticked; an existing patient keeps what is recorded.
     needs_guardian: existing?.needs_guardian ?? false,
     email: existing?.email ?? "",
-    opk_speed: existing?.opk_speed_hz ? String(existing.opk_speed_hz) : "",
-    opk_confirmed: false,
-    opk_fixation: existing?.opk_fixation ?? false,
-    difficulty_level: existing?.difficulty_level ? String(existing.difficulty_level) : "",
   }));
   const title = existing ? t("patientForm.editTitle") : t("patientForm.newTitle");
   useTitle(title);
@@ -125,17 +112,8 @@ function PatientFormPage({ existing }: { existing?: PatientDetail }) {
   // Under 18 a guardian is always needed, whatever the box said before the date of birth was typed.
   const ownConsent = adult && !draft.needs_guardian;
 
-  // A speed above 3 Hz is confirmed by the person who sets it; the same speed saved again keeps its confirmation.
-  const opkHz = draft.opk_speed ? Number(draft.opk_speed) : null;
-  const opkNeedsConfirm = speedNeedsConfirmation(opkHz) && opkHz !== (existing?.opk_speed_hz ?? null);
-
   const submit = async (e: FormEvent, allowDuplicate = false) => {
     e.preventDefault();
-    if (opkNeedsConfirm && !draft.opk_confirmed) {
-      setErrors({ opk_confirmed: "patientForm.opkConfirmNeeded", form: "errors.fieldsInvalid" });
-      requestAnimationFrame(() => document.getElementById("pf-opk-confirm")?.focus());
-      return;
-    }
     const body: CreatePatient = {
       clinic_id: existing?.clinic_id ?? clinicId ?? "",
       given_name: draft.given_name,
@@ -162,10 +140,6 @@ function PatientFormPage({ existing }: { existing?: PatientDetail }) {
       tones_enabled: draft.tones_enabled,
       music_enabled: draft.music_enabled,
       tone_age_group: draft.tone_age_group ? Number(draft.tone_age_group) : null,
-      opk_speed_hz: opkHz,
-      ...(opkNeedsConfirm ? { opk_speed_confirmed: true } : {}),
-      opk_fixation: draft.opk_fixation,
-      difficulty_level: draft.difficulty_level ? Number(draft.difficulty_level) : null,
     };
     try {
       if (existing) {
@@ -176,7 +150,7 @@ function PatientFormPage({ existing }: { existing?: PatientDetail }) {
         const { id } = await create.mutateAsync(parsed.data);
         // The side and sound settings are saved right after: the child exists by now, so a failure here must not
         // look like the child was not added.
-        if (sound.work_side || sound.tones_enabled || sound.music_enabled || sound.opk_speed_hz || sound.opk_fixation || sound.difficulty_level) await apiSend("PATCH", `/v1/patients/${id}`, sound).catch(() => undefined);
+        if (sound.work_side || sound.tones_enabled || sound.music_enabled) await apiSend("PATCH", `/v1/patients/${id}`, sound).catch(() => undefined);
         navigate(`/patients/${id}`, { state: { flash: ownConsent ? "createdSelf" : "created" } });
       }
     } catch (err) {
@@ -312,62 +286,6 @@ function PatientFormPage({ existing }: { existing?: PatientDetail }) {
                   ))}
                 </SelectField>
               )}
-              <fieldset className="stepedit__fieldset">
-                <legend className="emb-field__label">{t("patientForm.opkSection")}</legend>
-                <SelectField
-                  label={t("patientForm.opkSpeed")}
-                  name="opk_speed"
-                  value={draft.opk_speed}
-                  onChange={(e) => setDraft((d) => ({ ...d, opk_speed: e.target.value, opk_confirmed: false }))}
-                  aria-describedby="pf-opk-hint"
-                >
-                  <option value="">{t("patientForm.opkOff")}</option>
-                  {Array.from({ length: OPK_SPEED.max - OPK_SPEED.min + 1 }, (_, i) => OPK_SPEED.min + i).map((hz) => (
-                    <option key={hz} value={String(hz)}>
-                      {t("patientForm.opkHz", { hz })}
-                    </option>
-                  ))}
-                </SelectField>
-                <p id="pf-opk-hint" className="emb-field__hint">{t(opkHz === null ? "patientForm.opkOffHint" : "patientForm.opkSpeedHint", { hz: opkHz ?? 0 })}</p>
-                {opkNeedsConfirm && (
-                  <Alert tone="warning">
-                    <CheckboxField
-                      id="pf-opk-confirm"
-                      label={t("patientForm.opkConfirm", { hz: opkHz ?? 0 })}
-                      hint={t("patientForm.opkConfirmHint")}
-                      checked={draft.opk_confirmed}
-                      onChange={(e) => set("opk_confirmed", e.target.checked)}
-                      aria-invalid={errors.opk_confirmed ? true : undefined}
-                    />
-                    {errors.opk_confirmed && <p className="emb-field__error" role="alert">{t(errors.opk_confirmed)}</p>}
-                  </Alert>
-                )}
-                {!opkNeedsConfirm && speedNeedsConfirmation(opkHz) && existing?.opk_speed_confirmed_at && (
-                  <p className="app-muted">
-                    {t("patientForm.opkConfirmedBy", {
-                      name: existing.opk_speed_confirmed_by_name ?? "—",
-                      date: intl.formatDate(new Date(existing.opk_speed_confirmed_at), { day: "numeric", month: "long", year: "numeric" }),
-                    })}
-                  </p>
-                )}
-                <CheckboxField label={t("patientForm.opkFixation")} hint={t("patientForm.opkFixationHint")} checked={draft.opk_fixation} onChange={(e) => set("opk_fixation", e.target.checked)} />
-              </fieldset>
-              <fieldset className="stepedit__fieldset">
-                <legend className="emb-field__label">{t("patientForm.resilienceSection")}</legend>
-                <SelectField label={t("patientForm.difficultyLevel")} name="difficulty_level" value={draft.difficulty_level} onChange={(e) => set("difficulty_level", e.target.value)} aria-describedby="pf-level-hint">
-                  <option value="">{t("common.notSet")}</option>
-                  {[1, 2, 3, 4, 5].map((n) => (
-                    <option key={n} value={String(n)}>
-                      {n}
-                    </option>
-                  ))}
-                </SelectField>
-                <p id="pf-level-hint" className="emb-field__hint">{t("patientForm.difficultyLevelHint")}</p>
-                <SelectField label={t("patientForm.tbt")} name="tbt" value="" disabled aria-describedby="pf-tbt-hint" onChange={() => undefined}>
-                  <option value="">{t("patientForm.tbtSoon")}</option>
-                </SelectField>
-                <p id="pf-tbt-hint" className="emb-field__hint">{t("patientForm.tbtHint")}</p>
-              </fieldset>
             </div>
           </details>
           <div className="pform__actions">

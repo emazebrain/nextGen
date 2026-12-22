@@ -4,7 +4,6 @@
  * accepts is a step the server accepts.
  */
 import { z } from "zod";
-import { OPK_DURATION } from "@emb/opk";
 
 export const SESSION_MODES = ["timed", "lives", "timed_lives"] as const;
 export type SessionMode = (typeof SESSION_MODES)[number];
@@ -65,42 +64,16 @@ export const gameStepInput = z
 /** A video between games (design doc §7: exactly one of game_id / video_id). It carries no game settings. */
 export const videoStepInput = z.object({ step_type: z.literal("video"), video_id: z.string().uuid(), tones_enabled: z.boolean().default(false) }).strict();
 
-/**
- * An OPK activity (OPK design 2026-12-15; ADR 0044): objects moving across the screen for a set time. The side and
- * the region pick the row of the OPK table (background, size, directions); the builder picks what the objects are.
- * Speed and fixation come from the patient, not from the step.
- */
-export const opkStepInput = z
-  .object({
-    step_type: z.literal("opk"),
-    hemisphere: z.enum(["left", "right"]),
-    /** One of the twelve sub-lobes, on the step's side. */
-    region_id: z.string().uuid(),
-    duration_s: z.number().int().min(OPK_DURATION.min).max(OPK_DURATION.max),
-    /** "pattern:stripes", "pictures:letters" or "shape:disc"; pictures only on the side they belong to. */
-    object: z.string().regex(/^(pattern|pictures|shape):[a-z0-9_]{1,40}$/, "invalid_object"),
-    /** Only where the region's row allows both backgrounds; otherwise ignored. */
-    bg_type: z.enum(["solid", "textured"]).nullable().optional(),
-    /** Black and white on both sides instead of the row's colours. On unless switched off. */
-    monochrome: z.boolean().default(true),
-    tones_enabled: z.boolean().default(false),
-  })
-  .strict();
-
-/** A protocol step: a game, a video or an OPK. Steps without step_type (older apps) are games. */
+/** A protocol step: a game or a video. Steps without step_type (older apps) are games. */
 export const stepInput = z.preprocess(
   (v) => (v && typeof v === "object" && !("step_type" in v) ? { ...v, step_type: "game" } : v),
-  z.discriminatedUnion("step_type", [gameStepInput, videoStepInput, opkStepInput]),
+  z.discriminatedUnion("step_type", [gameStepInput, videoStepInput]),
 );
 /** As sent by clients: `step_type`, `monochrome` and `lives_auto` may be left out on game steps. */
 export type GameStepInput = z.input<typeof gameStepInput>;
 export type VideoStepInput = z.input<typeof videoStepInput>;
-export type OpkStepInput = z.input<typeof opkStepInput>;
-export type StepInput = GameStepInput | VideoStepInput | OpkStepInput;
+export type StepInput = GameStepInput | VideoStepInput;
 export const isVideoStep = (s: { step_type?: string | undefined }): s is VideoStepInput => s.step_type === "video";
-export const isOpkStep = (s: { step_type?: string | undefined }): s is OpkStepInput => s.step_type === "opk";
-/** Neither a video nor an OPK. Steps from older apps carry no step_type and are games. */
-export const isGameStep = (s: { step_type?: string | undefined }): s is GameStepInput => s.step_type === undefined || s.step_type === "game";
 
 const planFields = {
   name: z.string().trim().min(1).max(120),
@@ -180,7 +153,7 @@ export interface TemplateReviewNote {
   created_at: string;
 }
 
-export type StepItem = { kind: "game"; game_id: string } | { kind: "video"; video_id: string; title: string } | { kind: "opk"; object: string; region_id: string | null };
+export type StepItem = { kind: "game"; game_id: string } | { kind: "video"; video_id: string; title: string };
 
 export interface TemplateDetail extends TemplateSummary {
   clinic_id: string | null;

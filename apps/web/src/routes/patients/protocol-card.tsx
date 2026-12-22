@@ -5,7 +5,7 @@ import { useIntl } from "react-intl";
 import { Pause, Play, Square } from "lucide-react";
 import { Button, Card, Chip, ConfirmDialog, MazeLoader, SelectField } from "@emb/ui";
 import { useAssignment, useUpdateAssignment, useVideo } from "../../api/queries.ts";
-import { isOpkStep, isVideoStep } from "@emb/contracts";
+import { isVideoStep } from "@emb/contracts";
 import { formatDuration } from "../admin/videos.tsx";
 import { findGame, localText } from "../../games/registry.ts";
 import { useT, usePrefs } from "../../i18n/index.tsx";
@@ -13,7 +13,6 @@ import { calendarDate } from "../../lib/format.ts";
 import { LoadError } from "../shared.tsx";
 import { NoProtocolCard } from "../protocols/pages.tsx";
 import { useStepSummary } from "../protocols/steps.tsx";
-import { useOpkSummary } from "../protocols/OpkStepEditor.tsx";
 import { useClinic } from "../../lib/clinic.tsx";
 import { HomeAccountNotice } from "../billing.tsx";
 
@@ -24,7 +23,6 @@ export function ProtocolCard({ patientId, archived, canPlay }: { patientId: stri
   const intl = useIntl();
   const { locale } = usePrefs();
   const summary = useStepSummary();
-  const opkSummary = useOpkSummary();
   const assignment = useAssignment(patientId);
   const update = useUpdateAssignment(patientId);
   const [stopping, setStopping] = useState(false);
@@ -71,11 +69,6 @@ export function ProtocolCard({ patientId, archived, canPlay }: { patientId: stri
           <li key={s.id}>
             {isVideoStep(s) ? (
               <VideoStepName videoId={s.video_id} />
-            ) : isOpkStep(s) ? (
-              <>
-                <span className="step__name">{t("opk.name")}</span>
-                <span className="app-muted">{opkSummary(s)}</span>
-              </>
             ) : (
               <>
                 <span className="step__name">{findGame(s.game_id) ? localText(findGame(s.game_id)!.manifest.name, locale) : s.game_id}</span>

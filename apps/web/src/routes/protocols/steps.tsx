@@ -7,8 +7,8 @@
 import { useId, useState } from "react";
 import { timerPositionFor, timerShown } from "@emb/session-rules";
 import { useIntl } from "react-intl";
-import { ArrowDown, ArrowUp, ChevronDown, Gamepad2, Aperture, Pencil, PlayCircle, Plus, Trash2 } from "lucide-react";
-import { DEFAULT_PROGRESSION, isOpkStep, isVideoStep, stepInput, type GameStepInput, type SessionMode, type StepInput } from "@emb/contracts";
+import { ArrowDown, ArrowUp, ChevronDown, Gamepad2, Pencil, PlayCircle, Plus, Trash2 } from "lucide-react";
+import { DEFAULT_PROGRESSION, isVideoStep, stepInput, type GameStepInput, type SessionMode, type StepInput } from "@emb/contracts";
 import type { GameManifest } from "@emb/game-sdk";
 import { Alert, Button, CheckboxField, Chip, IconButton, Segmented, SelectField } from "@emb/ui";
 import { GAMES, findGame, localText } from "../../games/registry.ts";
@@ -17,7 +17,6 @@ import { useVideo } from "../../api/queries.ts";
 import { formatDuration, VideoSourceChip } from "../admin/videos.tsx";
 import { VideoPicker } from "./VideoPicker.tsx";
 import { regionLabel, runsAsHemisphere, StepRegion, useRegionCatalog } from "./StepRegion.tsx";
-import { defaultOpkStep, OpkStepEditor, useOpkSummary } from "./OpkStepEditor.tsx";
 
 export function defaultStep(m: GameManifest, side: "left" | "right" = "left"): GameStepInput {
   const mode = m.recommendedMode ?? m.capabilities.modes[0] ?? "timed_lives";
@@ -51,7 +50,7 @@ export function stepProblems(steps: StepInput[]): Array<{ n: number; code: strin
   steps.forEach((s, i) => {
     const r = stepInput.safeParse(s);
     if (!r.success) for (const issue of r.error.issues) out.push({ n: i + 1, code: issue.message });
-    if (isVideoStep(s) || isOpkStep(s)) return;
+    if (isVideoStep(s)) return;
     const m = findGame(s.game_id)?.manifest;
     if (m && !m.capabilities.modes.includes(s.session_mode)) out.push({ n: i + 1, code: "mode_not_supported" });
   });
@@ -80,16 +79,11 @@ export function useStepSummary() {
       .join(" · ");
 }
 
-/**
- * `side`: the side chosen on the child, when the steps are a child's; a step added here starts on it.
- * `level`: the child's difficulty level (Resilience); a game added here starts on it.
- */
-export function StepList({ steps, onChange, editable = true, side, level }: { steps: StepInput[]; onChange: (s: StepInput[]) => void; editable?: boolean; side?: "left" | "right" | null; level?: number | null }) {
+/** `side`: the side chosen on the child, when the steps are a child's; a step added here starts on it. */
+export function StepList({ steps, onChange, editable = true, side }: { steps: StepInput[]; onChange: (s: StepInput[]) => void; editable?: boolean; side?: "left" | "right" | null }) {
   const t = useT();
   const { locale } = usePrefs();
   const summary = useStepSummary();
-  const opkSummary = useOpkSummary();
-  const cat = useRegionCatalog(locale);
   const [open, setOpen] = useState<number | null>(null);
   const [picking, setPicking] = useState<"game" | "video" | null>(null);
   const problems = stepProblems(steps);
@@ -116,21 +110,16 @@ export function StepList({ steps, onChange, editable = true, side, level }: { st
       {steps.length === 0 && <p className="app-muted">{t("builder.noSteps")}</p>}
       <ol className="steps__list">
         {steps.map((s, i) => {
-          const m = isVideoStep(s) || isOpkStep(s) ? undefined : findGame(s.game_id)?.manifest;
-          const name = isVideoStep(s) || isOpkStep(s) ? null : m ? localText(m.name, locale) : s.game_id;
+          const m = isVideoStep(s) ? undefined : findGame(s.game_id)?.manifest;
+          const name = isVideoStep(s) ? null : m ? localText(m.name, locale) : s.game_id;
           return (
-            <li key={`${i}-${isVideoStep(s) ? s.video_id : isOpkStep(s) ? "opk" : s.game_id}`} className={open === i ? "step is-open" : "step"}>
+            <li key={`${i}-${isVideoStep(s) ? s.video_id : s.game_id}`} className={open === i ? "step is-open" : "step"}>
               <div className="step__row">
                 <span className="step__num" aria-hidden="true">
                   {i + 1}
                 </span>
                 {isVideoStep(s) ? (
                   <VideoStepText videoId={s.video_id} />
-                ) : isOpkStep(s) ? (
-                  <div className="step__text">
-                    <p className="step__name">{t("opk.name")}</p>
-                    <p className="app-muted">{opkSummary(s)}</p>
-                  </div>
                 ) : (
                   <div className="step__text">
                     <p className="step__name">{name}</p>
@@ -158,8 +147,7 @@ export function StepList({ steps, onChange, editable = true, side, level }: { st
                   </div>
                 )}
               </div>
-              {open === i && isOpkStep(s) && <OpkStepEditor step={s} onChange={(next) => onChange(steps.map((x, j) => (j === i ? next : x)))} />}
-              {open === i && m && !isVideoStep(s) && !isOpkStep(s) && <StepEditor step={s} manifest={m} onChange={(next) => onChange(steps.map((x, j) => (j === i ? next : x)))} />}
+              {open === i && m && !isVideoStep(s) && <StepEditor step={s} manifest={m} onChange={(next) => onChange(steps.map((x, j) => (j === i ? next : x)))} />}
             </li>
           );
         })}
@@ -185,7 +173,7 @@ export function StepList({ steps, onChange, editable = true, side, level }: { st
                     type="button"
                     className="gamepick__item"
                     onClick={() => {
-                      onChange([...steps, { ...defaultStep(gm, side ?? "left"), ...(level ? { difficulty_start: level } : {}) }]);
+                      onChange([...steps, defaultStep(gm, side ?? "left")]);
                       setPicking(null);
                       setOpen(steps.length);
                     }}
@@ -210,19 +198,6 @@ export function StepList({ steps, onChange, editable = true, side, level }: { st
             </Button>
             <Button variant="secondary" icon={<PlayCircle size={18} aria-hidden="true" />} onClick={() => setPicking("video")}>
               {t("builder.addVideo")}
-            </Button>
-            <Button
-              variant="secondary"
-              icon={<Aperture size={18} aria-hidden="true" />}
-              disabled={!cat}
-              onClick={() => {
-                const step = cat ? defaultOpkStep(cat, side ?? "left") : null;
-                if (!step) return;
-                onChange([...steps, step]);
-                setOpen(steps.length);
-              }}
-            >
-              {t("builder.addOpk")}
             </Button>
           </div>
         ))}

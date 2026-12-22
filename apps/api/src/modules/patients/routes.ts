@@ -16,7 +16,6 @@ import {
 } from "../../../../../packages/contracts/src/index.ts";
 import { withUser, type Env } from "../../context.ts";
 import { uuidv7 } from "../../ids.ts";
-import { speedNeedsConfirmation } from "@emb/opk";
 import { parseBody } from "../../validate.ts";
 import type { Mailer } from "../../email.ts";
 import { registerConsentRequestRoutes } from "./consent-requests.ts";
@@ -75,8 +74,6 @@ export async function loadPatient(db: pg.PoolClient, id: string): Promise<Patien
             preferred_locale, status, sex, handedness, alert, colour_vision_deficiency,
             tones_enabled, tone_age_group, music_enabled, consent_all_guardians, work_side,
             needs_guardian, app.is_adult(date_of_birth, clinic_id) AS is_adult,
-            opk_speed_hz, opk_fixation, difficulty_level, opk_speed_confirmed_at,
-            (SELECT u.full_name FROM app.app_user u WHERE u.id = patient.opk_speed_confirmed_by) AS opk_speed_confirmed_by_name,
             (SELECT g.email FROM app.guardian g JOIN app.guardian_patient gp ON gp.guardian_id = g.id
               WHERE gp.patient_id = patient.id AND gp.relationship = 'self' AND g.deleted_at IS NULL) AS email,
             deleted_at IS NOT NULL AS archived, app.patient_can_play(id) AS can_play
@@ -238,9 +235,6 @@ export function patientRoutes(pool: pg.Pool, mailer?: Mailer, publicAppUrl?: str
     // The patient's own email address is not a column: it lives on their own record among the guardians.
     const ownEmail = body.data.email;
     delete patch.email;
-    // Not a column: it says the person saving chose a speed above 3 Hz knowingly (ADR 0044).
-    const speedConfirmed = body.data.opk_speed_confirmed === true;
-    delete patch.opk_speed_confirmed;
     const me = c.get("user").id;
     const patient = await run(c, async (db) => {
       const before = (await db.query<{ needs_guardian: boolean }>(`SELECT needs_guardian FROM app.patient WHERE id = $1 AND deleted_at IS NULL`, [id])).rows[0];
@@ -261,17 +255,6 @@ export function patientRoutes(pool: pg.Pool, mailer?: Mailer, publicAppUrl?: str
         patch.status = rows[0]?.ok ? "active" : "pending_consent";
       }
       if ("alert" in patch && !patch.alert) patch.alert = null;
-      if ("opk_speed_hz" in patch) {
-        // A speed above 3 Hz is stored only with who confirmed it and when; any other speed carries no confirmation.
-        const now = (await db.query<{ hz: number | null }>(`SELECT opk_speed_hz AS hz FROM app.patient WHERE id = $1`, [id])).rows[0]?.hz ?? null;
-        const hz = (patch.opk_speed_hz as number | null) ?? null;
-        if (speedNeedsConfirmation(hz)) {
-          // The same speed saved again (another field of the form changed) keeps its confirmation.
-          if (hz === now) delete patch.opk_speed_hz;
-          else if (!speedConfirmed) return "opk_speed_unconfirmed" as const;
-          else Object.assign(patch, { opk_speed_confirmed_by: me, opk_speed_confirmed_at: new Date().toISOString() });
-        } else Object.assign(patch, { opk_speed_confirmed_by: null, opk_speed_confirmed_at: null });
-      }
       const cols = Object.keys(patch);
       if (cols.length) {
         const sets = cols.map((k, i) => `${k} = $${i + 2}`).join(", ");
@@ -289,7 +272,7 @@ export function patientRoutes(pool: pg.Pool, mailer?: Mailer, publicAppUrl?: str
       }
       return loadPatient(db, id);
     });
-    if (patient === "not_adult" || patient === "patient_email_required" || patient === "opk_speed_unconfirmed") return c.json({ error: patient }, 422);
+    if (patient === "not_adult" || patient === "patient_email_required") return c.json({ error: patient }, 422);
     if (patient === "taken") return c.json({ error: "guardian_email_taken" }, 409);
     return patient ? c.json({ patient }) : notFound(c);
   });

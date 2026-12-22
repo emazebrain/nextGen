@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "re
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { useIntl } from "react-intl";
 import { ArrowLeft, Copy, FilePlus2, Pencil, Plus, Route as RouteIcon, Search, Trash2, UserPlus } from "lucide-react";
-import { isGameStep, isOpkStep, type StepInput, type StepItem, type TemplateDetail, type TemplateSummary } from "@emb/contracts";
+import type { StepInput, StepItem, TemplateDetail, TemplateSummary } from "@emb/contracts";
 import { Alert, Button, Card, CheckboxField, Chip, ConfirmDialog, EmptyState, MazeLoader, PageHeader, Segmented, SelectField, TextAreaField, TextField } from "@emb/ui";
 import { ApiError } from "../../api/http.ts";
 import { useAssign, useDeleteTemplate, useMe, usePatient, usePatients, useSaveTemplate, useTemplate, useTemplates, templateImpact, type TemplateImpact } from "../../api/queries.ts";
@@ -27,14 +27,13 @@ type Plan = { name: string; description: string; weeks: number; sessions_per_wee
 
 function useGameNames() {
   const { locale } = usePrefs();
-  const t = useT();
-  return (ids: string[]) => ids.map((id) => (id === "opk" ? t("opk.name") : findGame(id) ? localText(findGame(id)!.manifest.name, locale) : id));
+  return (ids: string[]) => ids.map((id) => (findGame(id) ? localText(findGame(id)!.manifest.name, locale) : id));
 }
 
 /** "Tunnel Rush → ▶ Colour shapes → Block Crasher": every step in order (ADR 0018). */
 export function stepNames(x: { games: string[]; items?: StepItem[] }, names: (ids: string[]) => string[], locale: string) {
   if (!x.items) return names([...new Set(x.games)]).join(" · ");
-  return joinSteps(collapseRepeats(x.items.map((i) => (i.kind === "video" ? `▶ ${i.title}` : names([i.kind === "opk" ? "opk" : i.game_id])[0]!))), locale);
+  return joinSteps(collapseRepeats(x.items.map((i) => (i.kind === "video" ? `▶ ${i.title}` : names([i.game_id])[0]!))), locale);
 }
 
 function TemplateCard({ t: tpl, actions, footer }: { t: TemplateSummary; actions?: ReactNode; footer?: ReactNode }) {
@@ -607,24 +606,21 @@ export function AssignPage() {
           </ul>
         </Card>
       ) : (
-        <AssignReview patientId={p.id} patientName={p.given_name} side={p.work_side} level={p.difficulty_level} opkOff={p.opk_speed_hz === null} templateId={chosen === "blank" ? null : chosen} onBack={() => setChosen(null)} />
+        <AssignReview patientId={p.id} patientName={p.given_name} side={p.work_side} templateId={chosen === "blank" ? null : chosen} onBack={() => setChosen(null)} />
       )}
     </div>
   );
 }
 
-function AssignReview({ patientId, patientName, side, level, opkOff, templateId, onBack }: { patientId: string; patientName: string; side: "left" | "right" | null; level: number | null; opkOff: boolean; templateId: string | null; onBack: () => void }) {
+function AssignReview({ patientId, patientName, side, templateId, onBack }: { patientId: string; patientName: string; side: "left" | "right" | null; templateId: string | null; onBack: () => void }) {
   const tpl = useTemplate(templateId);
   const t = useT();
   if (templateId && tpl.isPending) return <MazeLoader label={t("common.loading")} />;
   if (templateId && tpl.isError) return <LoadError error={tpl.error} retry={() => void tpl.refetch()} />;
-  return <AssignForm key={templateId ?? "blank"} patientId={patientId} patientName={patientName} side={side} level={level} opkOff={opkOff} template={tpl.data ?? null} onBack={onBack} />;
+  return <AssignForm key={templateId ?? "blank"} patientId={patientId} patientName={patientName} side={side} template={tpl.data ?? null} onBack={onBack} />;
 }
 
-/** The patient's difficulty level (Resilience) is where the games of their protocol start; each step stays editable. */
-export const withPatientLevel = (steps: StepInput[], level: number | null): StepInput[] => (level === null ? steps : steps.map((s) => (isGameStep(s) ? { ...s, difficulty_start: level } : s)));
-
-function AssignForm({ patientId, patientName, side, level, opkOff, template, onBack }: { patientId: string; patientName: string; side: "left" | "right" | null; level: number | null; opkOff: boolean; template: TemplateDetail | null; onBack: () => void }) {
+function AssignForm({ patientId, patientName, side, template, onBack }: { patientId: string; patientName: string; side: "left" | "right" | null; template: TemplateDetail | null; onBack: () => void }) {
   const offline = useNeedsConnection();
   const t = useT();
   const intl = useIntl();
@@ -638,7 +634,7 @@ function AssignForm({ patientId, patientName, side, level, opkOff, template, onB
     setting: template?.setting ?? "clinic",
   });
   const [start, setStart] = useState(() => new Date().toLocaleDateString("en-CA"));
-  const [steps, setSteps] = useState<StepInput[]>(template ? withPatientLevel(stripIds(template.steps), level) : []);
+  const [steps, setSteps] = useState<StepInput[]>(template ? stripIds(template.steps) : []);
   const [error, setError] = useState<string | null>(null);
 
   const submit = async (e: FormEvent) => {
@@ -677,9 +673,7 @@ function AssignForm({ patientId, patientName, side, level, opkOff, template, onB
         <h2 id="a-steps" className="app-cardtitle">
           {t("builder.steps")}
         </h2>
-        {level !== null && template && steps.some(isGameStep) && <p className="app-muted">{t("assign.levelFromPatient", { name: patientName, n: level })}</p>}
-        {opkOff && steps.some(isOpkStep) && <Alert tone="warning">{t("assign.opkOff", { name: patientName })}</Alert>}
-        <StepList steps={steps} onChange={setSteps} side={side} level={level} />
+        <StepList steps={steps} onChange={setSteps} side={side} />
       </Card>
       <div className="pform__actions">
         {offline && <NeedsConnection />}

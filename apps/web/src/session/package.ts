@@ -11,7 +11,7 @@ export type { SessionPoint };
 
 export function launchFromPackage(pkg: SessionPackage, localHistory: (assignmentStepId: string) => SessionPoint[], seed: () => number): LaunchPackage {
   const steps = pkg.steps.map((s): LaunchStep => {
-    if (s.kind === "video" || s.kind === "opk") return s;
+    if (s.kind === "video") return s;
     const local = localHistory(s.assignment_step_id);
     // Replay the server's in-order decisions over what this device has played since the package was made.
     let current = s.difficulty;

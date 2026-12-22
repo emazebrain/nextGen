@@ -15,8 +15,7 @@
  */
 import { syntheticGuardian, syntheticPatients } from "@emb/db/synthetic";
 import { decide, type Rule } from "@emb/progression";
-import { ageBand, isAdult, isGameStep, isOpkStep, isVideoStep, regionCatalog, resolveRegion, scheduleDates, seededIndex, type LaunchOpkStep, type OpkViewInput } from "@emb/contracts";
-import { bgTypeFor, defaultObjectFor, opkSettingFor, speedNeedsConfirmation } from "@emb/opk";
+import { ageBand, isAdult, isVideoStep, regionCatalog, resolveRegion, scheduleDates, seededIndex } from "@emb/contracts";
 import { demoRegions } from "./regions.ts";
 import { timerPositionFor, timerShown } from "@emb/session-rules";
 import type {
@@ -50,13 +49,7 @@ const CLINIC_A = "0192f3a0-0000-7000-8000-00000000c11a";
 const CLINIC_B = "0192f3a0-0000-7000-8000-00000000c11b";
 
 type Auth = { email: string | null; name: string; mfa: boolean; stage: "out" | "pending_2fa" | "in" };
-interface Patient extends Omit<PatientDetail, "can_play" | "guardians" | "consents" | "care_team" | "consent_requests" | "consent_all_guardians" | "work_side" | "needs_guardian" | "is_adult" | "email" | "opk_speed_hz" | "opk_speed_confirmed_by_name" | "opk_speed_confirmed_at" | "opk_fixation" | "difficulty_level"> {
-  /** OPK and Resilience settings (ADR 0044); absent = OPK off, no fixation, no level. */
-  opk_speed_hz?: number | null;
-  opk_speed_confirmed_by_name?: string | null;
-  opk_speed_confirmed_at?: string | null;
-  opk_fixation?: boolean;
-  difficulty_level?: number | null;
+interface Patient extends Omit<PatientDetail, "can_play" | "guardians" | "consents" | "care_team" | "consent_requests" | "consent_all_guardians" | "work_side" | "needs_guardian" | "is_adult" | "email"> {
   consent_all_guardians?: boolean;
   /** Absent = a guardian is needed (every seeded patient). */
   needs_guardian?: boolean;
@@ -93,7 +86,7 @@ interface Db {
   decisions: Decision[];
   /** The video library (ADR 0018); file_url points at the bundled synthetic clips or an uploaded blob. */
   videos: Array<VideoSummary & { file_url: string | null }>;
-  views: Array<VideoViewInput | OpkViewInput>;
+  views: VideoViewInput[];
   seq: number;
 }
 
@@ -389,7 +382,7 @@ function assign(db: Db, p: Patient, t: { id: string | null; name: string; weeks:
       ...strip(s),
       id: uid(),
       ordinal: i + 1,
-      current_difficulty: isGameStep(s) ? s.difficulty_start : 3,
+      current_difficulty: isVideoStep(s) ? 3 : s.difficulty_start,
       sessions_completed: 0,
     })),
     sessions: scheduleDates(start, t.weeks, t.sessions_per_week).map((s) => ({ id: uid(), seq: s.seq, week: s.week, planned_date: s.date, status: "planned" })),
@@ -605,11 +598,6 @@ function detail(db: Db, p: Patient): PatientDetail {
     is_adult: isAdult(p.date_of_birth),
     email: db.guardians.find((g) => guardianIds.includes(g.id) && relationship[g.id] === "self")?.email ?? null,
     work_side: p.work_side ?? null,
-    opk_speed_hz: p.opk_speed_hz ?? null,
-    opk_speed_confirmed_by_name: p.opk_speed_confirmed_by_name ?? null,
-    opk_speed_confirmed_at: p.opk_speed_confirmed_at ?? null,
-    opk_fixation: p.opk_fixation ?? false,
-    difficulty_level: p.difficulty_level ?? null,
     care_team: [{ user_id: ME, full_name: "Yael Bar", role: "primary" }],
     guardians: guardianIds
       .map((id) => db.guardians.find((g) => g.id === id))
@@ -851,7 +839,7 @@ async function handle(path: string, method: string, q: URLSearchParams, body: Re
         total: asg.sessions.filter((s) => s.status !== "cancelled").length,
         patient: { id: p.id, given_name: p.given_name, family_name: p.family_name, date_of_birth: p.date_of_birth, alert: p.alert, can_play: canPlay(db, p) },
         assignment: { id: asg.id, name: asg.name, weeks: asg.weeks },
-        games: asg.steps.flatMap((s) => (isGameStep(s) ? [s.game_id] : [])),
+        games: asg.steps.flatMap((s) => (isVideoStep(s) ? [] : [s.game_id])),
         items: itemsOf(db, asg.steps),
       });
     }
@@ -916,18 +904,6 @@ async function handle(path: string, method: string, q: URLSearchParams, body: Re
         }
         if (body.needs_guardian === false) setOwn(db, p, typeof body.email === "string" ? body.email : null);
         else if (body.needs_guardian === true) p.needs_guardian = true;
-        // OPK speed: above 3 Hz the person who sets it confirms it; the same speed saved again keeps its confirmation.
-        if ("opk_speed_hz" in body) {
-          const hz = (body.opk_speed_hz as number | null) ?? null;
-          if (hz !== (p.opk_speed_hz ?? null)) {
-            if (speedNeedsConfirmation(hz) && body.opk_speed_confirmed !== true) return json({ error: "opk_speed_unconfirmed" }, 422);
-            p.opk_speed_hz = hz;
-            p.opk_speed_confirmed_by_name = speedNeedsConfirmation(hz) ? db.auth.name : null;
-            p.opk_speed_confirmed_at = speedNeedsConfirmation(hz) ? new Date().toISOString() : null;
-          }
-        }
-        if ("opk_fixation" in body) p.opk_fixation = body.opk_fixation === true;
-        if ("difficulty_level" in body) p.difficulty_level = (body.difficulty_level as number | null) ?? null;
         return done(json({ patient: detail(db, p) }));
       }
       return json({ patient: detail(db, p) });
@@ -1023,7 +999,7 @@ async function handle(path: string, method: string, q: URLSearchParams, body: Re
           version: 1,
           owner_name: a.name,
           can_edit: true,
-          games: steps.flatMap((s) => (isGameStep(s) ? [s.game_id] : [])),
+          games: steps.flatMap((s) => (isVideoStep(s) ? [] : [s.game_id])),
           items: itemsOf(db, steps),
           clinic_id: (body.clinic_id as string) ?? CLINIC_A,
           organization_id: (body.organization_id as string) ?? null,
@@ -1042,7 +1018,7 @@ async function handle(path: string, method: string, q: URLSearchParams, body: Re
     }
     if (method === "PUT") {
       const steps = (body.steps as StepInput[]).map((s, i) => ({ ...s, id: uid(), ordinal: i + 1 }));
-      Object.assign(t, { name: body.name, description: body.description ?? null, weeks: body.weeks, sessions_per_week: body.sessions_per_week, setting: body.setting, visibility: body.visibility, version: t.version + 1, steps, games: steps.flatMap((s) => (isGameStep(s) ? [s.game_id] : [])), items: itemsOf(db, steps) });
+      Object.assign(t, { name: body.name, description: body.description ?? null, weeks: body.weeks, sessions_per_week: body.sessions_per_week, setting: body.setting, visibility: body.visibility, version: t.version + 1, steps, games: steps.flatMap((s) => (isVideoStep(s) ? [] : [s.game_id])), items: itemsOf(db, steps) });
       return done(json({ template: t }));
     }
     return json({ template: { ...t, items: itemsOf(db, t.steps) } });
@@ -1053,7 +1029,7 @@ async function handle(path: string, method: string, q: URLSearchParams, body: Re
   const videoUsage = (id: string) => ({
     templates: db.templates.filter((tpl) => tpl.steps.some((st) => isVideoStep(st) && st.video_id === id)).length,
     protocols: db.assignments.filter((a) => a.steps.some((st) => isVideoStep(st) && st.video_id === id)).length,
-    views: db.views.filter((w) => "video_id" in w && w.video_id === id).length,
+    views: db.views.filter((w) => w.video_id === id).length,
   });
   if (r0 === "brain-regions") return json({ regions: regionsIn(q.get("lang") ?? "en") });
   if (r0 === "videos" && !r1) {
@@ -1144,19 +1120,6 @@ async function handle(path: string, method: string, q: URLSearchParams, body: Re
       return done(json({ video: localized(v, lang) }));
     }
   }
-  if (r0 === "opk-views" && method === "POST") {
-    const view = body as unknown as OpkViewInput;
-    const asg = db.assignments.find((x) => x.sessions.some((s) => s.id === view.planned_session_id));
-    const ps = asg?.sessions.find((s) => s.id === view.planned_session_id);
-    if (!asg || !ps) return notFound();
-    if (db.views.some((x) => x.client_view_id === view.client_view_id)) return json({ outcome: "duplicate", planned_session_status: ps.status });
-    const st = asg.steps.find((s) => s.id === view.assignment_step_id);
-    if (!st || !isOpkStep(st)) return json({ error: "step_mismatch" }, 422);
-    if (ps.status !== "planned" && ps.status !== "in_progress") return json({ error: "session_closed" }, 409);
-    db.views.push(view);
-    ps.status = asg.steps.every((s) => stepDone(db, ps.id, s)) ? "done" : "in_progress";
-    return done(json({ outcome: "accepted", planned_session_status: ps.status }, 201));
-  }
   if (r0 === "video-views" && method === "POST") {
     const view = body as unknown as VideoViewInput;
     const asg = db.assignments.find((x) => x.sessions.some((s) => s.id === view.planned_session_id));
@@ -1188,22 +1151,19 @@ async function handle(path: string, method: string, q: URLSearchParams, body: Re
       total: asg.sessions.filter((s) => s.status !== "cancelled").length,
       patient: { id: p.id, given_name: p.given_name, family_name: p.family_name, preferred_locale: p.preferred_locale, alert: p.alert },
       assignment: { id: asg.id, name: asg.name },
-      // OPK off for the patient: their OPK steps are left out, and the hand-off screen says so.
-      ...(p.opk_speed_hz ? {} : asg.steps.some(isOpkStep) ? { opk_left_out: asg.steps.filter(isOpkStep).length } : {}),
-      steps: asg.steps.flatMap((s): LaunchStep[] => {
-        if (isOpkStep(s)) return opkLaunch(db, ps.id, s, p);
+      steps: asg.steps.map((s): LaunchStep => {
         if (isVideoStep(s)) {
           const v = db.videos.find((x) => x.id === s.video_id)!;
           const lv = localized(v, p.preferred_locale);
-          return [{
+          return {
             kind: "video",
             assignment_step_id: s.id,
             ordinal: s.ordinal,
             video: { id: v.id, version: v.version, source: v.source, youtube_id: v.youtube_id, title: lv.title, duration_s: v.duration_s, file_url: v.file_url, sha256: null },
             done: stepDone(db, ps.id, s),
-          }];
+          };
         }
-        return [{
+        return {
           kind: "game",
           assignment_step_id: s.id,
           ordinal: s.ordinal,
@@ -1212,7 +1172,7 @@ async function handle(path: string, method: string, q: URLSearchParams, body: Re
           // Not a real signature: in the demo nothing leaves the browser. The real API signs an Ed25519 ticket.
           ticket: `demo.${btoa(JSON.stringify({ psid: ps.id, asid: s.id, pid: p.id }))}`,
           done: stepDone(db, ps.id, s),
-        }];
+        };
       }),
     };
     return done(json({ launch }));
@@ -1528,41 +1488,10 @@ function localized(v: Db["videos"][number], lang: string): VideoSummary {
   return { ...rest, title: pickText(v.titles, lang), description: pickText(v.descriptions, lang) || null };
 }
 function itemsOf(db: Db, steps: StepInput[]): StepItem[] {
-  return steps.map((s) => (isOpkStep(s) ? { kind: "opk", object: s.object, region_id: s.region_id } : isVideoStep(s) ? { kind: "video", video_id: s.video_id, title: pickText(db.videos.find((v) => v.id === s.video_id)?.titles ?? {}, "en") } : { kind: "game", game_id: s.game_id }));
-}
-/** An OPK step as a session gets it: the row of the table for its region, at the patient's speed. None when OPK is off. */
-function opkLaunch(db: Db, psid: string, s: StepInput & { id: string; ordinal: number }, p: Patient): LaunchOpkStep[] {
-  if (!isOpkStep(s) || !p.opk_speed_hz) return [];
-  const region = REGION_NODES.find((r) => r.id === s.region_id);
-  const setting = region ? opkSettingFor(region.path) : null;
-  if (!region || !setting) return [];
-  return [
-    {
-      kind: "opk",
-      assignment_step_id: s.id,
-      ordinal: s.ordinal,
-      opk: {
-        object: s.object || (defaultObjectFor(region.path) ?? "shape:disc"),
-        region: region.path,
-        region_label: demoRegions(p.preferred_locale).find((r) => r.id === region.id)?.label ?? region.label,
-        side: s.hemisphere,
-        duration_s: s.duration_s,
-        monochrome: s.monochrome !== false,
-        bg_temperature: setting.bg_temperature,
-        bg_type: bgTypeFor(setting, s.bg_type),
-        objects_across: setting.objects_across,
-        directions: setting.directions,
-        hz: p.opk_speed_hz,
-        fixation: p.opk_fixation === true,
-      },
-      done: stepDone(db, psid, s),
-    },
-  ];
+  return steps.map((s) => (isVideoStep(s) ? { kind: "video", video_id: s.video_id, title: pickText(db.videos.find((v) => v.id === s.video_id)?.titles ?? {}, "en") } : { kind: "game", game_id: s.game_id }));
 }
 function stepDone(db: Db, psid: string, s: StepInput & { id: string }) {
-  // An OPK step is not waited for while OPK is off for the patient: it was left out of the session.
-  if (isOpkStep(s) && !db.patients.find((x) => x.id === db.assignments.find((a) => a.sessions.some((z) => z.id === psid))?.patient_id)?.opk_speed_hz) return true;
-  return isVideoStep(s) || isOpkStep(s) ? db.views.some((v) => v.planned_session_id === psid && v.assignment_step_id === s.id) : db.games.some((g) => g.planned_session_id === psid && g.assignment_step_id === s.id);
+  return isVideoStep(s) ? db.views.some((v) => v.planned_session_id === psid && v.assignment_step_id === s.id) : db.games.some((g) => g.planned_session_id === psid && g.assignment_step_id === s.id);
 }
 
 /** An uploaded file stays in this tab only (a blob URL); the demo keeps nothing anywhere else. */
