@@ -23,6 +23,11 @@ exiting would turn a partial outage into a full one.
 - `/health/storage`, `/health/roles`, `/health/migrations` and `/health/schema` move to `/v1/admin/health/*`: signed
   in, two-step sign-in, system admin only. `POST /health/migrate` is removed: a deploy is the way to run migrations.
 
+- **Railway's build command is a dashboard setting, not in this repository** (ADR 0022; `nixpacks.toml` is not used).
+  It must end with ` && pnpm --filter @emb/api build` for the step to run. `/health` says whether it did:
+  `"migrations_in_build": "done"`. While it says `"not_run"`, a migration goes out on its own first, then the code.
+- `/health` also gives the number of the last migration applied.
+
 ## Consequences
 
 - The old code runs for a moment on the new schema. Migrations are expand/contract only, so it can.
