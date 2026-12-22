@@ -1,0 +1,25 @@
+Side,Lobe,Region,Bckground Color,Background Type,Speed,Size,Direction,Fixation
+Left,Subcortical,Cerebelum,Cold,Solid / Textured,According to the patient resiliance factor (OPK speed),5 objects on the screen size,TLDBR,Yes / No according to the patient settings
+Right,Frontal,DLPFC,Cold,Textured,According to the patient resiliance factor (OPK speed),5 objects on the screen size,"LTR, TLDBR",Yes / No according to the patient settings
+Right,Frontal,Orbital frontal,Cold,Solid,According to the patient resiliance factor (OPK speed),5 objects on the screen size,"LTR, TLDBR",Yes / No according to the patient settings
+Right,Parietal,Parietal,Cold,Textured,According to the patient resiliance factor (OPK speed),5 objects on the screen size,"LTR, TLDBR",Yes / No according to the patient settings
+Right,Parietal,Inferior Parietal,Cold,Textured,According to the patient resiliance factor (OPK speed),5 objects on the screen size,"LTR, TLDBR",Yes / No according to the patient settings
+Right,Temporal,Superior Temporal,Cold,Solid,According to the patient resiliance factor (OPK speed),5 objects on the screen size,"LTR, TLDBR",Yes / No according to the patient settings
+Right,Temporal,Middle Temporal,Cold,Solid,According to the patient resiliance factor (OPK speed),5 objects on the screen size,"LTR, TLDBR",Yes / No according to the patient settings
+Right,Temporal,inferior Temporal,Cold,Solid,According to the patient resiliance factor (OPK speed),5 objects on the screen size,"LTR, TLDBR",Yes / No according to the patient settings
+Right,Subcortical,Bainstem - Pons,Cold,Solid / Textured,According to the patient resiliance factor (OPK speed),5 objects on the screen size,LTR,Yes / No according to the patient settings
+Right,Subcortical,Basal Ganglia - Direct,Cold,Solid / Textured,According to the patient resiliance factor (OPK speed),5 objects on the screen size,"LTR, TLDBR, TTB",Yes / No according to the patient settings
+Right,Subcortical,Basal Ganglia - Indirect,Cold,Solid / Textured,According to the patient resiliance factor (OPK speed),5 objects on the screen size,"LTR, TLDBR, TTB",Yes / No according to the patient settings
+Right,Subcortical,Brainstem - Mesencephalon,Cold,Solid / Textured,According to the patient resiliance factor (OPK speed),5 objects on the screen size,TTB,Yes / No according to the patient settings
+Right,Subcortical,Cerebelum,warm,Solid / Textured,According to the patient resiliance factor (OPK speed),10 objects on the screen size,TRDBL,Yes / No according to the patient settings
+Left,Frontal,DLPFC,warm,Textured,According to the patient resiliance factor (OPK speed),10 objects on the screen size,RTL,Yes / No according to the patient settings
+Left,Frontal,Orbital frontal,warm,Solid,According to the patient resiliance factor (OPK speed),10 objects on the screen size,RTL,Yes / No according to the patient settings
+Left,Parietal,Parietal,warm,Textured,According to the patient resiliance factor (OPK speed),10 objects on the screen size,"RTL, TRDBL",Yes / No according to the patient settings
+Left,Parietal,Inferior Parietal,warm,Textured,According to the patient resiliance factor (OPK speed),10 objects on the screen size,"RTL, TRDBL",Yes / No according to the patient settings
+Left,Temporal,Superior Temporal,warm,Solid,According to the patient resiliance factor (OPK speed),10 objects on the screen size,"RTL, TRDBL",Yes / No according to the patient settings
+Left,Temporal,Middle Temporal,warm,Solid,According to the patient resiliance factor (OPK speed),10 objects on the screen size,"RTL, TRDBL",Yes / No according to the patient settings
+Left,Temporal,inferior Temporal,warm,Solid,According to the patient resiliance factor (OPK speed),10 objects on the screen size,"RTL, TRDBL",Yes / No according to the patient settings
+Left,Subcortical,Bainstem - Pons,warm,Solid / Textured,According to the patient resiliance factor (OPK speed),10 objects on the screen size,RTL,Yes / No according to the patient settings
+Left,Subcortical,Basal Ganglia - Direct,warm,Solid / Textured,According to the patient resiliance factor (OPK speed),10 objects on the screen size,"RTL, BLDTR, BTT",Yes / No according to the patient settings
+Left,Subcortical,Basal Ganglia - Indirect,warm,Solid / Textured,According to the patient resiliance factor (OPK speed),10 objects on the screen size,"RTL, BLDTR, BTT",Yes / No according to the patient settings
+Left,Subcortical,Brainstem - Mesencephalon,warm,Solid / Textured,According to the patient resiliance factor (OPK speed),10 objects on the screen size,BTT,Yes / No according to the patient settings

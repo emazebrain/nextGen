@@ -1,6 +1,65 @@
 # OPK library and OPK steps — design
 
-Date: 2026-12-15 · Revised 2026-12-21 (OPK and Resilience settings, speed, fixation, billing) · Status: waiting for approval
+Date: 2026-12-15 · Revised 2026-12-21 (OPK and Resilience settings, speed, fixation, billing) and 2026-12-22 (settings table, object types, colours) · Status: waiting for approval
+
+## Revision of 2026-12-22 — read this first
+
+The product owner sent the OPK settings table (`assets/opk-settings-2026-12-22.csv`) and answered four questions.
+Where this section and the text below disagree, this section wins.
+
+**1. The table decides the settings.** 24 rows: 12 regions on each side. A row gives the background colour (cold /
+warm), the background type (solid / textured / either), the size (5 or 10 objects on the screen) and the
+direction(s). Speed and fixation come from the patient. The side and region chosen on the OPK step pick the row.
+The table is stored as OPK settings per region (its own columns; it does not replace the games' settings row).
+
+**2. Twelve regions, and the system's own table changes too.** New: Basal Ganglia – Direct and Basal Ganglia –
+Indirect. "Superior Parietal" becomes "Inferior Parietal" everywhere (the product owner's choice). Games get the
+new regions as well, once the product owner supplies their game columns (see "Needed from the product owner").
+
+**3. What an object is: chosen per step.** Each time an OPK step is added, the builder picks **one object type**
+from thumbnails. Only the types that belong to the chosen side are offered:
+
+| Kind | Offered on | What moves |
+|---|---|---|
+| Pattern | both sides | bands of a pattern: stripes, broad bars, checkerboard, rings, petals, spiral, chevrons, waves, widening stripes, twisting squares, diamonds, zigzag |
+| Pictures | the side they belong to | pictures of one category from "game objects selection by hemisphere" — left: 2D objects, cartoon faces, letters, numbers, numeric operations, cartoons, everyday items; right: 3D objects, geometric shapes, sports equipment, arrows, road signs |
+| Simple shape | both sides | plain discs |
+
+Each region still has **its own shape** (the product owner chose to keep them): it is the pattern preselected when
+that region is chosen, and the builder may pick any other type. The two new regions get Diamonds (Basal Ganglia –
+Direct) and Zigzag (Basal Ganglia – Indirect); Inferior Parietal keeps Twisting squares. *(My call.)*
+
+**4. Size: N fit across the screen.** Each object with its gap takes 1/N of the screen along the direction of
+movement (N = 5 or 10 from the row), so N are visible at a time. For a diagonal direction, "across" is measured
+along the diagonal of travel. For a turning pattern (spiral, petals, twisting squares, rings), N is the number of
+arms or rings from centre to edge.
+
+**5. Direction.** The row's directions, in turn, in equal parts of the step (a row with three directions gives
+three parts). Turning patterns have no column in the table: they turn clockwise for a cold row and counter-clockwise
+for a warm row, which is what the system's table already says for every region. *(My call.)*
+
+**6. Speed.** Unchanged: the patient's OPK speed in Hz = objects crossing the centre each second. With N across,
+the picture crosses the screen in N / Hz seconds.
+
+**7. Colours.** The background is the row's: cold or warm, solid or textured (when the row allows either, the step
+says which; textured by default). The step's "Black and white" switch stays: on, everything is black, white and
+grey on both sides; off, the row's colours. Pictures are shown as they are in colour mode and in greyscale in black
+and white. *(My call on the defaults.)*
+
+**8. Library.** The OPK library lists the 12 regions with, for each side, the row's settings and its Brodmann tags,
+and shows the object types with a preview. "Ten OPKs" becomes 24 configurations × the object types.
+
+**9. What a step stores:** side, region, object type, length, black-and-white, and background type where the row
+allows both.
+
+### Needed from the product owner (does not block the OPK build)
+
+- **Basal Ganglia – Direct / Indirect, for games:** movement type, target locations and rotation, per side, as in
+  the brain-region sheet. Until then the two regions exist for OPK only.
+- **Inferior Parietal: Brodmann areas.** The system has Superior Parietal as BA5, BA7 and Parietal as BA1, BA2, BA3,
+  BA39, BA40, BA43. Anatomically BA5 and BA7 are the *superior* parietal lobule and BA39, BA40 the *inferior*. A
+  plain rename would label BA5, BA7 as "Inferior Parietal". The tags stay as they are until the product owner says
+  which areas each parietal region should carry.
 
 ## Why
 
