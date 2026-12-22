@@ -14,7 +14,8 @@ exiting would turn a partial outage into a full one.
 
 ## Decision
 
-- **Migrations run in the build step** (`nixpacks.toml` → `apps/api/src/migrate-before-deploy.ts`), while the old
+- **Migrations run in the build step** (the API package's `build` script, `apps/api/src/migrate-before-deploy.ts`; on
+  Railway only), while the old
   version is serving. A failing migration fails the build and cancels the deploy.
 - If the build has no database address or cannot reach the database, it goes on, and the server runs the migrations as
   it starts, as before. There a failure is logged, `/health` says `"database": "behind"`, and the server runs.

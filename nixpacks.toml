@@ -9,10 +9,8 @@ nixPkgs = ["nodejs_22"]
 [phases.install]
 cmds = ["npm i -g pnpm@10.28.0", "pnpm install --frozen-lockfile"]
 
-# Migrations run here, while the old version is still serving: one that fails
-# fails the build, so the deploy is cancelled and nothing changes (ADR 0045).
 [phases.build]
-cmds = ["pnpm build", "node --experimental-strip-types apps/api/src/migrate-before-deploy.ts"]
+cmds = ["pnpm build"]
 
 [start]
 cmd = "node --experimental-strip-types apps/api/src/server.ts"

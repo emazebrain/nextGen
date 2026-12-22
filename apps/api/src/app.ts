@@ -42,7 +42,7 @@ export interface AppInfo {
   /** Whether every migration this code needs is in place; set at start-up. */
   database?: "ok" | "behind";
   /** Whether the deploy's build step ran the migrations (it stops the deploy when one fails, ADR 0045). */
-  migrationsInBuild?: "done" | "no_address" | "unreachable" | "not_run";
+  migrationsInBuild?: "done" | "no_address" | "unreachable" | "not_railway" | "not_run";
 }
 
 export interface AppDeps {
