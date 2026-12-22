@@ -18,6 +18,8 @@ import {
   type LaunchStep,
   type VideoViewReceipt,
   videoViewInput,
+  opkViewInput,
+  type LaunchOpkStep,
   type ProgressionDecisionView,
   type ResultEnvelopeInput,
   type ResultReceipt,
@@ -35,7 +37,8 @@ import { pick } from "../videos/routes.ts";
 import { toneParamsForPatient } from "@emb/tones";
 import { sessionTracks } from "../music/routes.ts";
 import { timerPositionFor, timerShown } from "@emb/session-rules";
-import { ageBand, resolveRegion, seededIndex, type RegionCatalog } from "../../../../../packages/contracts/src/index.ts";
+import { ageBand, resolveRegion, seededIndex, sideOf, type RegionCatalog } from "../../../../../packages/contracts/src/index.ts";
+import { OPK_DURATION, bgTypeFor, opkSettingFor, validSpeed } from "@emb/opk";
 import { loadRegionCatalog } from "../../regions.ts";
 import { therapistsOf } from "../patients/therapists.ts";
 
@@ -56,7 +59,7 @@ const GAME_LANGS = new Set(["he", "en", "ar", "ru", "fr", "es", "zh"]);
 export interface StepRow {
   id: string;
   ordinal: number;
-  step_type?: "game" | "video";
+  step_type?: "game" | "video" | "opk";
   video_id?: string | null;
   game_id: string;
   session_mode: "timed" | "lives" | "timed_lives";
@@ -140,7 +143,7 @@ export const videoHemisphereSql = (videoId: string): string =>
 export const patientSide = (v: unknown): "left" | "right" | null => (v === "left" || v === "right" ? v : null);
 
 export type LaunchRows = {
-  row: { id: string; seq: number; week: number; status: string; assignment_id: string; assignment_name: string; total: number; patient_id: string; given_name: string; family_name: string; preferred_locale: string; alert: string | null; colour_vision_deficiency: boolean; planned_date: string; date_of_birth: string | null; tone_age_group: number | null; tones_enabled: boolean; music_enabled: boolean; work_side: string | null };
+  row: { id: string; seq: number; week: number; status: string; assignment_id: string; assignment_name: string; total: number; patient_id: string; given_name: string; family_name: string; preferred_locale: string; alert: string | null; colour_vision_deficiency: boolean; planned_date: string; date_of_birth: string | null; tone_age_group: number | null; tones_enabled: boolean; music_enabled: boolean; work_side: string | null; opk_speed_hz: number | null; opk_fixation: boolean };
   steps: Array<StepRow & { done: boolean }>;
   videos: Map<string, { id: string; version: number; source: "upload" | "youtube"; youtube_id: string | null; duration_s: number | null; titles: Record<string, string>; sha256: Buffer | null; has_file: boolean; bytes: number | null; hemisphere: "left" | "right" | null }>;
 };
@@ -152,6 +155,7 @@ export async function loadLaunchRows(db: pg.PoolClient, id: string): Promise<Lau
             (SELECT count(*)::int FROM app.planned_session x WHERE x.assignment_id = a.id AND x.status <> 'cancelled') AS total,
             p.id AS patient_id, p.given_name, p.family_name, p.preferred_locale, p.alert, p.colour_vision_deficiency,
             to_char(p.date_of_birth, 'YYYY-MM-DD') AS date_of_birth, p.tone_age_group, p.tones_enabled, p.music_enabled, p.work_side,
+            p.opk_speed_hz, p.opk_fixation,
             app.patient_can_play(p.id) AS can_play, app.can_treat_patient(p.id) AS can_treat,
             app.has_clinic_role(p.clinic_id, ARRAY['therapist']::app.member_role[]) AS is_therapist,
             app.clinic_account_state(p.clinic_id) AS account
@@ -177,7 +181,7 @@ export async function loadLaunchRows(db: pg.PoolClient, id: string): Promise<Lau
   const steps = await db.query<StepRow & { done: boolean }>(
     `SELECT s.id, s.ordinal, s.step_type, s.video_id, s.game_id, s.session_mode, s.duration_s, s.lives, s.lives_auto, s.current_difficulty, s.hemisphere, s.timer_position, s.monochrome, s.practice, s.trial_window_ms,
             s.game_params, s.sessions_completed, s.progression, s.region_id, s.tones_enabled,
-            CASE WHEN s.step_type = 'video'
+            CASE WHEN s.step_type IN ('video', 'opk')
                  THEN EXISTS (SELECT 1 FROM app.video_view w WHERE w.planned_session_id = $2 AND w.assignment_step_id = s.id)
                  ELSE EXISTS (SELECT 1 FROM app.game_session g WHERE g.planned_session_id = $2 AND g.assignment_step_id = s.id) END AS done
        FROM app.assignment_step s WHERE s.assignment_id = $1 AND s.removed_at IS NULL ORDER BY s.ordinal`,
@@ -198,6 +202,50 @@ export async function loadLaunchRows(db: pg.PoolClient, id: string): Promise<Lau
   }
   return { row, steps: steps.rows, videos };
 }
+
+/**
+ * An OPK step as the player gets it (ADR 0044): the row of the OPK table for the step's side and region, and the
+ * patient's speed and fixation. null when OPK is off for the patient (no speed set) or the region is no longer an
+ * OPK region: the step is then left out of the session.
+ */
+export function opkLaunchStep(
+  s: Pick<StepRow, "id" | "ordinal" | "duration_s" | "hemisphere" | "monochrome" | "game_params" | "region_id"> & { done: boolean },
+  patient: { opk_speed_hz?: number | null; opk_fixation?: boolean | null },
+  regions: RegionCatalog | undefined,
+  ticket?: string,
+): LaunchOpkStep | null {
+  const region = s.region_id ? regions?.byId.get(s.region_id) : undefined;
+  const setting = region ? opkSettingFor(region.path) : null;
+  const object = (s.game_params as Record<string, unknown> | null)?.["opk.object"];
+  if (!validSpeed(patient.opk_speed_hz) || !region || !setting || typeof object !== "string") return null;
+  return {
+    kind: "opk",
+    assignment_step_id: s.id,
+    ordinal: s.ordinal,
+    ...(ticket ? { ticket } : {}),
+    opk: {
+      object,
+      region: region.path,
+      region_label: region.label,
+      side: sideOf(region),
+      duration_s: s.duration_s ?? OPK_DURATION.default,
+      monochrome: s.monochrome === true,
+      bg_temperature: setting.bg_temperature,
+      bg_type: bgTypeFor(setting, (s.game_params as Record<string, unknown>)["opk.bg_type"] as string | undefined),
+      objects_across: setting.objects_across,
+      directions: [...setting.directions],
+      hz: patient.opk_speed_hz,
+      fixation: patient.opk_fixation === true,
+    },
+    done: s.done,
+  };
+}
+
+/** How many OPK steps the session goes without because OPK is off for the patient; nothing when none. */
+export const opkLeftOut = (steps: Array<{ step_type?: string }>, patient: { opk_speed_hz?: number | null }): { opk_left_out?: number } => {
+  const n = validSpeed(patient.opk_speed_hz) ? 0 : steps.filter((s) => s.step_type === "opk").length;
+  return n ? { opk_left_out: n } : {};
+};
 
 export function sessionRoutes(pool: pg.Pool, tickets: TicketSigner) {
   const r = new Hono<Env>();
@@ -233,13 +281,20 @@ export function sessionRoutes(pool: pg.Pool, tickets: TicketSigner) {
         total: row.total,
         patient: { id: row.patient_id, given_name: row.given_name, family_name: row.family_name, preferred_locale: row.preferred_locale, alert: row.alert },
         assignment: { id: row.assignment_id, name: row.assignment_name },
-        steps: steps.map((s): LaunchStep => {
+        steps: steps.flatMap((s): LaunchStep[] => {
+          if (s.step_type === "opk") {
+            const oticket = dev
+              ? tickets.signV2({ jti: crypto.randomUUID(), psid: id, asid: s.id, pid: row.patient_id, gid: "video", sub: me, dev, allowed: { exact: {}, difficulty: { min: 1, max: 5 } } }, CLINIC_TICKET_TTL_S)
+              : undefined;
+            const o = opkLaunchStep(s, row, regions, oticket);
+            return o ? [o] : [];
+          }
           if (s.step_type === "video") {
             const v = videos.get(s.video_id!)!;
             const vticket = dev
               ? tickets.signV2({ jti: crypto.randomUUID(), psid: id, asid: s.id, pid: row.patient_id, gid: "video", sub: me, dev, allowed: { exact: {}, difficulty: { min: 1, max: 5 } } }, CLINIC_TICKET_TTL_S)
               : undefined;
-            return {
+            return [{
               kind: "video",
               assignment_step_id: s.id,
               ordinal: s.ordinal,
@@ -252,12 +307,13 @@ export function sessionRoutes(pool: pg.Pool, tickets: TicketSigner) {
                 sha256: v.sha256 ? v.sha256.toString("hex") : null,
               },
               done: s.done,
-            };
+            }];
           }
           const params = buildParams(s, row, randomInt(1, 2 ** 31), regions);
           const ticket = tickets.sign({ jti: crypto.randomUUID(), psid: id, asid: s.id, pid: row.patient_id, gid: s.game_id, ph: paramsHash(params), sub: me, ...(dev ? { dev } : {}) }, CLINIC_TICKET_TTL_S);
-          return { kind: "game", assignment_step_id: s.id, ordinal: s.ordinal, game_id: s.game_id, params, ticket, done: s.done };
+          return [{ kind: "game", assignment_step_id: s.id, ordinal: s.ordinal, game_id: s.game_id, params, ticket, done: s.done }];
         }),
+        ...opkLeftOut(steps, row),
         ...(sessionTones ? { tones: sessionTones } : {}),
         ...(side ? { side } : {}),
         ...(row.music_enabled && side ? { music: true, music_tracks: (await sessionTracks(db, row.patient_id)).filter((t) => t.hemisphere === side).map((t) => ({ ...t, url: `/v1/music/${t.id}/file` })) } : {}),
@@ -345,15 +401,16 @@ export function sessionRoutes(pool: pg.Pool, tickets: TicketSigner) {
 
   // A watched video (ADR 0018). The app's UUIDv7 view id makes retries safe; the view is kept once, append-only.
   // Every attempt, accepted or not, also goes to the raw log, as results do (never dropped silently, §9.8).
-  const postVideoView = (homeOnly: boolean) => async (c: Context<Env>) => {
+  // A play of an OPK step is recorded the same way, in the same table (ADR 0044): `kind` says which.
+  const postVideoView = (homeOnly: boolean, kind: "video" | "opk" = "video") => async (c: Context<Env>) => {
     const raw = await c.req.raw.clone().json().catch(() => null);
-    const body = await parseBody(c, videoViewInput);
+    const body = kind === "opk" ? await parseBody(c, opkViewInput) : await parseBody(c, videoViewInput);
     const me = c.get("user").id;
     const log = (db: pg.PoolClient, outcome: string, error: string | null, extra: { viewId?: string | null; psid?: string | null; pid?: string | null } = {}) =>
       db.query(
         `INSERT INTO app.session_result_raw (client_session_id, planned_session_id, patient_id, recorded_by, envelope_version, payload, payload_sha256, outcome, error)
-         VALUES ($1,$2,$3,$4,'video_view.1',$5,$6,$7,$8)`,
-        [extra.viewId ?? null, extra.psid ?? null, extra.pid ?? null, me, JSON.stringify(raw ?? {}), createHash("sha256").update(canonicalJson(raw ?? {})).digest(), outcome, error],
+         VALUES ($1,$2,$3,$4,$9,$5,$6,$7,$8)`,
+        [extra.viewId ?? null, extra.psid ?? null, extra.pid ?? null, me, JSON.stringify(raw ?? {}), createHash("sha256").update(canonicalJson(raw ?? {})).digest(), outcome, error, kind === "opk" ? "opk_view.1" : "video_view.1"],
       );
     if (!body.ok) {
       const viewId = (raw as { client_view_id?: unknown } | null)?.client_view_id;
@@ -411,9 +468,12 @@ export function sessionRoutes(pool: pg.Pool, tickets: TicketSigner) {
         await log(db, "duplicate", null, extra);
         return { outcome: "duplicate", planned_session_status: session.status, review_reason: null };
       }
-      const step = await db.query<{ step_type: string; video_id: string | null; assignment_id: string }>(`SELECT step_type, video_id, assignment_id FROM app.ticket_step($1)`, [v.assignment_step_id]);
+      const step = await db.query<{ step_type: string; video_id: string | null; assignment_id: string; hemisphere: string; monochrome: boolean; game_params: Record<string, unknown>; region_id: string | null }>(
+        `SELECT step_type, video_id, assignment_id, hemisphere, monochrome, game_params, region_id FROM app.ticket_step($1)`,
+        [v.assignment_step_id],
+      );
       const s = step.rows[0];
-      if (!s || s.assignment_id !== session.assignment_id || s.step_type !== "video" || s.video_id !== v.video_id) {
+      if (!s || s.assignment_id !== session.assignment_id || s.step_type !== kind || (kind === "video" && s.video_id !== (v as { video_id?: string }).video_id)) {
         await asUploader();
         await log(db, "rejected", "step_mismatch", extra);
         return { error: "step_mismatch", status: 422 };
@@ -421,7 +481,19 @@ export function sessionRoutes(pool: pg.Pool, tickets: TicketSigner) {
       let reason = expiredReason ?? (await db.query<{ r: ReviewReason | null }>(`SELECT app.review_reason_for($1,$2,$3,$4) AS r`, [session.patient_id, therapist, v.assignment_step_id, v.planned_session_id])).rows[0]!.r;
       if (!reason && (await db.query<{ p: boolean }>(`SELECT app.ticket_step_played('video', $1, $2) AS p`, [v.planned_session_id, v.assignment_step_id])).rows[0]!.p) reason = "played_twice";
       const { ticket: _t, ...view } = v;
-      await db.query(`SELECT app.ingest_video_view($1::jsonb)`, [JSON.stringify({ ...view, patient_id: session.patient_id, review_reason: reason })]);
+      // What was shown, kept with the play: taken from the step and the patient's settings, never from the sender.
+      const opk =
+        kind === "opk"
+          ? {
+              object: s.game_params["opk.object"],
+              bg_type: s.game_params["opk.bg_type"] ?? null,
+              side: s.hemisphere,
+              monochrome: s.monochrome,
+              region: (await db.query<{ path: string }>(`SELECT path FROM app.brain_region WHERE id = $1`, [s.region_id])).rows[0]?.path ?? null,
+              ...((await db.query<{ hz: number | null; fixation: boolean }>(`SELECT hz, fixation FROM app.ticket_patient_opk($1)`, [session.patient_id])).rows[0] ?? {}),
+            }
+          : undefined;
+      await db.query(`SELECT app.ingest_video_view($1::jsonb)`, [JSON.stringify({ ...view, patient_id: session.patient_id, review_reason: reason, ...(opk ? { opk } : {}) })]);
       const status = reason ? session.status : await closeIfComplete(db, v.planned_session_id);
       await asUploader();
       await log(db, reason ? "kept_for_review" : "accepted", reason, extra);
@@ -431,6 +503,7 @@ export function sessionRoutes(pool: pg.Pool, tickets: TicketSigner) {
     return c.json(result, result.outcome === "duplicate" ? 200 : 201);
   };
   r.post("/video-views", postVideoView(false));
+  r.post("/opk-views", postVideoView(false, "opk"));
 
   // Reviewing a flagged result or view (spec §7.4): an append-only decision; the latest one counts.
   for (const [path, column, table] of [["/results/:id/review", "game_session_id", "game_session"], ["/video-views/:id/review", "video_view_id", "video_view"]] as const) {
@@ -511,7 +584,7 @@ export function sessionRoutes(pool: pg.Pool, tickets: TicketSigner) {
     const items = await run(c, async (db) => {
       const { rows } = await db.query<{
         id: string;
-        kind: "game" | "video";
+        kind: "game" | "video" | "opk";
         game_id: string | null;
         video_id: string | null;
         ended_at: string;
@@ -531,7 +604,7 @@ export function sessionRoutes(pool: pg.Pool, tickets: TicketSigner) {
             AND app.can_treat_patient(r.patient_id)
             AND ($1::uuid IS NULL OR g.patient_id = $1::uuid)
          UNION ALL
-         SELECT v.id, 'video' AS kind, NULL AS game_id, v.video_id, v.ended_at, NULL AS accuracy,
+         SELECT v.id, CASE WHEN v.video_id IS NULL THEN 'opk' ELSE 'video' END AS kind, NULL AS game_id, v.video_id, v.ended_at, NULL AS accuracy,
                 NULL AS difficulty, vr.review_reason, v.patient_id, p.given_name, p.family_name, ${therapistsOf("p.id")} AS therapists
            FROM app.video_view v
            JOIN app.video_view_review vr ON vr.id = v.id
@@ -757,7 +830,10 @@ async function closeIfComplete(db: pg.PoolClient, psid: string): Promise<string 
         JOIN app.planned_session x ON x.assignment_id = s.assignment_id AND x.id = $1
         WHERE s.removed_at IS NULL -- a step taken out of the protocol (its video was deleted) is not waited for
           AND ((s.step_type = 'game'  AND NOT EXISTS (SELECT 1 FROM app.game_session g WHERE g.planned_session_id = $1 AND g.assignment_step_id = s.id))
-            OR (s.step_type = 'video' AND NOT EXISTS (SELECT 1 FROM app.video_view w WHERE w.planned_session_id = $1 AND w.assignment_step_id = s.id))))
+            OR (s.step_type = 'video' AND NOT EXISTS (SELECT 1 FROM app.video_view w WHERE w.planned_session_id = $1 AND w.assignment_step_id = s.id))
+            -- An OPK step is waited for only while OPK is on for the patient: otherwise sessions leave it out (ADR 0044).
+            OR (s.step_type = 'opk' AND (SELECT p.opk_speed_hz IS NOT NULL FROM app.patient p WHERE p.id = x.patient_id)
+                AND NOT EXISTS (SELECT 1 FROM app.video_view w WHERE w.planned_session_id = $1 AND w.assignment_step_id = s.id))))
      UPDATE app.planned_session ps
         SET status = CASE WHEN (SELECT n FROM missing) = 0 THEN 'done' ELSE 'in_progress' END,
             completed_at = CASE WHEN (SELECT n FROM missing) = 0 THEN now() ELSE NULL END

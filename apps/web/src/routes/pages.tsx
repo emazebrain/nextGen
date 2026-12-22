@@ -303,7 +303,7 @@ function ReviewQueue({ clinicId, count }: { clinicId: string | null; count: numb
                       <bdi className="reviewq-item__name">{item.given_name} {item.family_name}</bdi>
                       <TherapistOf names={item.therapists} />
                       <span className="app-muted">
-                        {item.kind === "video" ? t("review.videoView") : gameName(item.game_id)}
+                        {item.kind === "video" ? t("review.videoView") : item.kind === "opk" ? t("opk.name") : gameName(item.game_id)}
                         {" · "}
                         <span className="emb-tnum">{date(item.ended_at)}</span>
                       </span>
@@ -408,7 +408,7 @@ function NextUp({ therapist }: { therapist: string | null }) {
   const gameName = (g: string) => (findGame(g) ? localText(findGame(g)!.manifest.name, locale) : g);
   const entries: Entry[] = [
     ...sessions.map((it): Entry => {
-      const games = it.items ? it.items.map((i) => (i.kind === "video" ? `▶ ${i.title}` : gameName(i.game_id))) : [...new Set(it.games)].map(gameName);
+      const games = it.items ? it.items.map((i) => (i.kind === "video" ? `▶ ${i.title}` : i.kind === "opk" ? t("opk.name") : gameName(i.game_id))) : [...new Set(it.games)].map(gameName);
       const overdue = it.planned_date < todayIso;
       const time = overdue ? null : hhmm(it.planned_time);
       // Today's time has passed and the session was not started: not run yet, or the patient did not come.

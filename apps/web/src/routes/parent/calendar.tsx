@@ -56,7 +56,7 @@ function ChildCalendar({ childId, childName, therapists }: { childId: string; ch
   const [all, setAll] = useState(false);
   /** "▶ Warm-up → Catch Me If You Can ×2": what the session includes, on one line. */
   const stepLine = (items: StepItem[]) =>
-    joinSteps(collapseRepeats(items.map((i) => (i.kind === "video" ? `▶ ${i.title}` : findGame(i.game_id) ? localText(findGame(i.game_id)!.manifest.name, locale) : i.game_id))), locale);
+    joinSteps(collapseRepeats(items.map((i) => (i.kind === "video" ? `▶ ${i.title}` : i.kind === "opk" ? t("opk.name") : findGame(i.game_id) ? localText(findGame(i.game_id)!.manifest.name, locale) : i.game_id))), locale);
 
   if (sessions.isPending || appointments.isPending) return <MazeLoader label={t("common.loading")} />;
 

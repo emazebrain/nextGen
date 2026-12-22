@@ -88,7 +88,7 @@ export function todayFromBundle(b: OfflineBundle, done: Set<string>, today = loc
     if (first.planned_date > today || first.planned_date < addDays(today, -7)) continue;
     const patient = b.caseload.find((c) => c.id === pid);
     const assignment = b.assignments.find((a) => a.id === first.assignment.id);
-    const items: StepItem[] = first.steps.map((s) => (s.kind === "game" ? { kind: "game", game_id: s.game_id } : { kind: "video", video_id: s.video.id, title: s.video.title }));
+    const items: StepItem[] = first.steps.map((s) => (s.kind === "game" ? { kind: "game", game_id: s.game_id } : s.kind === "opk" ? { kind: "opk", object: s.opk.object, region_id: null } : { kind: "video", video_id: s.video.id, title: s.video.title }));
     out.push({
       planned_session_id: first.planned_session_id,
       planned_date: first.planned_date,

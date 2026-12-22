@@ -13,8 +13,8 @@ direction(s). Speed and fixation come from the patient. The side and region chos
 The table is stored as OPK settings per region (its own columns; it does not replace the games' settings row).
 
 **2. Twelve regions, and the system's own table changes too.** New: Basal Ganglia – Direct and Basal Ganglia –
-Indirect. "Superior Parietal" becomes "Inferior Parietal" everywhere (the product owner's choice). Games get the
-new regions as well, once the product owner supplies their game columns (see "Needed from the product owner").
+Indirect. "Superior Parietal" is "Inferior Parietal" everywhere (the product owner's choice). The system's own table already
+has all twelve, with their game settings (see the correction below).
 
 **3. What an object is: chosen per step.** Each time an OPK step is added, the builder picks **one object type**
 from thumbnails. Only the types that belong to the chosen side are offered:
@@ -52,14 +52,30 @@ and shows the object types with a preview. "Ten OPKs" becomes 24 configurations 
 **9. What a step stores:** side, region, object type, length, black-and-white, and background type where the row
 allows both.
 
-### Needed from the product owner (does not block the OPK build)
+### Correction (2026-12-22): nothing is needed from the product owner for the regions
 
-- **Basal Ganglia – Direct / Indirect, for games:** movement type, target locations and rotation, per side, as in
-  the brain-region sheet. Until then the two regions exist for OPK only.
-- **Inferior Parietal: Brodmann areas.** The system has Superior Parietal as BA5, BA7 and Parietal as BA1, BA2, BA3,
-  BA39, BA40, BA43. Anatomically BA5 and BA7 are the *superior* parietal lobule and BA39, BA40 the *inferior*. A
-  plain rename would label BA5, BA7 as "Inferior Parietal". The tags stay as they are until the product owner says
-  which areas each parietal region should carry.
+An earlier version of this section asked for game settings for the two Basal Ganglia regions and for the Brodmann
+areas of Inferior Parietal. That was a mistake: it was read from the first region table (migration 0018). The system
+has had all twelve regions on each side, with their game settings, since the table of 2026-11-27 (migration 0044):
+Basal ganglia – direct and indirect pathways included, "Inferior parietal" already carrying BA7 and "Parietal"
+BA39 and BA40. The OPK build changes nothing in the system's region table.
+
+### As built (ADR 0044)
+
+Where the text below describes storage differently, this is what was built:
+
+- **The OPK table lives in code** (`@emb/opk`, checked row by row against the CSV in a test), not in the database.
+- **A step stores** its side and region in the columns game steps already have, its length in `duration_s`, black and
+  white in `monochrome`, and the object type and background type in `game_params` (`opk.object`, `opk.bg_type`).
+  There is no `opk_id` column.
+- **A play is recorded with watched videos** (`video_view` with no video and an `opk` description of what was
+  shown), not in a table of its own. Tickets, offline devices, review, session completion and billing then work
+  for OPK as they do for videos.
+- **The side comes from the step** (as for game steps; in the builder it starts on the patient's side when one is
+  set). An OPK step is left out of a session only when OPK is off for the patient; "no side to work on" no longer
+  leaves it out.
+- **Patient settings**: `opk_speed_hz` (empty = off) with who confirmed a speed above 3 Hz and when, `opk_fixation`,
+  `difficulty_level`. There is no `opk_allowed` switch.
 
 ## Why
 
