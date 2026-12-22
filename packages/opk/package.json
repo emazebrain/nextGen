@@ -1,0 +1,16 @@
+{
+  "name": "@emb/opk",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "OPK activities (OPK design, 2026-12-15): the settings table per brain region, the object types, and the maths of speed, size and direction. Pure: no clock, no I/O.",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.0",
+    "vitest": "^3.2.0"
+  }
+}
