@@ -8,10 +8,10 @@
  *   - a pattern that turns (spiral, petals, twisting squares): computed once, then drawn rotated,
  *   - rings that grow from the centre,
  *   - pictures or plain discs: upright objects moving along the direction, in one line through the centre of the
- *     screen (isSingleLine) or filling it.
+ *     screen.
  * No network, no clock of its own, no patient data.
  */
-import { directionAt, directionVector, driftSpeed, isSingleLine, lineSpacing, objectSpacing, parseObject, turnSign, turnSpeed, type BgTemperature, type BgType, type Direction, type OpkObject, type Pattern } from "@emb/opk";
+import { directionAt, directionVector, driftSpeed, lineSpacing, objectSpacing, parseObject, turnSign, turnSpeed, type BgTemperature, type BgType, type Direction, type OpkObject, type Pattern } from "@emb/opk";
 
 export interface OpkScene {
   object: OpkObject;
@@ -252,34 +252,29 @@ export class OpkRenderer {
   private drawObjects(direction: Direction, tt: number): void {
     const { ctx, width: w, height: h, scene } = this;
     const v = directionVector(direction);
-    // One line through the centre for the types that ask for it; otherwise as many lines as fill the screen.
-    const line = isSingleLine(scene.object);
-    const P = (line ? lineSpacing : objectSpacing)(direction, w, h, scene.objects_across);
+    // One line of objects through the centre of the screen; N of them fit on it from edge to edge.
+    const P = lineSpacing(direction, w, h, scene.objects_across);
     const travelled = driftSpeed(P, scene.hz) * tt;
     const offset = travelled % P;
     const steps = Math.floor(travelled / P);
     const size = P * 0.62;
     const R = Math.hypot(w, h) / 2 + P;
     const n = Math.ceil(R / P) + 1;
-    const lanes = line ? 0 : n;
     ctx.fillStyle = this.palette.dark;
     for (let k = -n; k <= n; k++) {
-      for (let lane = -lanes; lane <= lanes; lane++) {
-        const u = k * P + offset;
-        const across = lane * P;
-        // Upright on the screen whatever the direction: only the position follows the movement.
-        const x = w / 2 + u * v.x - across * v.y;
-        const y = h / 2 + u * v.y + across * v.x;
-        if (x < -size || x > w + size || y < -size || y > h + size) continue;
-        if (this.kind.kind === "pictures" && this.pictures.length) {
-          // The same picture travels with its place in the grid.
-          const id = (((k - steps) * 7 + lane * 13) % this.pictures.length + this.pictures.length) % this.pictures.length;
-          ctx.drawImage(this.pictures[id]!, x - size / 2, y - size / 2, size, size);
-        } else {
-          ctx.beginPath();
-          ctx.arc(x, y, size / 2, 0, TAU);
-          ctx.fill();
-        }
+      // Upright on the screen whatever the direction: only the position follows the movement.
+      const u = k * P + offset;
+      const x = w / 2 + u * v.x;
+      const y = h / 2 + u * v.y;
+      if (x < -size || x > w + size || y < -size || y > h + size) continue;
+      if (this.kind.kind === "pictures" && this.pictures.length) {
+        // The same picture travels with its place in the line.
+        const id = (((k - steps) * 7) % this.pictures.length + this.pictures.length) % this.pictures.length;
+        ctx.drawImage(this.pictures[id]!, x - size / 2, y - size / 2, size, size);
+      } else {
+        ctx.beginPath();
+        ctx.arc(x, y, size / 2, 0, TAU);
+        ctx.fill();
       }
     }
   }

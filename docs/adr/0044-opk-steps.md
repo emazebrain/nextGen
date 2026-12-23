@@ -26,9 +26,9 @@ watch time.
   `game_params` the object type (`opk.object`: `pattern:<name>`, `pictures:<category>` or `shape:disc`) and the
   background type where the row allows both (`opk.bg_type`). The API refuses an object that does not belong to the
   step's side; picture categories follow "game objects selection by hemisphere" (a web test keeps the two lists equal).
-- **One line or a full screen of objects.** Flat objects, cartoon faces, letters, numbers, maths signs, cartoons and
-  everyday things move in one line through the centre of the screen, in whatever direction the region has; N of them
-  fit on that line from edge to edge. Patterns, the right side's picture types and the plain disc fill the screen.
+- **Objects move in one line, patterns fill the screen.** Every picture type of both sides, and the plain disc, move
+  in one line through the centre of the screen, in whatever direction the region has; N of them fit on that line from
+  edge to edge (product owner, 2026-12-23).
 - **The patient decides speed and fixation.** `patient.opk_speed_hz` (NULL = off), `opk_speed_confirmed_by/at`,
   `opk_fixation`, `difficulty_level`. Above 3 Hz the API requires `opk_speed_confirmed: true` when the speed
   changes and records who and when; a constraint keeps a speed above 3 Hz from existing without them. With OPK off,

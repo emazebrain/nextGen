@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { isSingleLine, lineSpacing,
+import { lineSpacing,
   OPK_REGIONS, OPK_SETTINGS, PATTERNS, PATTERN_MOTION, PICTURE_CATEGORIES, REGION_PATTERN, bgTypeFor, crossingSeconds, defaultObjectFor, directionAt, directionVector,
   driftSpeed, extentAlong, fixationShare, fixationSize, objectAllowed, objectSpacing, objectTypesFor, opkSettingFor, parseObject, speedNeedsConfirmation, turnSign, turnSpeed, validSpeed,
 } from "../src/index.ts";
@@ -161,12 +161,7 @@ describe("the fixation object", () => {
   });
 });
 
-describe("object types shown as one line", () => {
-  it("are the seven left-side picture types and nothing else", () => {
-    const all = [...objectTypesFor("left"), ...objectTypesFor("right")];
-    expect([...new Set(all.filter(isSingleLine))].sort()).toEqual(["cartoon_faces", "cartoons", "everyday", "flat_objects", "letters", "numbers", "operations"].map((c) => `pictures:${c}`));
-  });
-
+describe("objects in one line", () => {
   it("fit N objects on the line itself, from edge to edge, in every direction", () => {
     expect(lineSpacing("rtl", 1180, 820, 10)).toBeCloseTo(118);
     expect(lineSpacing("btt", 1180, 820, 10)).toBeCloseTo(82);

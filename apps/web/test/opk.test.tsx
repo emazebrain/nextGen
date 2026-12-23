@@ -59,14 +59,14 @@ describe("OPK object types", () => {
   });
 });
 
-describe("object types shown as one line", () => {
+describe("objects in one line", () => {
   const W = 1180;
   const H = 820;
   /** Where the middle of each picture is drawn, on a stand-in canvas. */
   const drawn = (over: Partial<OpkScene>, t: number): Array<[number, number]> => {
     const at: Array<[number, number]> = [];
     const ctx = new Proxy({} as Record<string, unknown>, {
-      get: (o, k: string) => (k === "drawImage" ? (_p: unknown, x: number, y: number, w: number, h: number) => at.push([x + w / 2, y + h / 2]) : (o[k] ?? (() => null))),
+      get: (o, k: string) => (k === "drawImage" ? (_p: unknown, x: number, y: number, w: number, h: number) => at.push([x + w / 2, y + h / 2]) : k === "arc" ? (x: number, y: number) => at.push([x, y]) : (o[k] ?? (() => null))),
       set: (o, k: string, v) => ((o[k] = v), true),
     });
     const canvas = { getContext: () => ctx, getBoundingClientRect: () => ({ width: W, height: H }), width: 0, height: 0 } as unknown as HTMLCanvasElement;
@@ -92,9 +92,14 @@ describe("object types shown as one line", () => {
     }
   });
 
-  it("leaves the other picture types filling the screen", () => {
-    const rows = new Set(drawn({ object: "pictures:shapes" }, 0).map(([, y]) => Math.round(y)));
-    expect(rows.size).toBeGreaterThan(3);
+  it("does the same for every picture type of both sides, and the plain disc", () => {
+    for (const side of ["left", "right"] as const) {
+      for (const object of objectTypesFor(side).filter((o) => !o.startsWith("pattern:"))) {
+        const at = drawn({ object, objects_across: 5, directions: ["ltr"] }, 0.2);
+        expect(at.length, object).toBeGreaterThanOrEqual(5);
+        for (const [, y] of at) expect(y, object).toBeCloseTo(H / 2, 6);
+      }
+    }
   });
 });
 

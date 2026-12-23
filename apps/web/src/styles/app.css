@@ -5387,7 +5387,7 @@ a.gamecard:hover {
 }
 .opkthumb--pictures {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   place-items: center;
   gap: var(--space-1);
   padding: var(--space-1);
@@ -5397,9 +5397,6 @@ a.gamecard:hover {
   block-size: 100%;
   min-block-size: 0;
   object-fit: contain;
-}
-.opkthumb--line {
-  grid-template-columns: repeat(3, 1fr);
 }
 .opkthumb--mono > img {
   filter: grayscale(1);

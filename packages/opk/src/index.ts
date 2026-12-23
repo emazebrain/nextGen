@@ -121,13 +121,6 @@ export const PICTURE_CATEGORIES: Record<Side, readonly string[]> = {
 /** What moves in an OPK step: "pattern:stripes", "pictures:letters" or "shape:disc". */
 export type OpkObject = `pattern:${Pattern}` | `pictures:${string}` | "shape:disc";
 
-/**
- * Picture types shown as ONE line of objects through the centre of the screen, whatever the direction (the product
- * owner's decision, 2026-12-22). Every other object type fills the screen.
- */
-export const SINGLE_LINE_CATEGORIES: readonly string[] = ["flat_objects", "cartoon_faces", "letters", "numbers", "operations", "cartoons", "everyday"];
-export const isSingleLine = (object: string): boolean => object.startsWith("pictures:") && SINGLE_LINE_CATEGORIES.includes(object.slice("pictures:".length));
-
 /** The object types offered for a side, in the order they are shown: patterns, that side's pictures, the plain shape. */
 export function objectTypesFor(side: Side): OpkObject[] {
   return [...PATTERNS.map((p) => `pattern:${p}` as const), ...PICTURE_CATEGORIES[side].map((c) => `pictures:${c}` as const), "shape:disc"];
@@ -227,7 +220,10 @@ export function centreLineLength(d: Direction, width: number, height: number): n
   return Math.min(v.x === 0 ? Infinity : width / Math.abs(v.x), v.y === 0 ? Infinity : height / Math.abs(v.y));
 }
 
-/** The same for objects in one line: N of them fit on that line, from edge to edge. */
+/**
+ * Objects (every picture type of both sides, and the plain disc) move in ONE line through the centre of the screen
+ * (the product owner's decision, 2026-12-23); only patterns fill it. N objects fit on that line, from edge to edge.
+ */
 export const lineSpacing = (d: Direction, width: number, height: number, across: number): number => centreLineLength(d, width, height) / across;
 
 /**

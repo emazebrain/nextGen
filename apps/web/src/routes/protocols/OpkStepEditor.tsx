@@ -10,7 +10,7 @@ import { useIntl } from "react-intl";
 import type { OpkStepInput, RegionCatalog } from "@emb/contracts";
 import {
   bgTypeFor,
-  defaultObjectFor, isSingleLine,
+  defaultObjectFor,
   objectAllowed,
   objectTypesFor,
   OPK_REGIONS,
@@ -110,7 +110,7 @@ export function useOpkSummary() {
   };
 }
 
-/** One object type as a small still picture: a pattern or the disc drawn as it will be, pictures as a sample of four. */
+/** One object type as a small still picture: a pattern or the disc drawn as it will be, pictures as a sample of three in a line. */
 export function OpkThumb({
   object,
   setting,
@@ -125,10 +125,10 @@ export function OpkThumb({
   if (o.kind === "pictures") {
     return (
       <span
-        className={`opkthumb opkthumb--pictures${isSingleLine(object) ? " opkthumb--line" : ""}${monochrome ? " opkthumb--mono" : ""}`}
+        className={`opkthumb opkthumb--pictures${monochrome ? " opkthumb--mono" : ""}`}
         aria-hidden="true"
       >
-        {picturesOf(o.category, locale, isSingleLine(object) ? 3 : 4).map((p) => {
+        {picturesOf(o.category, locale, 3).map((p) => {
           const url = pictureUrl(p);
           return url ? (
             <img key={p.id} src={url} alt="" loading="lazy" />
