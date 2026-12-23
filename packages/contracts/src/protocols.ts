@@ -77,7 +77,7 @@ export const opkStepInput = z
     /** One of the twelve sub-lobes, on the step's side. */
     region_id: z.string().uuid(),
     duration_s: z.number().int().min(OPK_DURATION.min).max(OPK_DURATION.max),
-    /** "pattern:stripes", "pictures:letters" or "shape:disc"; pictures only on the side they belong to. */
+    /** "pattern:stripes", "pictures:letters", "shape:disc" (a line of dots) or "shape:dots" (a screen of them); pictures only on the side they belong to. */
     object: z.string().regex(/^(pattern|pictures|shape):[a-z0-9_]{1,40}$/, "invalid_object"),
     /** Only where the region's row allows both backgrounds; otherwise ignored. */
     bg_type: z.enum(["solid", "textured"]).nullable().optional(),

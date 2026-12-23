@@ -7,8 +7,8 @@
  *   - a pattern that drifts (stripes, bars, chevrons, waves, …): drawn as bands across a rotated canvas,
  *   - a pattern that turns (spiral, petals, twisting squares): computed once, then drawn rotated,
  *   - rings that grow from the centre,
- *   - pictures or plain discs: upright objects moving along the direction, in one line through the centre of the
- *     screen.
+ *   - pictures or dots: upright objects moving along the direction, in one line through the centre of the screen;
+ *     the dotted screen has such lines side by side.
  * No network, no clock of its own, no patient data.
  */
 import { directionAt, directionVector, driftSpeed, lineSpacing, objectSpacing, parseObject, turnSign, turnSpeed, type BgTemperature, type BgType, type Direction, type OpkObject, type Pattern } from "@emb/opk";
@@ -248,12 +248,14 @@ export class OpkRenderer {
     ctx.stroke();
   }
 
-  // ---------------------------------------------------------------- pictures and plain discs
+  // ---------------------------------------------------------------- pictures and dots
   private drawObjects(direction: Direction, tt: number): void {
     const { ctx, width: w, height: h, scene } = this;
     const v = directionVector(direction);
-    // One line of objects through the centre of the screen; N of them fit on it from edge to edge.
-    const P = lineSpacing(direction, w, h, scene.objects_across);
+    // One line of objects through the centre of the screen, N of them on it from edge to edge. The dotted screen has
+    // lines side by side, as far apart as the dots on them, with N dots across the whole screen like the patterns.
+    const fills = this.kind.kind === "shape" && this.kind.fillsScreen;
+    const P = (fills ? objectSpacing : lineSpacing)(direction, w, h, scene.objects_across);
     const travelled = driftSpeed(P, scene.hz) * tt;
     const offset = travelled % P;
     const steps = Math.floor(travelled / P);
@@ -262,19 +264,21 @@ export class OpkRenderer {
     const n = Math.ceil(R / P) + 1;
     ctx.fillStyle = this.palette.dark;
     for (let k = -n; k <= n; k++) {
-      // Upright on the screen whatever the direction: only the position follows the movement.
-      const u = k * P + offset;
-      const x = w / 2 + u * v.x;
-      const y = h / 2 + u * v.y;
-      if (x < -size || x > w + size || y < -size || y > h + size) continue;
-      if (this.kind.kind === "pictures" && this.pictures.length) {
-        // The same picture travels with its place in the line.
-        const id = (((k - steps) * 7) % this.pictures.length + this.pictures.length) % this.pictures.length;
-        ctx.drawImage(this.pictures[id]!, x - size / 2, y - size / 2, size, size);
-      } else {
-        ctx.beginPath();
-        ctx.arc(x, y, size / 2, 0, TAU);
-        ctx.fill();
+      for (let lane = fills ? -n : 0; lane <= (fills ? n : 0); lane++) {
+        // Upright on the screen whatever the direction: only the position follows the movement.
+        const u = k * P + offset;
+        const x = w / 2 + u * v.x - lane * P * v.y;
+        const y = h / 2 + u * v.y + lane * P * v.x;
+        if (x < -size || x > w + size || y < -size || y > h + size) continue;
+        if (this.kind.kind === "pictures" && this.pictures.length) {
+          // The same picture travels with its place in the line.
+          const id = (((k - steps) * 7) % this.pictures.length + this.pictures.length) % this.pictures.length;
+          ctx.drawImage(this.pictures[id]!, x - size / 2, y - size / 2, size, size);
+        } else {
+          ctx.beginPath();
+          ctx.arc(x, y, size / 2, 0, TAU);
+          ctx.fill();
+        }
       }
     }
   }

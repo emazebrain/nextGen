@@ -113,7 +113,7 @@ export interface LaunchOpkStep {
   assignment_step_id: string;
   ordinal: number;
   opk: {
-    /** "pattern:stripes", "pictures:letters" or "shape:disc". */
+    /** "pattern:stripes", "pictures:letters", "shape:disc" (a line of dots) or "shape:dots" (a screen of them). */
     object: string;
     /** The region's path in the brain-region tree ("left.frontal.dlpfc") and its name for staff. */
     region: string;

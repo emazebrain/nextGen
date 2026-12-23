@@ -118,22 +118,25 @@ export const PICTURE_CATEGORIES: Record<Side, readonly string[]> = {
   right: ["objects_3d", "shapes", "sports", "road_signs", "arrows"],
 };
 
-/** What moves in an OPK step: "pattern:stripes", "pictures:letters" or "shape:disc". */
-export type OpkObject = `pattern:${Pattern}` | `pictures:${string}` | "shape:disc";
+/**
+ * What moves in an OPK step: "pattern:stripes", "pictures:letters", "shape:disc" (a line of dots) or "shape:dots"
+ * (dots all over the screen).
+ */
+export type OpkObject = `pattern:${Pattern}` | `pictures:${string}` | "shape:disc" | "shape:dots";
 
-/** The object types offered for a side, in the order they are shown: patterns, that side's pictures, the plain shape. */
+/** The object types offered for a side, in the order they are shown: patterns, that side's pictures, the dots. */
 export function objectTypesFor(side: Side): OpkObject[] {
-  return [...PATTERNS.map((p) => `pattern:${p}` as const), ...PICTURE_CATEGORIES[side].map((c) => `pictures:${c}` as const), "shape:disc"];
+  return [...PATTERNS.map((p) => `pattern:${p}` as const), ...PICTURE_CATEGORIES[side].map((c) => `pictures:${c}` as const), "shape:disc", "shape:dots"];
 }
 
-/** May this object type be used on this side? Pictures belong to one side; patterns and the plain shape to both. */
+/** May this object type be used on this side? Pictures belong to one side; patterns and dots to both. */
 export const objectAllowed = (side: Side, object: string): object is OpkObject => (objectTypesFor(side) as string[]).includes(object);
 
-export function parseObject(object: OpkObject): { kind: "pattern"; pattern: Pattern } | { kind: "pictures"; category: string } | { kind: "shape" } {
+export function parseObject(object: OpkObject): { kind: "pattern"; pattern: Pattern } | { kind: "pictures"; category: string } | { kind: "shape"; fillsScreen: boolean } {
   const [kind, name] = object.split(":") as [string, string];
   if (kind === "pattern") return { kind: "pattern", pattern: name as Pattern };
   if (kind === "pictures") return { kind: "pictures", category: name };
-  return { kind: "shape" };
+  return { kind: "shape", fillsScreen: name === "dots" };
 }
 
 /**
@@ -221,8 +224,8 @@ export function centreLineLength(d: Direction, width: number, height: number): n
 }
 
 /**
- * Objects (every picture type of both sides, and the plain disc) move in ONE line through the centre of the screen
- * (the product owner's decision, 2026-12-23); only patterns fill it. N objects fit on that line, from edge to edge.
+ * Objects (every picture type of both sides, and the line of dots) move in ONE line through the centre of the screen
+ * (the product owner's decision, 2026-12-23); patterns and the dotted screen fill it. N objects fit on that line, from edge to edge.
  */
 export const lineSpacing = (d: Direction, width: number, height: number, across: number): number => centreLineLength(d, width, height) / across;
 

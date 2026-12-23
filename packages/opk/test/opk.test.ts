@@ -64,8 +64,8 @@ describe("object types", () => {
       expect(left).toContain(`pattern:${p}`);
       expect(right).toContain(`pattern:${p}`);
     }
-    expect(left).toContain("shape:disc");
-    expect(right).toContain("shape:disc");
+    for (const dots of ["shape:disc", "shape:dots"]) expect(left).toContain(dots);
+    for (const dots of ["shape:disc", "shape:dots"]) expect(right).toContain(dots);
     expect(left).toContain("pictures:letters");
     expect(right).not.toContain("pictures:letters");
     expect(right).toContain("pictures:objects_3d");
@@ -84,7 +84,8 @@ describe("object types", () => {
     expect(defaultObjectFor("right.frontal")).toBeNull();
     expect(parseObject("pattern:spiral")).toEqual({ kind: "pattern", pattern: "spiral" });
     expect(parseObject("pictures:letters")).toEqual({ kind: "pictures", category: "letters" });
-    expect(parseObject("shape:disc")).toEqual({ kind: "shape" });
+    expect(parseObject("shape:disc")).toEqual({ kind: "shape", fillsScreen: false });
+    expect(parseObject("shape:dots")).toEqual({ kind: "shape", fillsScreen: true });
   });
 });
 

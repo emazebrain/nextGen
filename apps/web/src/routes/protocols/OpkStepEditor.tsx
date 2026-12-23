@@ -84,7 +84,7 @@ export function useOpkObjectName() {
       ? t("opk.pattern", { p: o.pattern })
       : o.kind === "pictures"
         ? t("opk.pictures", { c: o.category })
-        : t("opk.disc");
+        : t(o.fillsScreen ? "opk.dottedScreen" : "opk.dottedLine");
   };
 }
 

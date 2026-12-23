@@ -30,7 +30,7 @@ describe("OPK object types", () => {
     expect(objectTypesFor("left")).toContain("pictures:letters");
     expect(objectTypesFor("right")).not.toContain("pictures:letters");
     expect(objectTypesFor("right")).toContain("pattern:stripes");
-    expect(objectTypesFor("left").at(-1)).toBe("shape:disc");
+    expect(objectTypesFor("left").slice(-2)).toEqual(["shape:disc", "shape:dots"]);
   });
 
   it("has pictures to show for every category", () => {
@@ -59,22 +59,22 @@ describe("OPK object types", () => {
   });
 });
 
-describe("objects in one line", () => {
-  const W = 1180;
-  const H = 820;
-  /** Where the middle of each picture is drawn, on a stand-in canvas. */
-  const drawn = (over: Partial<OpkScene>, t: number): Array<[number, number]> => {
-    const at: Array<[number, number]> = [];
-    const ctx = new Proxy({} as Record<string, unknown>, {
-      get: (o, k: string) => (k === "drawImage" ? (_p: unknown, x: number, y: number, w: number, h: number) => at.push([x + w / 2, y + h / 2]) : k === "arc" ? (x: number, y: number) => at.push([x, y]) : (o[k] ?? (() => null))),
-      set: (o, k: string, v) => ((o[k] = v), true),
-    });
-    const canvas = { getContext: () => ctx, getBoundingClientRect: () => ({ width: W, height: H }), width: 0, height: 0 } as unknown as HTMLCanvasElement;
-    const scene: OpkScene = { object: "pictures:letters", monochrome: true, bg_temperature: "warm", bg_type: "solid", objects_across: 10, directions: ["rtl"], hz: 2, duration_s: 60, ...over };
-    new OpkRenderer(canvas, scene, [{} as CanvasImageSource]).draw(t);
-    return at;
-  };
+const W = 1180;
+const H = 820;
+/** Where the middle of each picture is drawn, on a stand-in canvas. */
+const drawn = (over: Partial<OpkScene>, t: number): Array<[number, number]> => {
+  const at: Array<[number, number]> = [];
+  const ctx = new Proxy({} as Record<string, unknown>, {
+    get: (o, k: string) => (k === "drawImage" ? (_p: unknown, x: number, y: number, w: number, h: number) => at.push([x + w / 2, y + h / 2]) : k === "arc" ? (x: number, y: number) => at.push([x, y]) : (o[k] ?? (() => null))),
+    set: (o, k: string, v) => ((o[k] = v), true),
+  });
+  const canvas = { getContext: () => ctx, getBoundingClientRect: () => ({ width: W, height: H }), width: 0, height: 0 } as unknown as HTMLCanvasElement;
+  const scene: OpkScene = { object: "pictures:letters", monochrome: true, bg_temperature: "warm", bg_type: "solid", objects_across: 10, directions: ["rtl"], hz: 2, duration_s: 60, ...over };
+  new OpkRenderer(canvas, scene, [{} as CanvasImageSource]).draw(t);
+  return at;
+};
 
+describe("objects in one line", () => {
   it("keeps every picture on the line through the centre: across, up and on the diagonals", () => {
     for (const [d, off] of [
       ["rtl", (_x: number, y: number) => y - H / 2],
@@ -92,13 +92,24 @@ describe("objects in one line", () => {
     }
   });
 
-  it("does the same for every picture type of both sides, and the plain disc", () => {
+  it("does the same for every picture type of both sides, and the dotted line", () => {
     for (const side of ["left", "right"] as const) {
-      for (const object of objectTypesFor(side).filter((o) => !o.startsWith("pattern:"))) {
+      for (const object of objectTypesFor(side).filter((o) => !o.startsWith("pattern:") && o !== "shape:dots")) {
         const at = drawn({ object, objects_across: 5, directions: ["ltr"] }, 0.2);
         expect(at.length, object).toBeGreaterThanOrEqual(5);
         for (const [, y] of at) expect(y, object).toBeCloseTo(H / 2, 6);
       }
+    }
+  });
+});
+
+describe("the dotted screen", () => {
+  it("covers the whole screen with dots, one of them in the centre at the start", () => {
+    for (const d of ["ltr", "btt", "trdbl"] as const) {
+      const at = drawn({ object: "shape:dots", objects_across: 5, directions: [d] }, 0);
+      expect(at.some(([x, y]) => Math.hypot(x - W / 2, y - H / 2) < 1e-6), d).toBe(true);
+      // Every quarter of the screen has dots.
+      for (const right of [true, false]) for (const low of [true, false]) expect(at.some(([x, y]) => x > W / 2 + 60 === right && y > H / 2 + 60 === low), d).toBe(true);
     }
   });
 });
