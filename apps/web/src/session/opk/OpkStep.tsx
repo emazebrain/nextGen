@@ -36,6 +36,25 @@ export const sceneOf = (o: LaunchOpkStep["opk"]): OpkScene => ({
 export const fixationImage = (side: "left" | "right"): string => (side === "left" ? targetUrl : smileyUrl);
 
 /**
+ * The round part of each picture, as shares of the picture's side: its diameter and its centre. The target's dart
+ * sticks out of its rings, so the picture is larger than the rings and the bullseye is not in its middle.
+ */
+const FIXATION_ROUND = {
+  left: { diameter: 931.8 / 1024, x: 466.4 / 1024, y: 556.7 / 1024 },
+  right: { diameter: 1, x: 0.5, y: 0.5 },
+} as const;
+
+/**
+ * How to place the picture so that its round part has the given diameter and its centre is exactly the screen's
+ * centre (the product owner's choice, 2026-12-23): the picture's side, and how far to move it from the middle.
+ */
+export function fixationBox(side: "left" | "right", diameter: number): { size: number; dx: number; dy: number } {
+  const round = FIXATION_ROUND[side];
+  const size = diameter / round.diameter;
+  return { size, dx: (0.5 - round.x) * size, dy: (0.5 - round.y) * size };
+}
+
+/**
  * The moving picture alone, on a canvas that fills its box: used by the session player, the library's preview and
  * the builder's thumbnails. `playing: false` holds one still frame. `onTime` hears the seconds shown so far.
  */
@@ -110,11 +129,13 @@ export function OpkCanvas({ scene, lang, playing, fixation, onTime, label }: { s
     return () => cancelAnimationFrame(raf);
   }, [playing, scene.duration_s, key]);
 
-  const mark = fixation ? fixationSize(fixation, size.w, size.h) : 0;
+  const mark = fixation && size.w > 0 ? fixationBox(fixation, fixationSize(fixation, size.w, size.h)) : null;
   return (
     <div ref={box} className="opk" style={{ background: paletteFor(scene).light }}>
       <canvas ref={canvas} className={`opk__canvas${scene.monochrome ? " opk__canvas--mono" : ""}`} role="img" aria-label={label} />
-      {fixation && mark > 0 && <img className="opk__fixation" src={fixationImage(fixation)} alt="" width={mark} height={mark} style={{ inlineSize: mark, blockSize: mark }} />}
+      {fixation && mark && (
+        <img className="opk__fixation" src={fixationImage(fixation)} alt="" style={{ inlineSize: mark.size, blockSize: mark.size, transform: `translate(${mark.dx}px, ${mark.dy}px)` }} />
+      )}
     </div>
   );
 }

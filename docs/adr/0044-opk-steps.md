@@ -61,4 +61,5 @@ watch time.
 - Changing the table is a code change with a test, reviewed like any other; it is not editable by an admin.
 - Reports that list watched videos must treat a row without a video as an OPK play (the review queue does).
 - The earlier idea of leaving OPK out "when the patient has no side to work on" is dropped: the side is the step's.
-- Open with the product owner: whether the target's 1 cm is the whole picture (as built) or its rings only.
+- The target's 1 cm is its rings, without the dart, and the bullseye is exactly in the centre of the screen (product
+  owner, 2026-12-23).

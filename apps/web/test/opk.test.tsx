@@ -10,7 +10,7 @@ import { makeQueryClient, routes } from "../src/App.tsx";
 import { PrefsProvider } from "../src/i18n/index.tsx";
 import { withPatientLevel } from "../src/routes/protocols/pages.tsx";
 import { sceneFor } from "../src/routes/protocols/OpkStepEditor.tsx";
-import { OpkStep, sceneOf } from "../src/session/opk/OpkStep.tsx";
+import { fixationBox, OpkStep, sceneOf } from "../src/session/opk/OpkStep.tsx";
 import { OpkRenderer, paletteFor, type OpkScene } from "../src/session/opk/render.ts";
 import { picturesOf } from "../src/session/opk/pictures.ts";
 
@@ -162,6 +162,15 @@ describe("the OPK step in a session", () => {
     expect(container.querySelector("canvas")).not.toBeNull();
     unmount();
     expect(sceneOf(launchStep({ hz: 3 }).opk).hz).toBe(3);
+  });
+
+  it("puts the bullseye in the centre, with the rings (not the dart) as wide as asked", () => {
+    const { size, dx, dy } = fixationBox("left", 100);
+    expect(size).toBeCloseTo(109.9, 1);
+    // The bullseye's place in the picture, after the move, is the middle of the box.
+    expect((466.4 / 1024) * size + dx).toBeCloseTo(size / 2, 6);
+    expect((556.7 / 1024) * size + dy).toBeCloseTo(size / 2, 6);
+    expect(fixationBox("right", 100)).toEqual({ size: 100, dx: 0, dy: 0 });
   });
 
   it("waits for Start when the device asks for less motion", () => {
