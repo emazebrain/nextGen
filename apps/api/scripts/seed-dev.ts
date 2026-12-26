@@ -78,12 +78,10 @@ if (existing.rowCount) {
   ];
   // The content team: a platform admin in the eMazeBrain organization (manages the video library, ADR 0018).
   const contentAdmin = await signUp(`admin@${SYNTHETIC_EMAIL_DOMAIN}`, "Content Admin");
-  // A second one: the approver of the clinical rules has to be named by someone else (ADR 0047).
-  const clinicalAdmin = await signUp(`omri@${SYNTHETIC_EMAIL_DOMAIN}`, "Omri Lead");
   await admin.query("BEGIN");
   const platformOrg = uuidv7();
   await admin.query(`INSERT INTO app.organization (id, name, region) VALUES ($1, 'eMazeBrain', 'il')`, [platformOrg]);
-  await admin.query(`INSERT INTO app.membership (user_id, organization_id, clinic_id, role) VALUES ($1,$2,NULL,'platform_admin'), ($3,$2,NULL,'platform_admin')`, [contentAdmin, platformOrg, clinicalAdmin]);
+  await admin.query(`INSERT INTO app.membership (user_id, organization_id, clinic_id, role) VALUES ($1,$2,NULL,'platform_admin')`, [contentAdmin, platformOrg]);
   await admin.query(`INSERT INTO app.organization (id, name, region) VALUES ($1, 'Synthetic Health Network', 'il')`, [org]);
   for (const [i, c] of clinics.entries()) {
     await admin.query(`INSERT INTO app.clinic (id, organization_id, name, country_code, timezone) VALUES ($1,$2,$3,'IL','Asia/Jerusalem')`, [c.id, org, c.name]);

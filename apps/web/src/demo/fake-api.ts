@@ -40,7 +40,6 @@ import type {
 } from "@emb/contracts";
 import { GAMES, findGame } from "../games/registry.ts";
 import { caseloadSummary, type PlannedInput } from "@emb/metrics";
-import { challengeDemo } from "./challenge.ts";
 import { BASIC, MELILLO, statement, stepProgress, type Discount, type PriceList } from "@emb/billing";
 import type { ClinicDiscount } from "../api/billing.ts";
 
@@ -1264,11 +1263,6 @@ async function handle(path: string, method: string, q: URLSearchParams, body: Re
     return done(json({ outcome: "accepted", session_id: sid, progression, planned_session_status: ps.status }, 201));
   }
 
-  if (path.startsWith("/v1/admin/challenge/")) {
-    const answer = challengeDemo(method, path, body);
-    return answer ? json(answer.body, answer.status) : notFound();
-  }
-
   // Billing (platform admin): read-only demo figures, all invented.
   if (path.startsWith("/v1/admin/billing/")) {
     // A statement's id ends with its month.
@@ -1392,7 +1386,7 @@ async function handle(path: string, method: string, q: URLSearchParams, body: Re
       });
     }
     if (path === "/v1/admin/billing/settings" && method === "GET")
-      return json({ settings: { first_billed_month: "2027-01", payment_instructions: "Bank transfer to the synthetic account.", remind_before_days: 3, overdue_after_days: 1, follow_up_days: 7, final_notice_days: 14, restrict_days: 21, challenge_price_cents: 200, auto_drafts: true, auto_reminders: true, job_last_run_at: new Date().toISOString(), job_last_result: { drafts: 0, reminders: 2 } } });
+      return json({ settings: { first_billed_month: "2027-01", payment_instructions: "Bank transfer to the synthetic account.", remind_before_days: 3, overdue_after_days: 1, follow_up_days: 7, final_notice_days: 14, restrict_days: 21, auto_drafts: true, auto_reminders: true, job_last_run_at: new Date().toISOString(), job_last_result: { drafts: 0, reminders: 2 } } });
     if (/^\/v1\/admin\/billing\/clinics\/[^/]+\/account$/.test(path) && method === "GET")
       return json({ state: path.includes("bc-1") ? "restricted" : "active", events: path.includes("bc-1")
           ? [

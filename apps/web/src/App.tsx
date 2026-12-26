@@ -39,11 +39,6 @@ import { ClinicDetailPage } from "./routes/admin/clinic-detail.tsx";
 import { UserFormPage } from "./routes/admin/user-form.tsx";
 import { AppearancePage } from "./routes/admin/appearance.tsx";
 import { BillingClinicPage, BillingOverviewPage, BillingPackageEditorPage, BillingPackagesPage } from "./routes/admin/billing.tsx";
-import { ChallengePage } from "./routes/admin/challenge/play-list.tsx";
-import { ChallengePlayPage } from "./routes/admin/challenge/play.tsx";
-import { ChallengeResultsPage } from "./routes/admin/challenge/results.tsx";
-import { ClinicalRulesPage } from "./routes/admin/challenge/rules.tsx";
-import { RiderSettingsPage } from "./routes/admin/challenge/rider-settings.tsx";
 import { BillingSettingsPage, BillingStatementPage } from "./routes/admin/billing-statements.tsx";
 import { ClinicBillingPage, ClinicHomeAccountsPage, ClinicStatementPage } from "./routes/billing.tsx";
 import { AppBackground } from "./shell/AppBackground.tsx";
@@ -247,7 +242,6 @@ export const routes: RouteObject[] = [
     children: [
       { path: "/patients/:id/consent", element: <ConsentPage /> },
       { path: "/library/:gameId/preview", element: <GamePreviewPage /> },
-      { element: <AdminArea />, children: [{ path: "/admin/challenge/play/:id", element: <ChallengePlayPage /> }] },
       { path: "/session/:plannedSessionId", element: <SessionPage /> },
       { path: "/setup-offline", element: <SetupOfflinePage /> },
       { path: "/change-password", element: <ChangePasswordPage /> },
@@ -312,10 +306,6 @@ export const routes: RouteObject[] = [
           { path: "/admin/clinics/:id/edit", element: <ClinicFormPage /> },
           { path: "/admin/users/new", element: <UserFormPage /> },
           { path: "/admin/appearance", element: <AppearancePage /> },
-          { path: "/admin/challenge", element: <ChallengePage /> },
-          { path: "/admin/challenge/rules", element: <ClinicalRulesPage /> },
-          { path: "/admin/challenge/rules/rider-on-a-storm", element: <RiderSettingsPage /> },
-          { path: "/admin/challenge/sets/:id", element: <ChallengeResultsPage /> },
           { path: "/admin/billing", element: <BillingOverviewPage /> },
           { path: "/admin/billing/clinics/:id", element: <BillingClinicPage /> },
           { path: "/admin/billing/statements/:id", element: <BillingStatementPage /> },

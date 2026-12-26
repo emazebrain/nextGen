@@ -15,7 +15,7 @@ export type HostToFrame =
 
 export type FrameToHost =
   | { type: "ready"; gameId: string; version: string }
-  | { type: "heartbeat"; activeMs: number; phase: string; /** The frame's own performance.now() when it was sent, so the host can line up its camera with the game (ADR 0047). */ clock?: number }
+  | { type: "heartbeat"; activeMs: number; phase: string }
   | { type: "started" }
   | { type: "ended"; envelope: ResultEnvelope }
   | { type: "closed" }

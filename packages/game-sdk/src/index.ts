@@ -56,8 +56,6 @@ export interface GameManifest {
     rng: "seeded";
     /** The game can run in black and white (platform parameter `monochrome`, ADR 0009). */
     monochrome?: boolean;
-    /** The game shows its own timer and counters, so the shared timer and hearts stay away (ADR 0047). Session Rules still owns the time. */
-    ownHud?: boolean;
     /**
      * Continuous games: after a life is lost, further losses inside this window are ignored by Session Rules
      * (0–3000 ms; design doc §8.1, ADR 0014). Default 0.
@@ -227,8 +225,6 @@ export interface GameModule {
   pause(reason: PauseReason): void;
   resume(): void;
   end(status: SessionStatus, reason: EndReason): Record<string, number | string | object>;
-  /** The patient's last screen, for a game that does not use stars. Without it the shared summary is shown. */
-  summary?(): { title: string; lines: string[] };
   destroy(): void;
 }
 

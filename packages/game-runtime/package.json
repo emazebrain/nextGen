@@ -25,7 +25,6 @@
     "@emb/game-orbital-order": "workspace:*",
     "@emb/game-peek-peek": "workspace:*",
     "@emb/game-picture-trail": "workspace:*",
-    "@emb/game-rider-on-a-storm": "workspace:*",
     "@emb/game-sdk": "workspace:*",
     "@emb/game-tunnel-rush": "workspace:*",
     "@emb/session-rules": "workspace:*"

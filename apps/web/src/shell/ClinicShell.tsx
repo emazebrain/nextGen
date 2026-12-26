@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { Link, Outlet, useLocation, useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import {
-  BarChart3, Bike,
+  BarChart3,
   BookOpen,
   CalendarDays,
   CircleHelp,
@@ -110,7 +110,6 @@ export function ClinicShell({ me }: { me: Me }) {
   if (me.is_platform_admin) {
     items.push({ id: "organizations", href: "/admin/organizations", label: t("admin.nav.organizations"), icon: Building2 });
     items.push({ id: "videos", href: "/admin/videos", label: t("nav.videos"), icon: Film });
-    items.push({ id: "challenge", href: "/admin/challenge", label: t("challenge.nav"), icon: Bike });
     items.push({ id: "billing", href: "/admin/billing", label: t("admin.nav.billing"), icon: ReceiptText });
     items.push({ id: "appearance", href: "/admin/appearance", label: t("admin.nav.appearance"), icon: Palette });
   }

@@ -61,7 +61,7 @@ describe.skipIf(!ADMIN_URL)("billing API (platform admin)", () => {
   it("a month with nothing used costs nothing; a clinic is on the default package until it is given another", async () => {
     const row = await clinicRow();
     expect(row.package.name).toBe("Basic");
-    expect(row.usage).toEqual({ challenge_sets: 0, therapists: 0, sessions: 0, minutes: 0, play_seconds: 0, home_accounts: 0 });
+    expect(row.usage).toEqual({ therapists: 0, sessions: 0, minutes: 0, play_seconds: 0, home_accounts: 0 });
     expect(row.total_cents).toBe(0);
     expect(row.visible_to_clinic).toBe(false);
   });

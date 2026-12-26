@@ -653,23 +653,18 @@ export function BillingSettingsPage() {
   const save = useSaveBillingSettings();
   const intl = useIntl();
   const [notice, setNotice] = useFlash();
-  const [form, setForm] = useState({ first_billed_month: "", payment_instructions: "", remind_before_days: 3, overdue_after_days: 1, follow_up_days: 7, final_notice_days: 14, restrict_days: 21, challenge_price_cents: 200, auto_drafts: true, auto_reminders: true });
-  // The price as typed; saved in cents.
-  const [price, setPrice] = useState("");
-  const cents = parseAmount(price, 100);
+  const [form, setForm] = useState({ first_billed_month: "", payment_instructions: "", remind_before_days: 3, overdue_after_days: 1, follow_up_days: 7, final_notice_days: 14, restrict_days: 21, auto_drafts: true, auto_reminders: true });
   useTitle(t("billing.settings"));
   useEffect(() => {
     if (q.data) {
       const { job_last_run_at: _at, job_last_result: _result, ...editable } = q.data;
       setForm(editable);
-      setPrice(amountText(editable.challenge_price_cents, 100));
     }
   }, [q.data]);
   if (q.isPending) return <MazeLoader label={t("common.loading")} />;
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (cents === null) return;
-    save.mutate({ ...form, challenge_price_cents: cents }, { onSuccess: () => setNotice({ tone: "success", text: t("billing.settings.saved") }), onError: () => setNotice({ tone: "danger", text: t("billing.err.save") }) });
+    save.mutate(form, { onSuccess: () => setNotice({ tone: "success", text: t("billing.settings.saved") }), onError: () => setNotice({ tone: "danger", text: t("billing.err.save") }) });
   };
   return (
     <div className="app-page app-page--narrow billing-page">
@@ -690,10 +685,6 @@ export function BillingSettingsPage() {
               maxLength={2000}
               rows={6}
             />
-            <fieldset className="billing-steps">
-              <legend className="app-cardtitle">{t("billing.settings.challenge")}</legend>
-              <TextField label={t("billing.settings.challengePrice")} hint={t("billing.settings.challengeHint")} inputMode="decimal" dir="ltr" value={price} onChange={(e) => setPrice(e.target.value)} {...(cents === null && price !== "" ? { error: t("billing.settings.challengeError") } : {})} required />
-            </fieldset>
             <fieldset className="billing-steps">
               <legend className="app-cardtitle">{t("billing.settings.auto")}</legend>
               <CheckboxField label={t("billing.settings.autoDrafts")} hint={t("billing.settings.autoDraftsHint")} checked={form.auto_drafts} onChange={(e) => setForm({ ...form, auto_drafts: e.target.checked })} />

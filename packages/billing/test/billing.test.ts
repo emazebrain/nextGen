@@ -203,28 +203,3 @@ describe("a clinic's discounts", () => {
     expect(statement(BASIC, counts, [d("total", "free_units", 5)]).total_cents).toBe(63500);
   });
 });
-
-describe("Challenge Games", () => {
-  const month = { therapists: 1, minutes: 100, home_accounts: 0 };
-  const challenges = [{ sets: 3, price_cents: 1200 }];
-
-  it("adds finished sets as their own line, at the price each was started at", () => {
-    const without = statement(BASIC, month);
-    const s = statement(BASIC, { ...month, challenges: [...challenges, { sets: 1, price_cents: 1500 }] });
-    expect(s.lines.filter((l) => l.kind === "challenge")).toEqual([
-      { kind: "challenge", quantity: 3, unit: 1200, amount_cents: 3600 },
-      { kind: "challenge", quantity: 1, unit: 1500, amount_cents: 1500 },
-    ]);
-    expect(s.total_cents).toBe(without.total_cents + 5100);
-    // No line at all when nothing was finished.
-    expect(statement(BASIC, { ...month, challenges: [] })).toEqual(without);
-  });
-
-  it("a discount on the minutes leaves them alone; one on the whole statement includes them", () => {
-    const alone = statement(BASIC, month).total_cents;
-    const off = (applies_to: Discount["applies_to"]) => statement(BASIC, { ...month, challenges }, [{ applies_to, form: "percent", value: 50, label: "Half" }]);
-    const minutes = sum(minuteLines(BASIC, 100));
-    expect(off("minutes").total_cents).toBe(alone + 3600 - minutes / 2);
-    expect(off("total").total_cents).toBe((alone + 3600) / 2);
-  });
-});

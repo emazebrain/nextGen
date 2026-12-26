@@ -27,7 +27,7 @@ export interface GameFrameProps {
   loadingLabel: string;
   onStarted?: () => void;
   /** Once a second while the game runs (used to keep the app's idle lock from firing mid-game). */
-  onHeartbeat?: (m: Extract<FrameToHost, { type: "heartbeat" }>) => void;
+  onHeartbeat?: () => void;
   onEnded?: (envelope: ResultEnvelope) => void;
   onClosed?: () => void;
   onError?: (message: string) => void;
@@ -70,7 +70,6 @@ export function GameFrame(p: GameFrameProps) {
         send({ type: "launch", sessionId: cbs.current.sessionId, params: cbs.current.params, demo: cbs.current.demo });
         frame.current?.focus();
       } else if (m.type === "started") cbs.current.onStarted?.();
-      else if (m.type === "heartbeat") cbs.current.onHeartbeat?.(m);
       else if (m.type === "ended") cbs.current.onEnded?.(m.envelope);
       else if (m.type === "closed") cbs.current.onClosed?.();
       else if (m.type === "error") cbs.current.onError?.(m.message);
