@@ -33,6 +33,7 @@ const STARTED_AT = new Date().toISOString();
 const recentErrors: Array<{ at: string; request_id: string; method: string; route: string; name: string; code: string | null }> = [];
 import { createMailer, type Mailer } from "./email.ts";
 import { ticketSigner, type TicketSigner } from "./tickets.ts";
+import { challengeRoutes } from "./modules/challenge/routes.ts";
 import { billingAdminRoutes } from "./modules/billing/routes.ts";
 import { billingClinicRoutes } from "./modules/billing/clinic.ts";
 
@@ -145,6 +146,7 @@ export function createApp(info: AppInfo, deps?: AppDeps) {
     // Before the general admin router, so its own gate answers for these paths.
     v1.route("/admin/appearance", adminAppearanceRoutes(deps.pool));
     v1.route("/admin/health", diagnosticsRoutes(deps.pool));
+    v1.route("/admin/challenge", challengeRoutes(deps.pool));
     v1.route("/admin/billing", billingAdminRoutes(deps.pool, mailer, deps.publicAppUrl));
     v1.route("/billing", billingClinicRoutes(deps.pool));
     v1.route("/admin", adminRoutes(deps.pool, deps.auth, mailer, deps.publicAppUrl));

@@ -1,0 +1,19 @@
+{
+  "name": "@emb/challenge",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Challenge Games (ADR 0047): the catalogue, the clinical rules with their starting values and checks, and what a set is played with. Pure: no clock, no I/O.",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@emb/game-rider-on-a-storm": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.0",
+    "vitest": "^3.2.0"
+  }
+}

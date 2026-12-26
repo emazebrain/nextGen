@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@emb/billing": "workspace:*",
+    "@emb/challenge": "workspace:*",
     "@emb/contracts": "workspace:*",
     "@emb/db": "workspace:*",
     "@emb/game-beep-beep": "workspace:*",
@@ -28,6 +29,7 @@
     "@emb/game-orbital-order": "workspace:*",
     "@emb/game-peek-peek": "workspace:*",
     "@emb/game-picture-trail": "workspace:*",
+    "@emb/game-rider-on-a-storm": "workspace:*",
     "@emb/game-runtime": "workspace:*",
     "@emb/game-sdk": "workspace:*",
     "@emb/game-tunnel-rush": "workspace:*",

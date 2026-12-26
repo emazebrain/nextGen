@@ -20,6 +20,9 @@ importers:
       '@emb/billing':
         specifier: workspace:*
         version: link:../../packages/billing
+      '@emb/challenge':
+        specifier: workspace:*
+        version: link:../../packages/challenge
       '@emb/db':
         specifier: workspace:*
         version: link:../../packages/db
@@ -78,6 +81,9 @@ importers:
       '@emb/billing':
         specifier: workspace:*
         version: link:../../packages/billing
+      '@emb/challenge':
+        specifier: workspace:*
+        version: link:../../packages/challenge
       '@emb/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
@@ -117,6 +123,9 @@ importers:
       '@emb/game-picture-trail':
         specifier: workspace:*
         version: link:../../games/picture-trail
+      '@emb/game-rider-on-a-storm':
+        specifier: workspace:*
+        version: link:../../games/rider-on-a-storm
       '@emb/game-runtime':
         specifier: workspace:*
         version: link:../../packages/game-runtime
@@ -479,6 +488,19 @@ importers:
         version: 6.4.5(@types/node@22.20.5)(terser@5.51.2)(yaml@2.9.1)
 
   packages/billing:
+    devDependencies:
+      typescript:
+        specifier: ^5.8.0
+        version: 5.9.3
+      vitest:
+        specifier: ^3.2.0
+        version: 3.2.7(@types/node@22.20.5)(jsdom@26.1.0)(terser@5.51.2)(yaml@2.9.1)
+
+  packages/challenge:
+    dependencies:
+      '@emb/game-rider-on-a-storm':
+        specifier: workspace:*
+        version: link:../../games/rider-on-a-storm
     devDependencies:
       typescript:
         specifier: ^5.8.0
