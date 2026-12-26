@@ -66,6 +66,12 @@ export interface RideRecord {
   calm: boolean;
 }
 
+/** What the host needs to compare with the eyes: when and where something was on the screen, on the frame's own clock. */
+export interface ScreenLog {
+  items: Array<{ from: number; to: number; x: number; counts: boolean }>;
+  parts: Array<{ from: number; to: number; part: PathPart; counting: boolean }>;
+}
+
 export interface Share {
   n: number;
   of: number;

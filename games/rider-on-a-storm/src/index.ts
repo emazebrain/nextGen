@@ -8,7 +8,7 @@ import { HALF_WIDTH, partAt, type Item, type PathPart } from "./course.ts";
 import { RideEngine, type RideEvent } from "./engine.ts";
 import { CALM_PARAM, manifest, SETTINGS_PARAM } from "./manifest.ts";
 import { THING_NAMES } from "./names.ts";
-import { summarise, type RideRecord, type RideSummary } from "./report.ts";
+import { summarise, type RideRecord, type RideSummary, type ScreenLog } from "./report.ts";
 import { RideScene } from "./scene.ts";
 import { riderSettings, type RiderSettings, type Thing } from "./settings.ts";
 import { strings } from "./strings.ts";
@@ -18,11 +18,6 @@ export { manifest };
 const PRACTICE_S = 12;
 const SAME_RIDE_SEED = 1971;
 
-/** What the host needs to compare with the eyes: when and where something was on the screen, on the frame's own clock. */
-export interface ScreenLog {
-  items: Array<{ from: number; to: number; x: number; counts: boolean }>;
-  parts: Array<{ from: number; to: number; part: PathPart; counting: boolean }>;
-}
 export interface RideMetrics extends Record<string, number | string | object> {
   ride: RideRecord;
   summary: RideSummary;
