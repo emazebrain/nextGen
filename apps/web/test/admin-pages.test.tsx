@@ -1,6 +1,6 @@
 /** Platform admins manage organizations, clinics and users; nobody else sees those screens. */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider, createMemoryRouter } from "react-router";
@@ -92,6 +92,18 @@ describe("admin screens", () => {
     expect(screen.getByText("United States")).toBeInTheDocument();
     expect(within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", { name: "Organizations" })).toHaveAttribute("href", "/admin/organizations");
     expect(screen.getByRole("link", { name: "New organization" })).toHaveAttribute("href", "/admin/organizations/new");
+  });
+
+  it("leaves Patients out of the menu of someone who is only a system admin", async () => {
+    mockServer();
+    renderAt("/admin/organizations");
+    const nav = within(await screen.findByRole("navigation", { name: "Main" }));
+    expect(nav.getByRole("link", { name: "Protocols" })).toBeInTheDocument();
+    expect(nav.queryByRole("link", { name: "Patients" })).not.toBeInTheDocument();
+    cleanup();
+    mockServer({ admin: false });
+    renderAt("/admin/organizations");
+    expect(within(await screen.findByRole("navigation", { name: "Main" })).getByRole("link", { name: "Patients" })).toBeInTheDocument();
   });
 
   it("asks for a name before creating an organization, then creates it and opens it", async () => {

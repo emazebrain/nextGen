@@ -105,7 +105,9 @@ export function ClinicShell({ me }: { me: Me }) {
     document.getElementById("main")?.focus({ preventScroll: true });
   }, [location.pathname]);
 
-  const items: ShellNavItem[] = NAV.map((n) => ({ id: n.id, href: n.path, label: t(n.label), icon: n.icon }));
+  // Someone who is only a system admin sees no patients (ADR 0046), so the menu doesn't offer them.
+  const onlyAdmin = !!me.is_platform_admin && me.memberships.every((m) => m.role === "platform_admin");
+  const items: ShellNavItem[] = NAV.filter((n) => !(onlyAdmin && n.id === "patients")).map((n) => ({ id: n.id, href: n.path, label: t(n.label), icon: n.icon }));
   // The content library is for platform admins only (ADR 0018).
   if (me.is_platform_admin) {
     items.push({ id: "organizations", href: "/admin/organizations", label: t("admin.nav.organizations"), icon: Building2 });

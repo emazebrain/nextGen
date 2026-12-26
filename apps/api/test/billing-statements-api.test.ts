@@ -185,6 +185,9 @@ describe.skipIf(!ADMIN_URL)("billing statements API", () => {
     expect(home.accounts).toEqual([expect.objectContaining({ given_name: "Noa", active: true })]);
     expect((await yael(`/v1/billing/statements/${statement}`)).status).toBe(404);
     expect((await yael(`/v1/billing/home-accounts?clinic=${ids.clinic}`)).status).toBe(404);
+    // Nor does the platform admin: these two list the patients (ADR 0046). Their own statement page has no patients.
+    expect((await admin(`/v1/billing/statements/${statement}`)).status).toBe(404);
+    expect((await admin(`/v1/billing/home-accounts?clinic=${ids.clinic}`)).status).toBe(404);
     // The manager may change who gets the emails, and nothing else.
     expect((await mira(`/v1/billing/contact?clinic=${ids.clinic}`, { method: "PUT", body: { contact_name: "Dana Books", contact_email: "dana@synthetic.test", contact_phone: "" } })).status).toBe(200);
     expect((await mira(`/v1/billing?clinic=${ids.clinic}`)).body.contact).toEqual({ name: "Dana Books", email: "dana@synthetic.test", phone: null });

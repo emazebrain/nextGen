@@ -27,6 +27,10 @@ export function billingClinicRoutes(pool: pg.Pool) {
   const r = new Hono<Env>();
   const run = <T>(c: C, fn: (db: pg.PoolClient) => Promise<T>) => withUser(pool, c.get("user").id, c.get("requestId"), fn);
   const canSee = async (db: pg.PoolClient, clinic: string) => (await db.query<{ ok: boolean }>(`SELECT app.can_see_clinic_billing($1) AS ok`, [clinic])).rows[0]!.ok;
+  // The pages that name patients: the clinic's own managers only, never the platform admin (ADR 0046).
+  const canSeePatients = async (db: pg.PoolClient, clinic: string) =>
+    (await canSee(db, clinic)) &&
+    (await db.query<{ ok: boolean }>(`SELECT app.has_clinic_role($1, ARRAY['clinic_manager', 'org_admin']::app.member_role[]) AS ok`, [clinic])).rows[0]!.ok;
   const clinicOf = (c: C) => {
     const id = c.req.query("clinic") ?? "";
     return UUID.test(id) ? id : null;
@@ -82,7 +86,7 @@ export function billingClinicRoutes(pool: pg.Pool) {
       const st = (
         await db.query<{ clinic_id: string }>(`SELECT ${STATEMENT_COLS}, cl.name AS clinic_name FROM app.billing_statement s ${STATEMENT_MONEY} JOIN app.clinic cl ON cl.id = s.clinic_id WHERE s.id = $1 AND s.state <> 'draft'`, [id])
       ).rows[0];
-      if (!st || !(await canSee(db, st.clinic_id))) return null;
+      if (!st || !(await canSeePatients(db, st.clinic_id))) return null;
       const lines = (await db.query(`SELECT ${LINE_COLS} FROM app.billing_statement_line WHERE statement_id = $1 ORDER BY position, id`, [id])).rows;
       const therapists = (await db.query(`SELECT user_id, full_name, to_char(day, 'YYYY-MM-DD') AS first_day FROM app.billing_statement_detail WHERE statement_id = $1 AND kind = 'therapist' ORDER BY full_name`, [id])).rows;
       const sessions = (
@@ -120,7 +124,7 @@ export function billingClinicRoutes(pool: pg.Pool) {
     if (!clinic) return c.json({ error: "invalid" }, 400);
     if (!m) return c.json({ error: "invalid_month" }, 400);
     const out = await run(c, async (db) => {
-      if (!(await canSee(db, clinic))) return null;
+      if (!(await canSeePatients(db, clinic))) return null;
       const fee = (await db.query<{ home_cents: number }>(`SELECT home_cents FROM app.billing_price_for($1, $2::date)`, [clinic, m])).rows[0]?.home_cents ?? null;
       const accounts = (
         await db.query(
