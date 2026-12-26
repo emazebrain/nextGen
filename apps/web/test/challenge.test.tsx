@@ -100,6 +100,20 @@ describe("clinical rules", () => {
     await waitFor(() => expect(calls.find((c) => c.path.endsWith("/approver"))?.body).toEqual({ user_id: "u2" }));
   });
 
+  const lead = { user_id: "u2", name: "Omri Lead", appointed_at: "2026-12-26T10:00:00Z" };
+  it("the approver can be replaced by someone else", async () => {
+    serve({ "GET /rules": rules({ lead, admins: [...rules().admins, { id: "u3", name: "Dana Third", me: false }] }), "GET /rules/history": { versions: [] } });
+    at("/admin/challenge/rules");
+    const who = await screen.findByRole("combobox", { name: "New approver" });
+    expect(within(who).getAllByRole("option").map((o) => o.textContent)).toEqual(["Choose a person", "Dana Third"]);
+  });
+  it("with nobody else to choose, the page says how to add someone", async () => {
+    serve({ "GET /rules": rules({ lead }), "GET /rules/history": { versions: [] } });
+    at("/admin/challenge/rules");
+    expect(await screen.findByText(/There is nobody else yet/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "New user" })).toHaveAttribute("href", "/admin/users/new");
+  });
+
   it("shows right away that the sprints no longer fit, and won't save that", async () => {
     serve({ "GET /rules": rules() });
     at("/admin/challenge/rules/rider-on-a-storm");

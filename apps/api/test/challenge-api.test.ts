@@ -64,6 +64,12 @@ describe.skipIf(!ADMIN_URL)("challenge games API", () => {
     const approve = (api: Api, token: string) => api(`${at}/rules/${RIDER}/approve`, { method: "POST", body: { why: "Slower top speed", draft_updated_at: token } });
     expect((await approve(baker, draft.body.updated_at)).body.error).toBe("not_the_approver");
     expect((await baker(`${at}/approver`, { method: "PUT", body: { user_id: bakerId } })).body.error).toBe("cannot_appoint_self");
+    // The automatic billing user is a platform admin in the database, but not a person: never offered, never accepted.
+    const robot = v7();
+    await env.db.query(`INSERT INTO app.app_user (id, email, full_name, kind, status) VALUES ($1, 'robot@system.invalid', 'Billing (automatic)', 'system', 'active')`, [robot]);
+    await env.db.query(`INSERT INTO app.membership (user_id, organization_id, role, status) VALUES ($1, $2, 'platform_admin', 'active')`, [robot, ids.org]);
+    expect((await baker(`${at}/rules`)).body.admins.map((a: { name: string }) => a.name)).toEqual(["Ada Admin", "Omri Lead"]);
+    expect((await baker(`${at}/approver`, { method: "PUT", body: { user_id: robot } })).body.error).toBe("not_a_platform_admin");
     expect((await baker(`${at}/approver`, { method: "PUT", body: { user_id: doctorId } })).status).toBe(200);
     expect((await approve(baker, draft.body.updated_at)).status).toBe(403);
     const newer = await save(baker, RIDER, settings({ speed_max: 45 }));

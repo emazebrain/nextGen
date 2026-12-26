@@ -79,7 +79,7 @@ export function challengeRoutes(pool: pg.Pool) {
         const admins = (
           await db.query<{ id: string; name: string; me: boolean }>(
             `SELECT DISTINCT u.id, u.full_name AS name, u.id = app.current_user_id() AS me FROM app.membership m JOIN app.app_user u ON u.id = m.user_id
-              WHERE m.role = 'platform_admin' AND m.status = 'active' AND u.status = 'active' ORDER BY u.full_name`,
+              WHERE m.role = 'platform_admin' AND m.status = 'active' AND u.status = 'active' AND u.kind = 'staff' ORDER BY u.full_name`,
           )
         ).rows;
         const price_cents = (await db.query<{ p: number }>(`SELECT challenge_price_cents AS p FROM app.billing_settings`)).rows[0]!.p;
@@ -158,8 +158,13 @@ export function challengeRoutes(pool: pg.Pool) {
     const parsed = await parseBody(c, leadBody);
     if (!parsed.ok) return parsed.response;
     try {
-      await run(c, (db) => db.query(`SELECT app.appoint_clinical_lead($1)`, [parsed.data.user_id]));
-      return c.json({ ok: true });
+      const person = await run(c, async (db) => {
+        // The system's own user (automatic billing) is a platform admin too, and nobody can sign in with it.
+        if (!(await db.query(`SELECT 1 FROM app.app_user WHERE id = $1 AND kind = 'staff'`, [parsed.data.user_id])).rows[0]) return false;
+        await db.query(`SELECT app.appoint_clinical_lead($1)`, [parsed.data.user_id]);
+        return true;
+      });
+      return person ? c.json({ ok: true }) : c.json({ error: "not_a_platform_admin" }, 409);
     } catch (err) {
       const why = err instanceof Error ? err.message : "";
       if (why === "cannot_appoint_self" || why === "not_a_platform_admin") return c.json({ error: why }, 409);
