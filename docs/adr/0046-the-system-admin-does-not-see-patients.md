@@ -14,7 +14,7 @@ decided (2026-12-23) that the system admin must not be able to see patient detai
 
 ## Decision
 
-- **Migration 0076 removes the admin from every rule on** `patient`, `guardian`, `guardian_patient`,
+- **Migration 0078 removes the admin from every rule on** `patient`, `guardian`, `guardian_patient`,
   `patient_care_team`, `consent`, `consent_request` and `portal_invite`, for reading and for writing.
 - **Family-area accounts** (`app_user.kind = 'guardian'`) are closed to the admin as well: they hold a guardian's, or
   an adult patient's, name and email. Staff accounts stay.

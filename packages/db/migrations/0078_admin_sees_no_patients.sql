@@ -1,4 +1,4 @@
--- 0076: the system admin does not see or change patient details (ADR 0046).
+-- 0078: the system admin does not see or change patient details (ADR 0046).
 --
 -- ADRs 0033 and 0036 say the admin never sees a patient, but rules added in 0022/0023 and carried through 0036 and
 -- 0041 let the admin read and edit patients, guardians, their links, care teams, consents and consent requests of
@@ -36,7 +36,7 @@ BEGIN
        AND tablename IN ('patient', 'guardian', 'guardian_patient', 'patient_care_team', 'consent', 'consent_request', 'portal_invite')
        AND (coalesce(qual, '') || coalesce(with_check, '')) LIKE '%platform_admin%'
   LOOP
-    RAISE NOTICE '0076: dropping % on app.%', r.policyname, r.tablename;
+    RAISE NOTICE '0078: dropping % on app.%', r.policyname, r.tablename;
     EXECUTE format('DROP POLICY %I ON app.%I', r.policyname, r.tablename);
   END LOOP;
 END $$;
