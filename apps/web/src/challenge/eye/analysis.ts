@@ -64,8 +64,8 @@ export const DOT_SETTLE_MS = 700;
 
 export interface Calibration {
   ok: boolean;
-  /** face: the camera kept losing the face. spread: it could not tell left from right. */
-  reason?: "face" | "spread";
+  /** face: the camera kept losing the face. slow: too few pictures. spread: it could not tell left from right. */
+  reason?: "face" | "slow" | "spread";
   /** Gaze per screen width. */
   slope: number;
   g0: number;
@@ -82,7 +82,10 @@ export function calibrate(dots: ReadonlyArray<{ x: number; samples: readonly Eye
     const good = d.samples.filter(readable);
     return good.length >= 5 ? [{ x: d.x, g: median(good.map(gazeOf)) }] : [];
   });
-  if (new Set(pts.map((p) => p.x)).size < 4) return { ok: false, reason: "face", ...none };
+  if (new Set(pts.map((p) => p.x)).size < 4) {
+    const all = dots.flatMap((d) => d.samples);
+    return { ok: false, reason: all.length && all.filter(readable).length >= all.length * 0.7 ? "slow" : "face", ...none };
+  }
   const mx = mean(pts.map((p) => p.x)), mg = mean(pts.map((p) => p.g));
   const sxx = pts.reduce((s, p) => s + (p.x - mx) ** 2, 0), sxg = pts.reduce((s, p) => s + (p.x - mx) * (p.g - mg), 0), sgg = pts.reduce((s, p) => s + (p.g - mg) ** 2, 0);
   const slope = sxg / sxx, g0 = mg - slope * mx, fit = sgg ? sxg ** 2 / (sxx * sgg) : 0;

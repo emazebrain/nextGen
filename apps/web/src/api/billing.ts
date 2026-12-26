@@ -302,6 +302,8 @@ export interface BillingSettings {
   follow_up_days: number;
   final_notice_days: number;
   restrict_days: number;
+  /** What a clinic pays for each game in a finished set of Challenge Games, in cents (ADR 0047). */
+  challenge_price_cents: number;
   /** The system creates last month's drafts on its own once the month is over. */
   auto_drafts: boolean;
   /** The system sends the reminders that are due on its own, in office hours. */

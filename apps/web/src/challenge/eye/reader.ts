@@ -8,8 +8,8 @@ import wasmBinaryPath from "@mediapipe/tasks-vision/vision_wasm_internal.wasm?ur
 import type { FaceLandmarker } from "@mediapipe/tasks-vision";
 import { readFace, type EyeSample } from "./analysis.ts";
 
-/** Reading pictures may take at most this share of the time, so the game keeps its frames. */
-const MAX_LOAD = 0.25;
+/** Reading pictures may take at most this share of the time: little during a ride, so the game keeps its frames. */
+const MAX_LOAD = { check: 0.9, ride: 0.25 } as const;
 /** More pictures than this add nothing to objects that stay for two seconds. */
 const MAX_RATE = 30;
 
@@ -48,6 +48,8 @@ export interface EyeCamera {
   readonly samples: EyeSample[];
   /** Forget what was read so far. */
   clear(): void;
+  /** check: before the ride, when nothing else moves. ride: leave the time to the game. */
+  pace(p: keyof typeof MAX_LOAD): void;
   /** Turns the camera off. Always call it. */
   stop(): void;
 }
@@ -77,7 +79,7 @@ export async function openEyeCamera(preview: HTMLVideoElement): Promise<EyeCamer
     throw new CameraError("failed");
   }
 
-  let samples: EyeSample[] = [], restUntil = 0;
+  let samples: EyeSample[] = [], restUntil = 0, load: number = MAX_LOAD.check;
   const read = (t: number) => {
     const began = performance.now();
     if (began < restUntil || preview.readyState < 2 || !preview.videoWidth) return;
@@ -87,7 +89,7 @@ export async function openEyeCamera(preview: HTMLVideoElement): Promise<EyeCamer
       samples.push({ t, face: true, ...readFace(points, r.facialTransformationMatrixes[0]?.data, preview.videoWidth / preview.videoHeight), blink: (score("eyeBlinkLeft") + score("eyeBlinkRight")) / 2 });
     } else samples.push({ t, face: false, h: 0, yaw: 0, blink: 0 });
     const work = performance.now() - began;
-    restUntil = began + Math.max(work / MAX_LOAD, 1000 / MAX_RATE - 4);
+    restUntil = began + Math.max(work / load, 1000 / MAX_RATE - 4);
   };
   if ("requestVideoFrameCallback" in preview) {
     const frame = (now: number, meta: VideoFrameCallbackMetadata) => {
@@ -114,6 +116,7 @@ export async function openEyeCamera(preview: HTMLVideoElement): Promise<EyeCamer
       return samples;
     },
     clear: () => void (samples = []),
+    pace: (p) => void (load = MAX_LOAD[p]),
     stop,
   };
 }

@@ -82,7 +82,7 @@ export function sameSettings(a: PlayedRules, b: PlayedRules, game: string): bool
   return a[game] !== undefined && b[game] !== undefined && canonical(a[game].body) === canonical(b[game].body);
 }
 /** Text that does not depend on the order of the keys (the database does not keep it). */
-function canonical(x: unknown): string {
+export function canonical(x: unknown): string {
   if (Array.isArray(x)) return `[${x.map(canonical).join(",")}]`;
   if (isObject(x)) return `{${Object.keys(x).sort().map((k) => `${JSON.stringify(k)}:${canonical(x[k])}`).join(",")}}`;
   return JSON.stringify(x);

@@ -32,6 +32,7 @@ describe("the dot test", () => {
   });
   it("says why when it can't: no face, or eyes that did not follow", () => {
     expect(calibrate(dots((x) => x, { face: false }))).toMatchObject({ ok: false, reason: "face" });
+    expect(calibrate(dots((x) => x).map((d) => ({ ...d, samples: d.samples.slice(0, 3) })))).toMatchObject({ ok: false, reason: "slow" });
     expect(calibrate(dots(() => 0.5))).toMatchObject({ ok: false, reason: "spread" });
     expect(calibrate(dots((x) => 1 - x))).toMatchObject({ ok: false, reason: "spread" });
   });
