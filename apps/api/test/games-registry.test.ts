@@ -6,11 +6,12 @@
 import { readdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { CHALLENGE_GAMES } from "@emb/challenge";
 import { GAME_MANIFESTS, checkStepAgainstGame } from "../src/games.ts";
 
 const GAMES_DIR = join(import.meta.dirname, "../../../games");
-/** Prototypes that are not offered to clinics. */
-const NOT_PRODUCTS = new Set(["tunnel-rush-spike"]);
+/** Prototypes, which are not offered to clinics, and Challenge Games, which are never in a protocol (ADR 0047). */
+const NOT_PRODUCTS = new Set<string>(["tunnel-rush-spike", ...CHALLENGE_GAMES]);
 
 describe("the API's game list", () => {
   const packages = readdirSync(GAMES_DIR).filter((d) => !NOT_PRODUCTS.has(d) && existsSync(join(GAMES_DIR, d, "src/manifest.ts")));

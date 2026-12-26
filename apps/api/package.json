@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@emb/billing": "workspace:*",
+    "@emb/challenge": "workspace:*",
     "@emb/db": "workspace:*",
     "@emb/game-sdk": "workspace:*",
     "@emb/opk": "workspace:*",
