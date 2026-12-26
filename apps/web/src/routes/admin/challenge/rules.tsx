@@ -89,7 +89,7 @@ function ApproverCard({ rules, onNotice }: { rules: ClinicalRules; onNotice: (n:
             });
           }}
         >
-          <SelectField label={t("challenge.approver.choose")} value={who} onChange={(e) => setWho(e.target.value)}>
+          <SelectField label={t(rules.lead ? "challenge.approver.change" : "challenge.approver.choose")} value={who} onChange={(e) => setWho(e.target.value)}>
             <option value="">{t("challenge.approver.pick")}</option>
             {others.map((a) => (
               <option key={a.id} value={a.id}>
@@ -102,8 +102,12 @@ function ApproverCard({ rules, onNotice }: { rules: ClinicalRules; onNotice: (n:
           </Button>
         </form>
       ) : (
-        !rules.lead && <p className="app-muted">{t("challenge.approver.noOthers")}</p>
+        <p>{t(rules.lead ? "challenge.approver.noOthersToChange" : "challenge.approver.noOthers")}</p>
       )}
+      <p className="app-muted">
+        {t("challenge.approver.missing")}{" "}
+        {routerLink({ href: "/admin/users/new", className: "app-textlink", children: t("admin.users.new") })}
+      </p>
     </Card>
   );
 }
