@@ -48,6 +48,26 @@ describe("the ride", () => {
       expect(s.time_ms).toBeLessThan(460);
     }
   });
+  it("objects that follow one another without a pause, as in a real sprint: where the eyes were for the last one is not straight ahead", () => {
+    // Two sprints: 5 s of empty sky, then sixteen 2 s objects back to back, more of them on the left.
+    const at = [0.2, 0.2, 0.8, 0.2, 0.2, 0.85, 0.15, 0.2, 0.8, 0.2, 0.2, 0.2, 0.8, 0.15, 0.2, 0.8];
+    const busy: ScreenLog = {
+      items: [0, 52_000].flatMap((s) => at.map((x, i) => ({ from: s + 5000 + i * 2000, to: s + 7000 + i * 2000, x, counts: true }))),
+      parts: [0, 52_000].map((s) => ({ from: s, to: s + 37_000, part: "left" as const, counting: true })),
+    };
+    const follow = (sides: Array<-1 | 1>) => (t: number) => {
+      const item = busy.items.find((i) => t >= i.from + 250 && t < i.to + 250 && sides.includes(i.x < 0.5 ? -1 : 1));
+      return item?.x ?? 0.5;
+    };
+    const both = readRide(cal, ride(follow([-1, 1])), busy, SHIFT);
+    expect(both.left).toMatchObject({ shown: 22, not_measured: 0, looked: 22, by_chance: 0 });
+    expect(both.right).toMatchObject({ shown: 10, not_measured: 0, looked: 10, by_chance: 0 });
+    expect(both.right!.time_ms).toBeGreaterThanOrEqual(245);
+    expect(both.right!.time_ms).toBeLessThan(310);
+    // Someone who follows only one side must not look like someone who follows both a little.
+    const one = readRide(cal, ride(follow([-1])), busy, SHIFT);
+    expect([one.left!.looked, one.left!.by_chance, one.right!.looked]).toEqual([22, 0, 0]);
+  });
   it("tells the sides apart", () => {
     const r = readRide(cal, ride(looker([1])), log, SHIFT);
     expect(r.right!.looked).toBe(14);

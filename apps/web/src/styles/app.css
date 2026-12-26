@@ -5470,6 +5470,7 @@ a.gamecard:hover {
 /* ------------------------------------------------------------ Challenge Games (ADR 0047) */
 .chal-stack {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-6);
   min-inline-size: 0;
   margin-block-start: var(--space-4);
@@ -5535,6 +5536,7 @@ a.gamecard:hover {
 }
 .chal-settings {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-6);
   align-items: start;
 }
@@ -5569,7 +5571,7 @@ a.gamecard:hover {
   gap: var(--space-3);
 }
 .chal-fields + .chal-choices,
-.chal-obstacles + .chal-choices {
+.chal-scroll + .chal-choices {
   margin-block-start: var(--space-6);
 }
 .chal-obstacles {
@@ -5580,10 +5582,11 @@ a.gamecard:hover {
   block-size: 22px;
 }
 .chal-num {
-  inline-size: 5.5rem;
+  inline-size: 4rem;
 }
 .chal-sprint {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
   padding-block: var(--space-4);
   border-block-start: 1px solid var(--border-decorative);
@@ -5599,7 +5602,7 @@ a.gamecard:hover {
 }
 .chal-quarters td,
 .chal-quarters th {
-  padding-inline: var(--space-2);
+  padding-inline: var(--space-1);
 }
 .chal-issues {
   display: grid;
@@ -5644,6 +5647,9 @@ a.gamecard:hover {
 .chal-card--wide {
   grid-column: 1 / -1;
 }
+.chal-card :is(p + *, .chal-figures + p) {
+  margin-block-start: var(--space-3);
+}
 .chal-figures th[scope="row"] {
   font-weight: 400;
 }
@@ -5674,8 +5680,9 @@ a.gamecard:hover {
   position: fixed;
   inset-block-start: var(--space-4);
   /* A mirror, as people expect to see themselves. */
-  left: 50%;
-  transform: translateX(-50%) scaleX(-1);
+  inset-inline: 0;
+  margin-inline: auto;
+  transform: scaleX(-1);
   z-index: 2;
   inline-size: 220px;
   border-radius: 16px;
@@ -5683,7 +5690,7 @@ a.gamecard:hover {
 }
 .chal-play__video.is-hidden {
   inset-block-start: 0;
-  left: 0;
+  inset-inline: 0 auto;
   transform: none;
   inline-size: 2px;
   block-size: 2px;
@@ -5710,8 +5717,7 @@ a.gamecard:hover {
 }
 .chal-dots__dot {
   position: absolute;
-  /* Physical: the same place in every language. */
-  left: 0;
+  left: 0; /* physical-ok: the dot is at the same place in every language */
   top: 50%;
   inline-size: clamp(24px, 5vmin, 52px);
   aspect-ratio: 1;

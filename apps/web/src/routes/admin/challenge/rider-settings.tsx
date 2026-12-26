@@ -106,36 +106,38 @@ function SettingsForm({ rule, rules, onNotice }: { rule: SubjectRules; rules: Cl
         <Card>
           <h2 className="app-cardtitle">{t("rider.part.speed")}</h2>
           <div className="chal-fields">{SPEED.map(number)}</div>
-          <table className="emb-table chal-obstacles">
-            <caption className="emb-vh">{t("rider.obstacles")}</caption>
-            <thead>
-              <tr>
-                <th scope="col">{t("rider.obstacles")}</th>
-                <th scope="col">{t("rider.obstacle.used")}</th>
-                <th scope="col">{t("rider.obstacle.loss")}</th>
-                <th scope="col">{t("rider.obstacle.pack")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {OBSTACLES.map((o) => {
-                const name = t(`rider.obstacle.${o}` as MessageId), bad = !!errorOf(`speed_loss.${o}`);
-                return (
-                  <tr key={o}>
-                    <th scope="row">{name}</th>
-                    <td>
-                      <input type="checkbox" aria-label={`${name}: ${t("rider.obstacle.used")}`} checked={s.obstacles[o]} onChange={(e) => set({ obstacles: { ...s.obstacles, [o]: e.target.checked } })} />
-                    </td>
-                    <td>
-                      <BareNumber label={`${name}: ${t("rider.obstacle.loss")}`} value={s.speed_loss[o]} min={SPEED_LOSS_LIMIT[0]} max={SPEED_LOSS_LIMIT[1]} invalid={bad} onChange={(v) => set({ speed_loss: { ...s.speed_loss, [o]: v } })} />
-                    </td>
-                    <td>
-                      <input type="checkbox" aria-label={`${name}: ${t("rider.obstacle.pack")}`} checked={s.pack_protects[o]} onChange={(e) => set({ pack_protects: { ...s.pack_protects, [o]: e.target.checked } })} />
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          <div className="chal-scroll" role="region" tabIndex={0} aria-label={t("rider.obstacles")}>
+            <table className="emb-table chal-obstacles">
+              <caption className="emb-vh">{t("rider.obstacles")}</caption>
+              <thead>
+                <tr>
+                  <th scope="col">{t("rider.obstacles")}</th>
+                  <th scope="col">{t("rider.obstacle.used")}</th>
+                  <th scope="col">{t("rider.obstacle.loss")}</th>
+                  <th scope="col">{t("rider.obstacle.pack")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {OBSTACLES.map((o) => {
+                  const name = t(`rider.obstacle.${o}` as MessageId), bad = !!errorOf(`speed_loss.${o}`);
+                  return (
+                    <tr key={o}>
+                      <th scope="row">{name}</th>
+                      <td>
+                        <input type="checkbox" aria-label={`${name}: ${t("rider.obstacle.used")}`} checked={s.obstacles[o]} onChange={(e) => set({ obstacles: { ...s.obstacles, [o]: e.target.checked } })} />
+                      </td>
+                      <td>
+                        <BareNumber label={`${name}: ${t("rider.obstacle.loss")}`} value={s.speed_loss[o]} min={SPEED_LOSS_LIMIT[0]} max={SPEED_LOSS_LIMIT[1]} invalid={bad} onChange={(v) => set({ speed_loss: { ...s.speed_loss, [o]: v } })} />
+                      </td>
+                      <td>
+                        <input type="checkbox" aria-label={`${name}: ${t("rider.obstacle.pack")}`} checked={s.pack_protects[o]} onChange={(e) => set({ pack_protects: { ...s.pack_protects, [o]: e.target.checked } })} />
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
           <div className="chal-choices">{tick("narrow_way_past")}</div>
         </Card>
         <Card>

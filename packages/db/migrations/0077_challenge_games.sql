@@ -15,14 +15,12 @@ ALTER TABLE app.clinical_lead ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app.clinical_lead FORCE ROW LEVEL SECURITY;
 CREATE POLICY clinical_lead_read ON app.clinical_lead FOR SELECT USING (app.is_platform_admin());
 GRANT SELECT ON app.clinical_lead TO emb_app;
-GRANT SELECT ON app.clinical_lead TO emb_rls_helper;
 
 -- The lead must still be a platform admin, so removing that access removes the approval right with it.
 CREATE OR REPLACE FUNCTION app.is_clinical_lead()
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = app, pg_temp AS $$
   SELECT app.is_platform_admin() AND EXISTS (SELECT 1 FROM app.clinical_lead l WHERE l.user_id = app.current_user_id())
 $$;
-ALTER FUNCTION app.is_clinical_lead() OWNER TO emb_rls_helper;
 REVOKE EXECUTE ON FUNCTION app.is_clinical_lead() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app.is_clinical_lead() TO emb_app;
 
