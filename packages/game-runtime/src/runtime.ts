@@ -122,7 +122,7 @@ class Run {
       monochrome: mono,
     });
     this.watchFocus();
-    this.heartbeat = this.win.setInterval(() => this.post({ type: "heartbeat", activeMs: Math.round(this.session.tick(this.now()).activeMs), phase: this.session.tick(this.now()).phase }), 1000);
+    this.heartbeat = this.win.setInterval(() => this.post({ type: "heartbeat", activeMs: Math.round(this.session.tick(this.now()).activeMs), phase: this.session.tick(this.now()).phase, clock: this.now() }), 1000);
     this.loop();
     this.showInstructions(async () => {
       const wantPractice = this.params.practice !== "off" && this.def.manifest.capabilities.practice && !!this.game.startPractice;
@@ -361,6 +361,7 @@ class Run {
     this.els.pause.addEventListener("click", () => this.pause("manual"));
     if (this.session.snapshot().remainingMs === null) this.els.timer.hidden = true;
     if (!timerShown(this.params.timer_position)) this.els.timer.hidden = true;
+    if (this.def.manifest.capabilities.ownHud) this.els.timer.hidden = true; // the game shows the time itself
   }
 
   /** Lights the seven-segment digits of the MM:SS clock. */
@@ -524,6 +525,14 @@ class Run {
   }
 
   private showSummary(status: ResultEnvelope["status"], accuracy: number | null, bestStreak: number | null) {
+    const own = this.game.summary?.();
+    if (own) {
+      this.open(`<div class="card summary"><h1></h1><button class="big" type="button" data-autofocus data-done>${this.t("done")}</button></div>`);
+      const title = this.els.overlay.querySelector("h1")!;
+      title.textContent = own.title;
+      title.after(...own.lines.map((line) => Object.assign(this.win.document.createElement("p"), { className: "lead", textContent: line })));
+      return this.closeOnDone();
+    }
     const n = stars(accuracy);
     // The child never sees "Game over": running out of hearts is "Great effort!" (§8.1).
     const line = status === "out_of_lives" || status === "abandoned" ? this.t("great") : n === 3 ? this.t("amazing") : this.t("good");
@@ -535,6 +544,10 @@ class Run {
         ${bestStreak ? `<p class="sub">${this.t("bestStreak", { n: bestStreak })}</p>` : ""}
         <button class="big" type="button" data-autofocus data-done>${this.t("done")}</button>
       </div>`);
+    this.closeOnDone();
+  }
+
+  private closeOnDone() {
     let closed = false;
     const close = () => {
       if (closed) return;

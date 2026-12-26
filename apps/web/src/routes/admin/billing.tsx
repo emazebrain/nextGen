@@ -95,6 +95,8 @@ function LineLabel({ line: raw }: { line: AnyLine }) {
       return <>{t("billing.line.minutes", { from: money.int(line.from_minute ?? 1), to: money.int(line.to_minute ?? line.quantity), count: line.quantity, price: money.perMinute(line.unit ?? 0) })}</>;
     case "home":
       return <>{t("billing.line.home", { count: line.quantity, price: money.cents(line.unit ?? 0) })}</>;
+    case "challenge":
+      return <>{t("billing.line.challenge", { count: line.quantity, price: money.cents(line.unit ?? 0) })}</>;
     case "discount":
       // A clinic's own discount carries its name and what it takes off; the package's percentage has neither.
       if (line.discount) return <DiscountLineLabel discount={line.discount} />;

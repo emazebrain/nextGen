@@ -1,10 +1,11 @@
 /**
  * Billing maths. Pure: no clock, no I/O, deterministic.
  *
- * A clinic's monthly statement has three charges (billing design document, "What is billed"):
+ * A clinic's monthly statement has four charges (billing design document, "What is billed"):
  *   - a licence for each therapist who was active in the month,
  *   - the minutes actually played in clinic sessions, priced in steps that get cheaper with volume,
- *   - a flat fee for each at-home account.
+ *   - a flat fee for each at-home account,
+ *   - a fixed price for each finished set of Challenge Games (ADR 0047).
  * The prices come from the clinic's package. This module turns prices + counts into statement lines; the package
  * editor's calculator, the running estimate and the monthly close all use it, so they cannot disagree.
  *
@@ -45,9 +46,11 @@ export interface MonthCounts {
   /** Billable minutes: each clinic session's play time already rounded up to a whole minute. */
   minutes: number;
   home_accounts: number;
+  /** Finished sets of Challenge Games, by the price that was fixed when each one started. */
+  challenges?: ReadonlyArray<{ sets: number; price_cents: number }>;
 }
 
-export type LineKind = "licence" | "minutes" | "home" | "discount" | "minimum";
+export type LineKind = "licence" | "minutes" | "home" | "challenge" | "discount" | "minimum";
 
 /** The charge a clinic's discount applies to; "total" is the whole statement. */
 export type DiscountTarget = "licence" | "minutes" | "home" | "total";
@@ -76,7 +79,7 @@ export type DiscountInfo = Discount;
 export interface StatementLine {
   kind: LineKind;
   quantity: number;
-  /** Unit price: cents for licence/home, mills for minutes; absent for discount/minimum. */
+  /** Unit price: cents for licence/home/challenge, mills for minutes; absent for discount/minimum. */
   unit?: number;
   /** minutes lines: the range of the month's minutes this line covers (inclusive). */
   from_minute?: number;
@@ -172,7 +175,7 @@ function firstMinutesCost(p: Pick<PriceList, "steps" | "step_logic" | "included_
 
 /**
  * The whole statement. In order: each charge (licences, minute steps, at-home accounts) with the clinic's discount on
- * it directly underneath; the package's own percentage; the clinic's discount on the whole statement; the package's
+ * it directly underneath; finished sets of Challenge Games; the package's own percentage; the clinic's discount on the whole statement; the package's
  * minimum. A discount never takes off more than the charge it applies to, and a discount that takes nothing off
  * leaves no line.
  */
@@ -206,6 +209,11 @@ export function statement(p: PriceList, c: MonthCounts, discounts: readonly Disc
   if (home > 0) {
     lines.push({ kind: "home", quantity: home, unit: p.home_cents, amount_cents: home * p.home_cents });
     discountOn("home", home * p.home_cents, (n) => Math.min(n, home) * p.home_cents);
+  }
+  // Only the discounts on the whole statement reach these: they have a price of their own, not the package's.
+  for (const s of c.challenges ?? []) {
+    const sets = Math.max(0, Math.floor(s.sets));
+    if (sets > 0) lines.push({ kind: "challenge", quantity: sets, unit: s.price_cents, amount_cents: sets * s.price_cents });
   }
   let total = lines.reduce((sum, l) => sum + l.amount_cents, 0);
   if (p.discount_percent && total > 0) {

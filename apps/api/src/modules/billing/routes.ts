@@ -75,6 +75,7 @@ const editSettings = z
     follow_up_days: days(1, 120),
     final_notice_days: days(1, 120),
     restrict_days: days(1, 180),
+    challenge_price_cents: z.number().int().min(0).max(1_000_000).optional(),
     auto_drafts: z.boolean().optional(),
     auto_reminders: z.boolean().optional(),
   })
@@ -148,7 +149,8 @@ export async function monthFor(db: pg.PoolClient, clinic: ClinicRow, monthIso: s
     `SELECT therapists, sessions, minutes, play_seconds, home_accounts FROM app.billing_month_counts($1, $2::date)`,
     [clinic.clinic_id, monthIso],
   )).rows[0] ?? { therapists: 0, sessions: 0, minutes: 0, play_seconds: "0", home_accounts: 0 };
-  const usage = { therapists: counts.therapists, sessions: counts.sessions, minutes: counts.minutes, play_seconds: Number(counts.play_seconds), home_accounts: counts.home_accounts };
+  const challenges = (await db.query<{ price_cents: number; sets: number }>(`SELECT price_cents, sets FROM app.billing_month_challenges($1, $2::date)`, [clinic.clinic_id, monthIso])).rows;
+  const usage = { challenge_sets: challenges.reduce((n, x) => n + x.sets, 0), therapists: counts.therapists, sessions: counts.sessions, minutes: counts.minutes, play_seconds: Number(counts.play_seconds), home_accounts: counts.home_accounts };
   const ym = monthIso.slice(0, 7);
   // Billed by the system: not switched off, from the platform's first billed month and the clinic's own start.
   const billed = !clinic.not_billed && ym >= firstBilled && (!clinic.billing_start || ym >= clinic.billing_start);
@@ -161,7 +163,7 @@ export async function monthFor(db: pg.PoolClient, clinic: ClinicRow, monthIso: s
       [clinic.clinic_id, monthIso],
     )
   ).rows.map((d) => ({ id: d.id, applies_to: d.applies_to, form: d.form, value: d.value, label: d.label, ...(d.month_index != null && d.month_count != null ? { month_index: d.month_index, month_count: d.month_count } : {}) }));
-  const s = statement(list, usage, applied);
+  const s = statement(list, { ...usage, challenges }, applied);
   return { ...clinic, month: ym, billed, package: { id: price.package_id, name: price.package_name, terms_days: price.terms_days, price: list }, usage, lines: s.lines, total_cents: s.total_cents, step: stepProgress(list, usage.minutes) };
 }
 export const firstBilledMonth = async (db: pg.PoolClient) => (await db.query<{ m: string }>(`SELECT to_char(first_billed_month, 'YYYY-MM') AS m FROM app.billing_settings`)).rows[0]?.m ?? "2027-01";
@@ -398,7 +400,7 @@ export function billingAdminRoutes(pool: pg.Pool, mailer?: Mailer, publicAppUrl?
 
   // ── Settings ─────────────────────────────────────────────────────────
   r.get("/settings", async (c) => {
-    const settings = await run(c, async (db) => (await db.query(`SELECT to_char(first_billed_month, 'YYYY-MM') AS first_billed_month, payment_instructions, remind_before_days, overdue_after_days, follow_up_days, final_notice_days, restrict_days, auto_drafts, auto_reminders, job_last_run_at, job_last_result FROM app.billing_settings`)).rows[0]);
+    const settings = await run(c, async (db) => (await db.query(`SELECT to_char(first_billed_month, 'YYYY-MM') AS first_billed_month, payment_instructions, remind_before_days, overdue_after_days, follow_up_days, final_notice_days, restrict_days, challenge_price_cents, auto_drafts, auto_reminders, job_last_run_at, job_last_result FROM app.billing_settings`)).rows[0]);
     return c.json({ settings });
   });
 
@@ -409,7 +411,7 @@ export function billingAdminRoutes(pool: pg.Pool, mailer?: Mailer, publicAppUrl?
     await run(c, async (db) => {
       if (body.first_billed_month !== undefined) await db.query(`UPDATE app.billing_settings SET first_billed_month = $1::date, updated_at = now()`, [`${body.first_billed_month}-01`]);
       if (body.payment_instructions !== undefined) await db.query(`UPDATE app.billing_settings SET payment_instructions = $1, updated_at = now()`, [body.payment_instructions]);
-      for (const k of [...DAY_FIELDS, "auto_drafts", "auto_reminders"] as const) if (body[k] !== undefined) await db.query(`UPDATE app.billing_settings SET ${k} = $1, updated_at = now()`, [body[k]]);
+      for (const k of [...DAY_FIELDS, "challenge_price_cents", "auto_drafts", "auto_reminders"] as const) if (body[k] !== undefined) await db.query(`UPDATE app.billing_settings SET ${k} = $1, updated_at = now()`, [body[k]]);
     });
     return c.json({ ok: true });
   });

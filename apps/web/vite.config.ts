@@ -1,6 +1,7 @@
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
+import { noUsageReports } from "./no-usage-reports.ts";
 
 // In development the SPA and the API share an origin through this proxy, so
 // session cookies stay first-party. API_URL points at a running @emb/api.
@@ -33,7 +34,8 @@ const pwa = VitePWA({
   injectManifest: {
     rollupFormat: "iife",
     globPatterns: ["**/*.{js,css,html,svg,png,woff2,webmanifest}"],
-    globIgnores: ["demo-videos/**", "**/*.map"],
+    // The camera reader (ADR 0048) is large and rarely used: it is fetched when someone turns the camera on.
+    globIgnores: ["demo-videos/**", "**/*.map", "**/vision_wasm_internal*", "**/vision_bundle*"],
     // A game frame is one self-contained script with its pictures inlined (games have no network, §8.3).
     // It's Left, It's Right is 5.4 MB; a frame over the limit fails the build instead of being silently left out.
     maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
@@ -42,7 +44,9 @@ const pwa = VitePWA({
 });
 
 export default defineConfig(({ mode }) => ({
-  plugins: mode === "demo" ? [react()] : [react(), pwa],
+  plugins: mode === "demo" ? [react(), noUsageReports()] : [react(), noUsageReports(), pwa],
+  // Left whole in development too, so the cut above is applied there as well.
+  optimizeDeps: { exclude: ["@mediapipe/tasks-vision"] },
   server: {
     port: 5173,
     proxy: {
