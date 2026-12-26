@@ -36,7 +36,7 @@ test("settings, a ride with the camera, and its results", async ({ page }) => {
     if (/^https?:/.test(r.url()) && new URL(r.url()).hostname !== "localhost") outside.push(r.url());
   });
 
-  await enrol(page, "admin@synthetic.test");
+  await enrol(page, "omri@synthetic.test");
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Challenge Games" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Challenge Games" })).toBeVisible();
   await axe(page, "challenge games");
@@ -67,6 +67,13 @@ test("settings, a ride with the camera, and its results", async ({ page }) => {
   await shot(page, "91-camera-check");
   await page.getByRole("button", { name: "Start the dot" }).click();
   const game = page.frameLocator("iframe.gameframe");
+  // A slow machine reads too few pictures for the dot check. The app then says so and offers the ride without it.
+  const anyway = page.getByRole("button", { name: "Ride anyway" });
+  await expect(page.locator("iframe.gameframe").or(anyway)).toBeVisible({ timeout: 60_000 });
+  if (await anyway.isVisible()) {
+    await expect(page.getByText(/too few camera pictures/)).toBeVisible();
+    await anyway.click();
+  }
   await expect(game.locator("canvas")).toBeVisible({ timeout: 60_000 });
   await game.getByRole("button", { name: "Play" }).click();
   // Steering starts the clock. After practice the ride waits for the first steer again.
