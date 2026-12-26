@@ -2430,7 +2430,7 @@
   "challenge.eyes.row.face": "Pictures in which the face was found",
   "challenge.eyes.row.rate": "Camera pictures read each second",
   "challenge.eyes.row.error": "Average miss in the dot check, of the screen width",
-  "challenge.eyes.where": "Where the eyes were, compared with their usual place",
+  "challenge.eyes.where": "Where the eyes were, compared with straight ahead",
   "challenge.eyes.part": "Part of the ride",
   "challenge.eyes.left": "Left",
   "challenge.eyes.middle": "Middle",
