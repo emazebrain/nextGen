@@ -307,7 +307,9 @@ class RiderOnAStorm implements GameModule {
       .ros-a button:focus-visible{outline:5px solid #ffc93a;outline-offset:4px}
       .ros-pit p{margin:0;font-size:20px;font-weight:600}
       @media (max-width:720px){.ros-b{height:44px;padding:0 10px;font-size:19px;gap:6px}.ros-hud{gap:6px;top:12px}.ros-l{left:8px}.ros-r{right:8px}.ros-time{font-size:21px}.ros-b svg{width:20px;height:20px}.ros-say{font-size:18px;top:140px;padding:10px 16px}.ros-say.ros-big{font-size:22px}.ros-a{grid-template-columns:repeat(2,minmax(110px,1fr))}}
-      @media (max-width:520px){.ros-hud{flex-direction:column;align-items:flex-start}.ros-r{align-items:flex-end}}`;
+      @media (max-width:520px){.ros-hud{flex-direction:column;align-items:flex-start}.ros-r{align-items:flex-end}}
+      @media (max-height:480px){.ros-pit{gap:10px;padding:78px 12px 10px;overflow:auto}.ros-pit h2{font-size:22px}.ros-pit p{font-size:17px}.ros-a button{height:72px;font-size:36px}.ros-say{top:84px}}
+      @media (max-height:480px) and (min-width:480px){.ros-hud{flex-direction:row}.ros-a{grid-template-columns:repeat(4,minmax(72px,150px))}}`;
     const box = document.createElement("div");
     const label = (k: string) => `role="img" data-k="${k}"`;
     box.innerHTML = `

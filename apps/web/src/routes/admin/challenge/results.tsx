@@ -17,7 +17,7 @@ import { usePrefs, useT, type MessageId } from "../../../i18n/index.tsx";
 import { useTitle } from "../../../lib/title.ts";
 import { LoadError } from "../../shared.tsx";
 import { BackLink, NoticeBar, useFlash } from "../common.tsx";
-import { VersionChip, useWhen } from "./shared.tsx";
+import { StackTable, VersionChip, useWhen } from "./shared.tsx";
 
 const RIDER = "rider-on-a-storm";
 const rideOf = (s: ChallengeSet | undefined) => s?.results.find((r) => r.game_id === RIDER && r.status === "completed");
@@ -91,7 +91,15 @@ function useFormat() {
   return {
     pct: (v: number | null | undefined) => (v === null || v === undefined ? "–" : intl.formatNumber(v, { style: "percent", maximumFractionDigits: 0 })),
     num: (v: number | null | undefined, digits = 0) => (v === null || v === undefined ? "–" : intl.formatNumber(v, { maximumFractionDigits: digits })),
-    share: (s: Share | null | undefined) => (s && s.share !== null ? `${intl.formatNumber(s.share, { style: "percent", maximumFractionDigits: 0 })} · ${t("challenge.of", { n: s.n, of: s.of })}` : t("challenge.nothing")),
+    // In a narrow column the line breaks between the percentage and "330 of 462", not inside it.
+    share: (s: Share | null | undefined): ReactNode =>
+      s && s.share !== null ? (
+        <>
+          <span className="chal-figures__part">{`${intl.formatNumber(s.share, { style: "percent", maximumFractionDigits: 0 })} ·`}</span> <span className="chal-figures__part">{t("challenge.of", { n: s.n, of: s.of })}</span>
+        </>
+      ) : (
+        t("challenge.nothing")
+      ),
     count: (c: CountSummary) => (c.asked ? t("challenge.of", { n: c.correct, of: c.asked }) : t("challenge.nothing")),
     ms: (v: number | null | undefined) => (v === null || v === undefined ? "–" : t("result.ms", { n: Math.round(v) })),
   };
@@ -101,7 +109,7 @@ type Row = [label: string, now: ReactNode, before?: ReactNode];
 function Figures({ rows, compared, caption }: { rows: Row[]; compared: boolean; caption: string }) {
   const t = useT();
   return (
-    <table className="emb-table chal-figures">
+    <table className={compared ? "emb-table chal-figures is-compared" : "emb-table chal-figures"}>
       <caption className="emb-vh">{caption}</caption>
       <thead className={compared ? undefined : "emb-vh"}>
         <tr>
@@ -175,32 +183,14 @@ function Sprints({ ride }: { ride: RideRecord }) {
   const f = useFormat();
   const { locale } = usePrefs();
   return (
-    <div className="chal-scroll" role="region" tabIndex={0} aria-label={t("challenge.measure.sprints")}>
-      <table className="emb-table">
-        <thead>
-          <tr>
-            {(["sprint", "counted", "right", "answer", "time"] as const).map((k) => (
-              <th key={k} scope="col">
-                {t(`challenge.sprint.${k}` as MessageId)}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {ride.sprints.map((x) => (
-            <tr key={x.n}>
-              <th scope="row" className="emb-tnum">
-                {f.num(x.n)}
-              </th>
-              <td>{localText(THING_NAMES[x.object]!, locale)}</td>
-              <td className="emb-tnum">{f.num(x.correct)}</td>
-              <td className="emb-tnum">{x.answer === null ? t("challenge.sprint.none") : f.num(x.answer)}</td>
-              <td className="emb-tnum">{x.answer_ms === null ? "–" : t("challenge.seconds", { n: Math.round(x.answer_ms / 100) / 10 })}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <StackTable
+      caption={t("challenge.measure.sprints")}
+      head={(["sprint", "counted", "right", "answer", "time"] as const).map((k) => t(`challenge.sprint.${k}` as MessageId))}
+      rows={ride.sprints.map((x) => ({
+        key: x.n,
+        cells: [f.num(x.n), localText(THING_NAMES[x.object]!, locale), f.num(x.correct), x.answer === null ? t("challenge.sprint.none") : f.num(x.answer), x.answer_ms === null ? "–" : t("challenge.seconds", { n: Math.round(x.answer_ms / 100) / 10 })],
+      }))}
+    />
   );
 }
 
@@ -235,30 +225,13 @@ function Eyes({ eye, before }: { eye: EyeSummary; before: EyeSummary | null }) {
 function Gaze({ parts }: { parts: NonNullable<EyeSummary["parts"]> }) {
   const t = useT();
   const f = useFormat();
-  const cell = (g: GazeSplit | null, k: "left" | "middle" | "right") => <td className="emb-tnum">{g ? f.pct(g[k]) : t("challenge.eyes.notMeasured")}</td>;
+  const cell = (g: GazeSplit | null, k: "left" | "middle" | "right") => (g ? f.pct(g[k]) : t("challenge.eyes.notMeasured"));
   return (
-    <div className="chal-scroll" role="region" tabIndex={0} aria-label={t("challenge.eyes.where")}>
-      <table className="emb-table">
-        <caption className="chal-caption">{t("challenge.eyes.where")}</caption>
-        <thead>
-          <tr>
-            <th scope="col">{t("challenge.eyes.part")}</th>
-            <th scope="col">{t("challenge.eyes.left")}</th>
-            <th scope="col">{t("challenge.eyes.middle")}</th>
-            <th scope="col">{t("challenge.eyes.right")}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {(["left", "right", "straight", "free", "counting"] as const).map((p) => (
-            <tr key={p}>
-              <th scope="row">{t(`challenge.eyes.part.${p}` as MessageId)}</th>
-              {cell(parts[p], "left")}
-              {cell(parts[p], "middle")}
-              {cell(parts[p], "right")}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <StackTable
+      caption={t("challenge.eyes.where")}
+      showCaption
+      head={[t("challenge.eyes.part"), t("challenge.eyes.left"), t("challenge.eyes.middle"), t("challenge.eyes.right")]}
+      rows={(["left", "right", "straight", "free", "counting"] as const).map((p) => ({ key: p, cells: [t(`challenge.eyes.part.${p}` as MessageId), cell(parts[p], "left"), cell(parts[p], "middle"), cell(parts[p], "right")] }))}
+    />
   );
 }
