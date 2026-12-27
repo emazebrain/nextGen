@@ -19,7 +19,7 @@ import { LoadError } from "../../shared.tsx";
 import { BackLink, NoticeBar, useFlash, type Notice } from "../common.tsx";
 import { DraftActions, RuleState } from "./rule-draft.tsx";
 import { sameBody, useRuleForm } from "./rules.tsx";
-import { clock } from "./shared.tsx";
+import { StackTable, clock } from "./shared.tsx";
 
 const ID = "rider-on-a-storm";
 const TIME: NumberSetting[] = ["game_s", "free_ride_s", "sprint_s", "pit_s"];
@@ -106,38 +106,23 @@ function SettingsForm({ rule, rules, onNotice }: { rule: SubjectRules; rules: Cl
         <Card>
           <h2 className="app-cardtitle">{t("rider.part.speed")}</h2>
           <div className="chal-fields">{SPEED.map(number)}</div>
-          <div className="chal-scroll" role="region" tabIndex={0} aria-label={t("rider.obstacles")}>
-            <table className="emb-table chal-obstacles">
-              <caption className="emb-vh">{t("rider.obstacles")}</caption>
-              <thead>
-                <tr>
-                  <th scope="col">{t("rider.obstacles")}</th>
-                  <th scope="col">{t("rider.obstacle.used")}</th>
-                  <th scope="col">{t("rider.obstacle.loss")}</th>
-                  <th scope="col">{t("rider.obstacle.pack")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {OBSTACLES.map((o) => {
-                  const name = t(`rider.obstacle.${o}` as MessageId), bad = !!errorOf(`speed_loss.${o}`);
-                  return (
-                    <tr key={o}>
-                      <th scope="row">{name}</th>
-                      <td>
-                        <input type="checkbox" aria-label={`${name}: ${t("rider.obstacle.used")}`} checked={s.obstacles[o]} onChange={(e) => set({ obstacles: { ...s.obstacles, [o]: e.target.checked } })} />
-                      </td>
-                      <td>
-                        <BareNumber label={`${name}: ${t("rider.obstacle.loss")}`} value={s.speed_loss[o]} min={SPEED_LOSS_LIMIT[0]} max={SPEED_LOSS_LIMIT[1]} invalid={bad} onChange={(v) => set({ speed_loss: { ...s.speed_loss, [o]: v } })} />
-                      </td>
-                      <td>
-                        <input type="checkbox" aria-label={`${name}: ${t("rider.obstacle.pack")}`} checked={s.pack_protects[o]} onChange={(e) => set({ pack_protects: { ...s.pack_protects, [o]: e.target.checked } })} />
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <StackTable
+            className="chal-obstacles"
+            caption={t("rider.obstacles")}
+            head={[t("rider.obstacles"), t("rider.obstacle.used"), t("rider.obstacle.loss"), t("rider.obstacle.pack")]}
+            rows={OBSTACLES.map((o) => {
+              const name = t(`rider.obstacle.${o}` as MessageId);
+              return {
+                key: o,
+                cells: [
+                  name,
+                  <input type="checkbox" aria-label={`${name}: ${t("rider.obstacle.used")}`} checked={s.obstacles[o]} onChange={(e) => set({ obstacles: { ...s.obstacles, [o]: e.target.checked } })} />,
+                  <BareNumber label={`${name}: ${t("rider.obstacle.loss")}`} value={s.speed_loss[o]} min={SPEED_LOSS_LIMIT[0]} max={SPEED_LOSS_LIMIT[1]} invalid={!!errorOf(`speed_loss.${o}`)} onChange={(v) => set({ speed_loss: { ...s.speed_loss, [o]: v } })} />,
+                  <input type="checkbox" aria-label={`${name}: ${t("rider.obstacle.pack")}`} checked={s.pack_protects[o]} onChange={(e) => set({ pack_protects: { ...s.pack_protects, [o]: e.target.checked } })} />,
+                ],
+              };
+            })}
+          />
           <div className="chal-choices">{tick("narrow_way_past")}</div>
         </Card>
         <Card>
@@ -219,24 +204,24 @@ function SprintFields({ s, i, sound, errors, onChange, onRemove }: { s: RiderSet
   const row = s.sprints[i]!, n = i + 1;
   const name = (x: Thing) => localText(THING_NAMES[x]!, locale);
   const facts = sound ? sprintFacts(s, i) : null;
-  const quarter = (k: "objects" | "decoys") => (
-    <tr>
-      <th scope="row">{t(`rider.${k}` as MessageId)}</th>
-      {QUARTERS.map((qr, j) => (
-        <td key={qr}>
-          <BareNumber
-            label={t("rider.quarterOf", { what: t(`rider.${k}` as MessageId), quarter: t(`rider.quarter.${qr}` as MessageId), sprint: n })}
-            value={row[k][j]!}
-            min={0}
-            max={30}
-            invalid={!Number.isInteger(row[k][j])}
-            onChange={(v) => onChange({ ...row, [k]: row[k].map((x, m) => (m === j ? v : x)) as PerQuarter })}
-          />
-        </td>
-      ))}
-      <td className="emb-tnum is-numeric">{facts ? (k === "objects" ? facts.objects : facts.distractors) : "–"}</td>
-    </tr>
-  );
+  const quarter = (k: "objects" | "decoys") => ({
+    key: k,
+    cells: [
+      t(`rider.${k}` as MessageId),
+      ...QUARTERS.map((qr, j) => (
+        <BareNumber
+          key={qr}
+          label={t("rider.quarterOf", { what: t(`rider.${k}` as MessageId), quarter: t(`rider.quarter.${qr}` as MessageId), sprint: n })}
+          value={row[k][j]!}
+          min={0}
+          max={30}
+          invalid={!Number.isInteger(row[k][j])}
+          onChange={(v) => onChange({ ...row, [k]: row[k].map((x, m) => (m === j ? v : x)) as PerQuarter })}
+        />
+      )),
+      facts ? (k === "objects" ? facts.objects : facts.distractors) : "–",
+    ],
+  });
   return (
     <section className="chal-sprint" aria-labelledby={`${id}-t`}>
       <div className="chal-sprint__head">
@@ -276,27 +261,7 @@ function SprintFields({ s, i, sound, errors, onChange, onRemove }: { s: RiderSet
           </SelectField>
         ))}
       </div>
-      <div className="chal-scroll" role="region" tabIndex={0} aria-label={t("rider.quarters", { n })}>
-        <table className="emb-table chal-quarters">
-          <thead>
-            <tr>
-              <td />
-              {QUARTERS.map((qr) => (
-                <th key={qr} scope="col">
-                  {t(`rider.quarter.${qr}` as MessageId)}
-                </th>
-              ))}
-              <th scope="col" className="is-numeric">
-                {t("rider.total")}
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {quarter("objects")}
-            {quarter("decoys")}
-          </tbody>
-        </table>
-      </div>
+      <StackTable className="chal-quarters" caption={t("rider.quarters", { n })} head={["", ...QUARTERS.map((qr) => t(`rider.quarter.${qr}` as MessageId)), t("rider.total")]} rows={[quarter("objects"), quarter("decoys")]} />
       {facts && facts.object_every_s !== null && (
         <p className="app-muted">{t("rider.facts", { share: Math.round(facts.share), every: Math.round(facts.object_every_s * 10) / 10, used: facts.objects + facts.distractors, slots: slotsPerSprint(s) })}</p>
       )}

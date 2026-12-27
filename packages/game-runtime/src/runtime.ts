@@ -642,9 +642,9 @@ function css(v: { hc: boolean; timer: TimerColours; hudBg: string; hudFg: string
   .glow.on{animation:glow .3s ease-out}
   @keyframes glow{0%{box-shadow:inset 0 0 60px 20px color-mix(in srgb, ${v.hudWarning} 30%, transparent)}100%{box-shadow:inset 0 0 0 0 transparent}}
   .freeze{position:fixed;inset:0;z-index:5}
-  .overlay{position:fixed;inset:0;z-index:10;display:grid;place-items:center;padding:24px;background:rgb(0 0 0 / .35)}
+  .overlay{position:fixed;inset:0;z-index:10;display:grid;grid-template-columns:minmax(0,1fr);overflow:auto;padding:24px;background:rgb(0 0 0 / .35)}
   .overlay[hidden]{display:none}
-  .card{display:grid;justify-items:center;gap:16px;max-width:560px;width:100%;padding:36px 32px;border-radius:24px;background:${v.surface};color:${v.ink};text-align:center;box-shadow:0 20px 50px rgb(0 0 0 / .25)}
+  .card{display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;gap:16px;margin:auto;max-width:560px;width:100%;padding:36px 32px;border-radius:24px;background:${v.surface};color:${v.ink};text-align:center;box-shadow:0 20px 50px rgb(0 0 0 / .25)}
   .card h1{margin:0;font-size:40px;line-height:1.15}
   .card .lead{margin:0;font-size:26px;line-height:1.35}
   .card .sub{margin:0;font-size:20px;opacity:.85}
@@ -660,6 +660,16 @@ function css(v: { hc: boolean; timer: TimerColours; hudBg: string; hudFg: string
   .star{width:64px;height:64px}
   .star svg{width:100%;height:100%;fill:rgb(0 0 0 / .12)}
   .star.on svg{fill:#F5C431;stroke:${v.ink};stroke-width:.6}
+  /* Phones, upright or on their side: the whole card and its button fit. What still doesn't fit scrolls. */
+  @media (max-width:480px),(max-height:480px){
+    .overlay{padding:12px}
+    .card{gap:10px;padding:20px 18px}
+    .card h1{font-size:28px}
+    .card .lead{font-size:19px}
+    .card .sub{font-size:16px}
+    .big{min-height:60px;min-width:min(200px,100%);padding:0 24px;font-size:24px}
+    .star{width:48px;height:48px}
+  }
   button:focus-visible{outline:4px solid ${v.hudWarning};outline-offset:3px}
   `;
 }

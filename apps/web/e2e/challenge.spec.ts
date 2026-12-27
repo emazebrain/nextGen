@@ -4,7 +4,7 @@
  */
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
-import { axe, enrol, shot } from "./helpers.ts";
+import { axe, enrol, fits, shot } from "./helpers.ts";
 
 test.describe.configure({ mode: "serial", timeout: 300_000 });
 
@@ -40,12 +40,15 @@ test("settings, a ride with the camera, and its results", async ({ page }) => {
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Challenge Games" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Challenge Games" })).toBeVisible();
   await axe(page, "challenge games");
+  await fits(page, "challenge games");
   await page.getByRole("link", { name: "Clinical Rules" }).click();
   await expect(page.getByRole("heading", { name: "Who approves" })).toBeVisible();
   await axe(page, "clinical rules");
+  await fits(page, "clinical rules");
   await page.getByRole("link", { name: "Open settings" }).click();
   await expect(page.getByText("Everything fits")).toBeVisible();
   await axe(page, "ride settings");
+  await fits(page, "ride settings");
   await shot(page, "90-ride-settings");
   await page.getByRole("spinbutton", { name: /Ride without counting/ }).fill("60");
   await expect(page.getByText(/Only 3 full sprints fit/)).toBeVisible();
@@ -95,6 +98,26 @@ test("settings, a ride with the camera, and its results", async ({ page }) => {
   await expect(page.getByText(/Do not use these numbers for decisions/)).toBeVisible();
   await axe(page, "ride results");
   await page.screenshot({ path: "test-results/screens/93-ride-results.png", fullPage: true });
+
+  // A second ride with the longest numbers, shown beside the first: three columns, in both languages.
+  const { sets } = await (await page.request.get("/v1/admin/challenge/sets")).json();
+  const first = sets.find((x: { results: unknown[] }) => x.results.length), done1 = first.results[0];
+  const again = { set: crypto.randomUUID().replace(/^(.{14})4/, "$17"), ride: crypto.randomUUID().replace(/^(.{14})4/, "$17") };
+  const headers = { origin: new URL(page.url()).origin };
+  const ride = { ...done1.metrics.ride, tokens_total: 1330, tokens: [{ part: "left", side: "left", sprint: 1, in_reach: 1462, collected: 1330 }] };
+  expect((await page.request.post("/v1/admin/challenge/sets", { data: { id: again.set, demo_patient: 1, use_draft: true }, headers })).status()).toBe(201);
+  expect((await page.request.post("/v1/admin/challenge/results", { data: { session_id: again.ride, set_id: again.set, game_id: "rider-on-a-storm", game_version: done1.game_version, status: "completed", metrics: { ...done1.metrics, ride }, eye: done1.eye }, headers })).status()).toBe(201);
+  await page.goto(`/admin/challenge/sets/${again.set}`);
+  await expect(page.getByRole("columnheader", { name: "Ride before" }).first()).toBeVisible();
+  await fits(page, "results of two rides");
+  await page.evaluate(() => localStorage.setItem("emb.locale", "he"));
+  await page.reload();
+  await expect(page.locator("html[dir=rtl] .chal-figures").first()).toBeVisible();
+  await fits(page, "results of two rides, in Hebrew");
+  await page.goto("/admin/challenge/rules/rider-on-a-storm");
+  await expect(page.locator(".chal-quarters").first()).toBeVisible();
+  await fits(page, "ride settings, in Hebrew");
+  await axe(page, "ride settings, in Hebrew");
   // Nothing about the ride or the camera goes anywhere but our own server.
   expect(outside).toEqual([]);
 });

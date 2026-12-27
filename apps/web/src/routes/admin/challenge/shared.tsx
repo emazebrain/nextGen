@@ -1,4 +1,5 @@
 /** Pieces the Challenge Games screens share. */
+import type { ReactNode } from "react";
 import { useIntl } from "react-intl";
 import { useLocation } from "react-router";
 import { Chip, TabNav } from "@emb/ui";
@@ -36,3 +37,47 @@ export function useWhen() {
   return (iso: string) => intl.formatDate(new Date(iso), { dateStyle: "medium", timeStyle: "short" });
 }
 export const subjectName = (s: Subject): MessageId => `challenge.subject.${s}` as MessageId;
+
+/**
+ * A table that never runs past its card. Where the card is too narrow for the columns, every row becomes a small block
+ * with the column's name beside or above each value (app.css). The roles are written out because some browsers forget
+ * that it is a table once its layout changes.
+ */
+export function StackTable({ caption, showCaption = false, head, rows, className = "" }: { caption: string; showCaption?: boolean; head: string[]; rows: Array<{ key: string | number; cells: ReactNode[] }>; className?: string }) {
+  return (
+    <div className="chal-tablebox">
+      <table role="table" className={`emb-table chal-table ${className}`}>
+        <caption className={showCaption ? "chal-caption" : "emb-vh"}>{caption}</caption>
+        <thead role="rowgroup">
+          <tr role="row">
+            {head.map((h, i) => (
+              <th key={i} role="columnheader" scope="col">
+                {h}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody role="rowgroup">
+          {rows.map(({ key, cells: [first, ...rest] }) => (
+            <tr key={key} role="row">
+              <th role="rowheader" scope="row">
+                <span className="chal-table__label" aria-hidden="true">
+                  {head[0]}
+                </span>
+                {first}
+              </th>
+              {rest.map((c, i) => (
+                <td key={i} role="cell">
+                  <span className="chal-table__label" aria-hidden="true">
+                    {head[i + 1]}
+                  </span>
+                  <span>{c}</span>
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}

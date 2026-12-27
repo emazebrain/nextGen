@@ -5528,7 +5528,7 @@ a.gamecard:hover {
 }
 @media (min-width: 720px) {
   .chal-measures {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .chal-measures > legend {
     margin-block-end: var(--space-3);
@@ -5561,7 +5561,7 @@ a.gamecard:hover {
 }
 .chal-fields {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
   gap: var(--space-4);
   /* Labels and hints differ in length; the boxes still line up. */
   align-items: end;
@@ -5571,10 +5571,7 @@ a.gamecard:hover {
   gap: var(--space-3);
 }
 .chal-fields + .chal-choices,
-.chal-scroll + .chal-choices {
-  margin-block-start: var(--space-6);
-}
-.chal-obstacles {
+.chal-tablebox + .chal-choices {
   margin-block-start: var(--space-6);
 }
 .chal-obstacles input[type="checkbox"] {
@@ -5597,12 +5594,93 @@ a.gamecard:hover {
   justify-content: space-between;
   min-block-size: var(--target-min);
 }
-.chal-scroll {
-  overflow-x: auto;
+/* A table follows the width of its card, not of the screen: the same card is narrow on a phone and beside a menu. */
+.chal-tablebox {
+  container-type: inline-size;
 }
-.chal-quarters td,
-.chal-quarters th {
-  padding-inline: var(--space-1);
+.chal-fields + .chal-tablebox {
+  margin-block-start: var(--space-3);
+}
+.chal-table :is(th, td) {
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+.chal-table__label {
+  display: none;
+}
+.chal-quarters :is(thead, tbody) :is(th, td) {
+  padding-inline: var(--space-2);
+}
+@container (max-width: 36rem) {
+  .chal-table,
+  .chal-table :is(caption, tbody) {
+    display: block;
+  }
+  .chal-table thead {
+    display: none;
+  }
+  .chal-table tbody tr {
+    display: grid;
+    gap: var(--space-2);
+    padding-block: var(--space-3);
+    border-block-end: 1px solid var(--border-decorative);
+  }
+  .chal-table tbody tr:last-child {
+    border-block-end: 0;
+  }
+  .chal-table tbody tr > :is(th, td) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    min-inline-size: 0;
+    padding: 0;
+    border: 0;
+  }
+  .chal-table tbody th {
+    justify-content: start;
+    font-weight: 600;
+  }
+  .chal-table tbody td > :last-child {
+    min-inline-size: 0;
+    text-align: end;
+  }
+  .chal-table__label {
+    display: block;
+    min-inline-size: 0;
+    color: var(--text-secondary);
+    font-weight: 400;
+  }
+  .chal-table tbody th > .chal-table__label {
+    font-weight: 600;
+  }
+  .chal-obstacles tbody th > .chal-table__label,
+  .chal-quarters tbody th > .chal-table__label {
+    display: none;
+  }
+  .chal-obstacles tbody td > :last-child {
+    flex: none;
+  }
+  /* The four quarters sit where they are on the screen: left stays left in every language. */
+  .chal-quarters tbody tr {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--space-4);
+    direction: ltr;
+  }
+  .chal-quarters tbody :is(th, td:last-child) {
+    grid-column: 1 / -1;
+  }
+  .chal-quarters tbody :is(th, td) {
+    direction: inherit;
+  }
+  :root[dir="rtl"] .chal-quarters tbody :is(th, td) {
+    direction: rtl;
+  }
+  .chal-quarters tbody td:not(:last-child) {
+    flex-direction: column;
+    align-items: start;
+    gap: var(--space-1);
+  }
 }
 .chal-issues {
   display: grid;
@@ -5653,9 +5731,26 @@ a.gamecard:hover {
 .chal-figures th[scope="row"] {
   font-weight: 400;
 }
+/* Fixed columns: long numbers go to a second line instead of pushing the last column out of the card. */
+.chal-figures {
+  table-layout: fixed;
+}
+.chal-figures :is(thead, tbody) :is(th, td) {
+  white-space: normal;
+  overflow-wrap: break-word;
+  padding-inline: 0 var(--space-3);
+}
+.chal-figures :is(thead, tbody) :is(th, td):last-child {
+  padding-inline-end: 0;
+}
+.chal-figures__part {
+  display: inline-block;
+}
+.chal-figures.is-compared th:first-child {
+  inline-size: 38%;
+}
 .chal-figures td {
   font-weight: 600;
-  white-space: nowrap;
 }
 .chal-figures td.app-muted {
   font-weight: 400;

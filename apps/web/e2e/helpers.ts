@@ -46,3 +46,45 @@ export async function enrol(page: Page, email: string): Promise<{ secret: string
   await expect(page).toHaveURL(/\/today$/);
   return { secret, at };
 }
+
+/** Phone, large phone on its side, tablet upright and on its side, laptop. */
+const SCREENS = [[320, 640], [390, 844], [844, 390], [768, 1024], [1180, 820], [1280, 800]] as const;
+
+/** Text, fields and tables stay inside the box around them, and nothing needs sideways scrolling, on every kind of screen. */
+export async function fits(page: Page, label: string) {
+  const was = page.viewportSize()!;
+  const wrong: string[] = [];
+  for (const [width, height] of SCREENS) {
+    await page.setViewportSize({ width, height });
+    await page.waitForTimeout(150); // the layout follows the new width
+    const found = await page.evaluate(() => {
+      const out = new Set<string>(), wide = document.documentElement.clientWidth;
+      for (const d of document.querySelectorAll("details")) d.open = true;
+      const painted = (s: CSSStyleDeclaration) => parseFloat(s.borderInlineStartWidth) > 0 || !["rgba(0, 0, 0, 0)", "transparent"].includes(s.backgroundColor);
+      const texts = document.createTreeWalker(document.querySelector("main")!, NodeFilter.SHOW_TEXT);
+      const range = document.createRange();
+      for (let n = texts.nextNode(); n; n = texts.nextNode()) {
+        const say = n.nodeValue!.trim().slice(0, 40), from = n.parentElement!;
+        if (!say || from.closest("option, .emb-vh") || !from.checkVisibility()) continue;
+        range.selectNodeContents(n);
+        const { left, right, width: w } = range.getBoundingClientRect();
+        if (w < 1) continue;
+        if (left < -1 || right > wide + 1) out.add(`"${say}" is off the screen`);
+        for (let box: HTMLElement | null = from; box && box !== document.body; box = box.parentElement) {
+          const s = getComputedStyle(box), b = box.getBoundingClientRect();
+          if (s.display === "inline") continue;
+          if ((painted(s) || s.overflowX !== "visible") && (left < b.left - 1 || right > b.right + 1)) out.add(`"${say}" runs out of ${box.className || box.tagName}`);
+        }
+      }
+      for (const e of document.querySelectorAll<HTMLElement>("main .emb-card :is(input:not([type=checkbox], [type=radio]), select, button, table, th, td)")) {
+        const card = e.closest(".emb-card")!, s = getComputedStyle(card), c = card.getBoundingClientRect(), b = e.getBoundingClientRect();
+        if (e.checkVisibility() && b.width > 1 && (b.left < c.left + parseFloat(s.paddingLeft) - 1 || b.right > c.right - parseFloat(s.paddingRight) + 1)) out.add(`${e.tagName} "${(e.ariaLabel || e.textContent)!.trim().slice(0, 40)}" is past the edge of its card`);
+      }
+      if (document.documentElement.scrollWidth > wide + 1) out.add("the page is wider than the screen");
+      return [...out];
+    });
+    wrong.push(...found.map((f) => `${width}×${height}: ${f}`));
+  }
+  await page.setViewportSize(was);
+  expect(wrong, `text and boxes on ${label}`).toEqual([]);
+}
