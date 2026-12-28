@@ -102,6 +102,9 @@ importers:
       '@emb/game-coming-closer':
         specifier: workspace:*
         version: link:../../games/coming-closer
+      '@emb/game-crowded-sky':
+        specifier: workspace:*
+        version: link:../../games/crowded-sky
       '@emb/game-down-they-go':
         specifier: workspace:*
         version: link:../../games/down-they-go
@@ -126,6 +129,9 @@ importers:
       '@emb/game-rider-on-a-storm':
         specifier: workspace:*
         version: link:../../games/rider-on-a-storm
+      '@emb/game-right-on-time':
+        specifier: workspace:*
+        version: link:../../games/right-on-time
       '@emb/game-rock-or-rocket':
         specifier: workspace:*
         version: link:../../games/rock-or-rocket
@@ -135,6 +141,15 @@ importers:
       '@emb/game-sdk':
         specifier: workspace:*
         version: link:../../packages/game-sdk
+      '@emb/game-signal-keeper':
+        specifier: workspace:*
+        version: link:../../games/signal-keeper
+      '@emb/game-star-route':
+        specifier: workspace:*
+        version: link:../../games/star-route
+      '@emb/game-switch-station':
+        specifier: workspace:*
+        version: link:../../games/switch-station
       '@emb/game-tunnel-rush':
         specifier: workspace:*
         version: link:../../games/tunnel-rush
@@ -330,6 +345,19 @@ importers:
         specifier: ^3.2.0
         version: 3.2.7(@types/node@22.20.5)(jsdom@26.1.0)(terser@5.51.2)(yaml@2.9.1)
 
+  games/crowded-sky:
+    dependencies:
+      '@emb/game-sdk':
+        specifier: workspace:*
+        version: link:../../packages/game-sdk
+    devDependencies:
+      typescript:
+        specifier: ^5.8.0
+        version: 5.9.3
+      vitest:
+        specifier: ^3.2.0
+        version: 3.2.7(@types/node@22.20.5)(jsdom@26.1.0)(terser@5.51.2)(yaml@2.9.1)
+
   games/down-they-go:
     dependencies:
       '@emb/game-sdk':
@@ -464,6 +492,19 @@ importers:
         specifier: ^3.2.0
         version: 3.2.7(@types/node@22.20.5)(jsdom@26.1.0)(terser@5.51.2)(yaml@2.9.1)
 
+  games/right-on-time:
+    dependencies:
+      '@emb/game-sdk':
+        specifier: workspace:*
+        version: link:../../packages/game-sdk
+    devDependencies:
+      typescript:
+        specifier: ^5.8.0
+        version: 5.9.3
+      vitest:
+        specifier: ^3.2.0
+        version: 3.2.7(@types/node@22.20.5)(jsdom@26.1.0)(terser@5.51.2)(yaml@2.9.1)
+
   games/rock-or-rocket:
     dependencies:
       '@emb/game-sdk':
@@ -476,6 +517,45 @@ importers:
       '@types/three':
         specifier: 0.170.0
         version: 0.170.0
+      typescript:
+        specifier: ^5.8.0
+        version: 5.9.3
+      vitest:
+        specifier: ^3.2.0
+        version: 3.2.7(@types/node@22.20.5)(jsdom@26.1.0)(terser@5.51.2)(yaml@2.9.1)
+
+  games/signal-keeper:
+    dependencies:
+      '@emb/game-sdk':
+        specifier: workspace:*
+        version: link:../../packages/game-sdk
+    devDependencies:
+      typescript:
+        specifier: ^5.8.0
+        version: 5.9.3
+      vitest:
+        specifier: ^3.2.0
+        version: 3.2.7(@types/node@22.20.5)(jsdom@26.1.0)(terser@5.51.2)(yaml@2.9.1)
+
+  games/star-route:
+    dependencies:
+      '@emb/game-sdk':
+        specifier: workspace:*
+        version: link:../../packages/game-sdk
+    devDependencies:
+      typescript:
+        specifier: ^5.8.0
+        version: 5.9.3
+      vitest:
+        specifier: ^3.2.0
+        version: 3.2.7(@types/node@22.20.5)(jsdom@26.1.0)(terser@5.51.2)(yaml@2.9.1)
+
+  games/switch-station:
+    dependencies:
+      '@emb/game-sdk':
+        specifier: workspace:*
+        version: link:../../packages/game-sdk
+    devDependencies:
       typescript:
         specifier: ^5.8.0
         version: 5.9.3
@@ -523,12 +603,27 @@ importers:
 
   packages/challenge:
     dependencies:
+      '@emb/game-crowded-sky':
+        specifier: workspace:*
+        version: link:../../games/crowded-sky
       '@emb/game-rider-on-a-storm':
         specifier: workspace:*
         version: link:../../games/rider-on-a-storm
+      '@emb/game-right-on-time':
+        specifier: workspace:*
+        version: link:../../games/right-on-time
       '@emb/game-rock-or-rocket':
         specifier: workspace:*
         version: link:../../games/rock-or-rocket
+      '@emb/game-signal-keeper':
+        specifier: workspace:*
+        version: link:../../games/signal-keeper
+      '@emb/game-star-route':
+        specifier: workspace:*
+        version: link:../../games/star-route
+      '@emb/game-switch-station':
+        specifier: workspace:*
+        version: link:../../games/switch-station
     devDependencies:
       typescript:
         specifier: ^5.8.0
@@ -586,6 +681,9 @@ importers:
       '@emb/game-coming-closer':
         specifier: workspace:*
         version: link:../../games/coming-closer
+      '@emb/game-crowded-sky':
+        specifier: workspace:*
+        version: link:../../games/crowded-sky
       '@emb/game-down-they-go':
         specifier: workspace:*
         version: link:../../games/down-they-go
@@ -610,12 +708,24 @@ importers:
       '@emb/game-rider-on-a-storm':
         specifier: workspace:*
         version: link:../../games/rider-on-a-storm
+      '@emb/game-right-on-time':
+        specifier: workspace:*
+        version: link:../../games/right-on-time
       '@emb/game-rock-or-rocket':
         specifier: workspace:*
         version: link:../../games/rock-or-rocket
       '@emb/game-sdk':
         specifier: workspace:*
         version: link:../game-sdk
+      '@emb/game-signal-keeper':
+        specifier: workspace:*
+        version: link:../../games/signal-keeper
+      '@emb/game-star-route':
+        specifier: workspace:*
+        version: link:../../games/star-route
+      '@emb/game-switch-station':
+        specifier: workspace:*
+        version: link:../../games/switch-station
       '@emb/game-tunnel-rush':
         specifier: workspace:*
         version: link:../../games/tunnel-rush

@@ -3,6 +3,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { PlayedRules, RuleIssue, Subject } from "@emb/challenge";
 import type { RideRecord } from "@emb/game-rider-on-a-storm/report";
 import type { RockRecord } from "@emb/game-rock-or-rocket/report";
+import type { SignalRecord } from "@emb/game-signal-keeper/report";
+import type { SwitchRecord } from "@emb/game-switch-station/report";
+import type { CrowdedRecord } from "@emb/game-crowded-sky/report";
+import type { OnTimeRecord } from "@emb/game-right-on-time/report";
+import type { StarRecord } from "@emb/game-star-route/report";
 import type { About } from "../challenge/about.ts";
 import type { EyeSummary } from "../challenge/eye/analysis.ts";
 import { apiGet, apiSend } from "./http.ts";
@@ -34,7 +39,7 @@ export interface ChallengeResult {
   game_version: string;
   status: "completed" | "aborted";
   recorded_at: string;
-  metrics: { ride?: RideRecord; rock?: RockRecord; about?: About };
+  metrics: { ride?: RideRecord; rock?: RockRecord; signal?: SignalRecord; switch?: SwitchRecord; crowded?: CrowdedRecord; ontime?: OnTimeRecord; star?: StarRecord; about?: About };
   eye: EyeSummary | null;
 }
 export interface ChallengeSet {

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { Run } from "../src/engine.ts";
 import { gameOrder, mainEnds, practiceOrder, quarterOf, rocksBetween, sideOf, type Planned } from "../src/order.ts";
-import { chanceGap, outcomeOf, passed, summarise, type ObjectRecord, type RockRecord } from "../src/report.ts";
+import { chanceGap } from "@emb/game-sdk/stats";
+import { outcomeOf, passed, summarise, type ObjectRecord, type RockRecord } from "../src/report.ts";
 import { DEFAULT_SETTINGS as S, MIX_B, checkSettings, gameFacts, rockSettings, type RockSettings } from "../src/settings.ts";
 
 const B: RockSettings = { ...S, ...MIX_B };

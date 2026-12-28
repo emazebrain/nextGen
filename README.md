@@ -19,8 +19,13 @@ A rebuild of eMazeBrain: a platform where pediatric therapists run multi-week pr
 | `packages/challenge` | Challenge Games: which games are in the set, the clinical rules and their starting values, and what may be compared (ADR 0047) |
 | `packages/contracts` | Request and response types shared by the API and the app |
 | `games/catch-me-if-you-can` | The first game rebuilt on the SDK, with warm and cold palettes |
-| `games/rider-on-a-storm` | The first Challenge Game: a 3D ride in space. Not in the library; platform admins only for now. Eye movement during the ride is read by the app (`apps/web/src/challenge/eye`, ADR 0048) |
+| `games/rider-on-a-storm` | The first Challenge Game: a 3D ride in space. Not in the library; platform admins only for now. Eye movement during the ride is read by the app (`apps/web/src/challenge/eye`, ADR 0048), also for the short games (ADR 0056) |
 | `games/rock-or-rocket` | The second Challenge Game: press for rocks, hold back for rescue rockets (ADR 0050). Outside the set until the clinical lead adds it |
+| `games/signal-keeper` | A Challenge Game: repeat the order in which stars light up (ADR 0051). Outside the set until the clinical lead adds it |
+| `games/switch-station` | A Challenge Game: sort boxes by a rule that keeps changing (ADR 0052). Outside the set until the clinical lead adds it |
+| `games/crowded-sky` | A Challenge Game: find targets among look-alikes, then follow a changing sign (ADR 0053). Outside the set until the clinical lead adds it |
+| `games/right-on-time` | A Challenge Game: stay on a moving line, then press at open gates and leave closed ones alone (ADR 0054). Outside the set until the clinical lead adds it |
+| `games/star-route` | A Challenge Game: mark fuel signs on charts, then find hidden fuel without going back to used stars (ADR 0055). Outside the set until the clinical lead adds it |
 | `spikes/*`, `games/tunnel-rush-spike` | Phase 0 technical tests (all passed) |
 | `docs/adr` | Architecture decision records 0001–0007 |
 

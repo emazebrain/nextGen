@@ -4,6 +4,16 @@ import * as rider from "@emb/game-rider-on-a-storm/manifest";
 import { riderSettings, sessionSeconds } from "@emb/game-rider-on-a-storm/settings";
 import * as rock from "@emb/game-rock-or-rocket/manifest";
 import { gameFacts, rockSettings } from "@emb/game-rock-or-rocket/settings";
+import * as signal from "@emb/game-signal-keeper/manifest";
+import { MAX_GAME_S as SIGNAL_S, signalSettings } from "@emb/game-signal-keeper/settings";
+import * as sort from "@emb/game-switch-station/manifest";
+import { gameFacts as switchFacts, switchSettings } from "@emb/game-switch-station/settings";
+import * as crowded from "@emb/game-crowded-sky/manifest";
+import { crowdedSettings, gameFacts as crowdedFacts } from "@emb/game-crowded-sky/settings";
+import * as ontime from "@emb/game-right-on-time/manifest";
+import { gameFacts as onTimeFacts, onTimeSettings } from "@emb/game-right-on-time/settings";
+import * as star from "@emb/game-star-route/manifest";
+import { MAX_GAME_S as STAR_S, starSettings } from "@emb/game-star-route/settings";
 import type { GameEntry } from "../games/registry.ts";
 
 export interface ChallengeEntry extends GameEntry {
@@ -34,8 +44,54 @@ export const CHALLENGE_ENTRIES: Record<ChallengeGameId, ChallengeEntry> = {
     loadFrame: () => import("@emb/game-runtime/frames/rock-or-rocket.js?raw").then((m) => m.default),
     seconds: (x) => gameFacts(rockSettings(x)).total_s,
     launch: (x, calm) => ({ duration_s: gameFacts(rockSettings(x)).total_s, [rock.SETTINGS_PARAM]: rockSettings(x), [rock.CALM_PARAM]: calm }),
+    // Its plan adds the camera once the tests on real devices are back (ADR 0056).
     eyes: false,
     about: true,
     words: "rock",
+  },
+  "signal-keeper": {
+    manifest: signal.manifest,
+    loadFrame: () => import("@emb/game-runtime/frames/signal-keeper.js?raw").then((m) => m.default),
+    seconds: () => SIGNAL_S,
+    launch: (x, calm) => ({ duration_s: SIGNAL_S, [signal.SETTINGS_PARAM]: signalSettings(x), [signal.CALM_PARAM]: calm }),
+    eyes: true,
+    about: true,
+    words: "signal",
+  },
+  "switch-station": {
+    manifest: sort.manifest,
+    loadFrame: () => import("@emb/game-runtime/frames/switch-station.js?raw").then((m) => m.default),
+    seconds: (x) => switchFacts(switchSettings(x)).total_s,
+    launch: (x, calm) => ({ duration_s: switchFacts(switchSettings(x)).total_s, [sort.SETTINGS_PARAM]: switchSettings(x), [sort.CALM_PARAM]: calm }),
+    eyes: true,
+    about: true,
+    words: "switch",
+  },
+  "crowded-sky": {
+    manifest: crowded.manifest,
+    loadFrame: () => import("@emb/game-runtime/frames/crowded-sky.js?raw").then((m) => m.default),
+    seconds: (x) => crowdedFacts(crowdedSettings(x)).total_s,
+    launch: (x, calm) => ({ duration_s: crowdedFacts(crowdedSettings(x)).total_s, [crowded.SETTINGS_PARAM]: crowdedSettings(x), [crowded.CALM_PARAM]: calm }),
+    eyes: true,
+    about: true,
+    words: "crowded",
+  },
+  "right-on-time": {
+    manifest: ontime.manifest,
+    loadFrame: () => import("@emb/game-runtime/frames/right-on-time.js?raw").then((m) => m.default),
+    seconds: (x) => onTimeFacts(onTimeSettings(x)).total_s,
+    launch: (x, calm) => ({ duration_s: onTimeFacts(onTimeSettings(x)).total_s, [ontime.SETTINGS_PARAM]: onTimeSettings(x), [ontime.CALM_PARAM]: calm }),
+    eyes: true,
+    about: true,
+    words: "ontime",
+  },
+  "star-route": {
+    manifest: star.manifest,
+    loadFrame: () => import("@emb/game-runtime/frames/star-route.js?raw").then((m) => m.default),
+    seconds: () => STAR_S,
+    launch: (x, calm) => ({ duration_s: STAR_S, [star.SETTINGS_PARAM]: starSettings(x), [star.CALM_PARAM]: calm }),
+    eyes: true,
+    about: true,
+    words: "star",
   },
 };

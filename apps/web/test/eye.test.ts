@@ -1,7 +1,8 @@
 /** Eye movement during a ride (ADR 0048), on made-up eyes: what is measured, and what must be called unmeasured. */
 import { describe, expect, it } from "vitest";
 import type { ScreenLog } from "@emb/game-rider-on-a-storm/report";
-import { ClockMatch, DEG_PER_EYE_WIDTH, DOTS, calibrate, readFace, readRide, type Calibration, type EyeSample } from "../src/challenge/eye/analysis.ts";
+import { EyeLogger, type EyeLog, type Seen } from "@emb/game-sdk/eyes";
+import { ClockMatch, DEG_PER_EYE_WIDTH, DOTS, calibrate, readFace, readGame, readRide, type Calibration, type EyeSample } from "../src/challenge/eye/analysis.ts";
 
 const SLOPE = 0.35; // gaze per screen width
 let noise = 7;
@@ -149,4 +150,134 @@ describe("one picture", () => {
   it("turning the head while looking at the same place roughly cancels out", () => {
     expect(13 / DEG_PER_EYE_WIDTH).toBeCloseTo(0.1, 5);
   });
+});
+
+// ------------------------------------------------------------------------------------------------ the short games (ADR 0056)
+/** Eyes at `where(t)` for `s` seconds of a game. */
+const eyes = (s: number, where: (t: number) => number, over: (t: number) => Partial<EyeSample> = () => ({}), hz = 20) => Array.from({ length: s * hz }, (_, i) => (i * 1000) / hz).map((t) => eye(t + SHIFT, where(t), over(t)));
+const EMPTY: EyeLog = { play: [], marks: [], items: [], searches: [], line: [] };
+
+describe("the game's log", () => {
+  const run = (rows: Array<[number, Seen | null | "cut"]>) => {
+    const l = new EyeLogger();
+    for (const [t, s] of rows) if (s === "cut") l.cut();
+    else l.add(t, s);
+    return l.log;
+  };
+  it("one span for as long as the same thing is there, up to the picture without it", () => {
+    const a: Seen = { as: "item", key: "1", x: 0.21234 }, b: Seen = { as: "item", key: "2", x: 0.8 };
+    expect(run([[0, { as: "mark", key: "" }], [16, { as: "mark", key: "" }], [32, a], [48, a], [64, b], [80, null]])).toEqual({
+      play: [{ from: 0, to: 80 }], marks: [{ from: 0, to: 32 }], items: [{ from: 32, to: 64, x: 0.212 }, { from: 64, to: 80, x: 0.8 }], searches: [], line: [],
+    });
+  });
+  it("a pause is not play, leaves out the thing it cut short, and keeps the search it interrupted in two parts", () => {
+    const s: Seen = { as: "search", key: "0" };
+    expect(run([[0, s], [100, s], [100, "cut"], [9000, s], [9100, s], [9116, { as: "item", key: "1", x: 0.2 }], [9200, "cut"]])).toMatchObject({
+      play: [{ from: 0, to: 100 }, { from: 9000, to: 9116 }], searches: [{ from: 0, to: 100 }, { from: 9000, to: 9116 }], items: [],
+    });
+  });
+  it("the line ten times a second", () => {
+    expect(run(Array.from({ length: 60 }, (_, i) => [i * 17, { as: "line", x: 0.5 }])).line).toHaveLength(10);
+  });
+});
+
+describe("stars that light up one by one", () => {
+  // Fourteen routes of five stars, one a second, each after a mark of 1.5 s. The third star is on the same side as the second.
+  const X = [0.2, 0.8, 0.75, 0.48, 0.2];
+  const signal: EyeLog = {
+    ...EMPTY,
+    play: [{ from: 0, to: 14 * 9000 }],
+    marks: Array.from({ length: 14 }, (_, k) => ({ from: k * 9000, to: k * 9000 + 1500 })),
+    items: Array.from({ length: 14 }, (_, k) => X.map((x, i) => ({ from: k * 9000 + 1500 + i * 1000, to: k * 9000 + 2500 + i * 1000, x }))).flat(),
+  };
+  const follow = (sides: Array<-1 | 1>) => (t: number) => {
+    const i = signal.items.find((s) => t >= s.from + 250 && t < s.to + 250);
+    return i && sides.includes(i.x < 0.5 ? -1 : 1) ? i.x : 0.5;
+  };
+  it("someone who watches them all, without the star that follows one on the same side and the one near the middle", () => {
+    const r = readGame(cal, eyes(126, follow([-1, 1])), signal, SHIFT);
+    expect(r).toMatchObject({ status: "measured", reason: null, facing: 1, parts: null, left: { shown: 28, not_measured: 0, looked: 28, by_chance: 0 }, right: { shown: 14, not_measured: 0, looked: 14, by_chance: 0 } });
+    expect(r).not.toHaveProperty("search");
+    expect(r).not.toHaveProperty("follow");
+  });
+  it("someone who watches one side only, and someone who looks at the middle", () => {
+    expect(readGame(cal, eyes(126, follow([1])), signal, SHIFT)).toMatchObject({ left: { looked: 0 }, right: { looked: 14 } });
+    expect(readGame(cal, eyes(126, () => 0.5), signal, SHIFT)).toMatchObject({ status: "measured", left: { looked: 0, by_chance: 0 }, right: { looked: 0, by_chance: 0 } });
+  });
+  it("needs ten clear pictures a second", () => {
+    expect(readGame(cal, eyes(126, follow([-1, 1]), undefined, 8), signal, SHIFT)).toMatchObject({ status: "partly", reason: "few_pictures", facing: 1, left: null, right: null });
+    expect(readGame(cal, eyes(126, follow([-1, 1]), (t) => ({ blink: t % 200 < 120 ? 0.9 : 0 })), signal, SHIFT)).toMatchObject({ reason: "few_pictures", left: null });
+  });
+});
+
+describe("where the eyes spend time during a search", () => {
+  const sky: EyeLog = {
+    ...EMPTY,
+    play: [{ from: 0, to: 99_000 }],
+    marks: Array.from({ length: 6 }, (_, k) => ({ from: k * 16_500, to: k * 16_500 + 1500 })),
+    searches: Array.from({ length: 6 }, (_, k) => ({ from: k * 16_500 + 1500, to: (k + 1) * 16_500 })),
+  };
+  /** Half of the time on the left, a third in the middle, the rest on the right. */
+  const scan = (t: number) => {
+    const s = t % 16_500;
+    return s < 1500 ? 0.5 : (s - 1500) % 3000 < 1500 ? 0.15 : (s - 1500) % 3000 < 2500 ? 0.5 : 0.85;
+  };
+  it("shares of the thirds", () => {
+    const r = readGame(cal, eyes(99, scan), sky, SHIFT);
+    expect(r).toMatchObject({ status: "measured", left: null });
+    expect(r.search!.left).toBeCloseTo(0.5, 1);
+    expect(r.search!.middle).toBeCloseTo(0.33, 1);
+    expect(r.search!.right).toBeCloseTo(0.17, 1);
+  });
+  it("moving in the chair between two skies does not shift the thirds, because every mark says where the middle is", () => {
+    const moved = eyes(99, scan).map((s) => (s.t - SHIFT >= 49_500 ? { ...s, h: s.h + 0.12 } : s));
+    // Between two marks the middle moves evenly, so only the sky before the move is a little off.
+    const r = readGame(cal, moved, sky, SHIFT), still = readGame(cal, eyes(99, scan), sky, SHIFT);
+    for (const k of ["left", "middle", "right"] as const) expect(Math.abs(r.search![k] - still.search![k])).toBeLessThan(0.08);
+  });
+  it("could not measure: a rough dot check, no marks seen, or no face", () => {
+    expect(readGame({ ...cal, error: 0.14 }, eyes(99, scan), sky, SHIFT)).toMatchObject({ status: "partly", reason: "rough_dots", search: null, facing: 1 });
+    expect(readGame(cal, eyes(99, scan, (t) => ({ blink: t % 16_500 < 1500 ? 0.9 : 0 })), sky, SHIFT)).toMatchObject({ status: "partly", reason: "few_pictures", search: null });
+    expect(readGame(cal, eyes(99, scan, () => ({ face: false })), sky, SHIFT)).toMatchObject({ status: "not_measured", reason: "face_lost", facing: null, search: null });
+    expect(readGame(null, eyes(99, scan), sky, SHIFT)).toMatchObject({ status: "partly", reason: "no_calibration", facing: 1, search: null });
+  });
+});
+
+describe("eyes that follow a line", () => {
+  const at = (t: number) => 0.5 + 0.36 * (0.78 * Math.sin(t / 1432) + 0.22 * Math.sin((t / 1432) * 2.3 + 1));
+  const line: EyeLog = { ...EMPTY, play: [{ from: 0, to: 60_000 }], line: Array.from({ length: 450 }, (_, i) => [i * 100, at(i * 100)]) };
+  const score = (where: (t: number) => number, over?: (t: number) => Partial<EyeSample>, hz?: number) => readGame(cal, eyes(60, where, over, hz), line, SHIFT);
+  it("near 1 for someone who follows it, also a little late or ahead", () => {
+    expect(score(at)).toMatchObject({ status: "measured", reason: null });
+    for (const late of [0, 300, -400]) expect(score((t) => at(t - late)).follow).toBeGreaterThan(0.95);
+  });
+  it("in between for eyes that only go half of the way with it, half of the time", () => {
+    const r = score((t) => (t % 9000 < 4500 ? at(t) : 0.5)).follow!;
+    expect(r).toBeGreaterThan(0.4);
+    expect(r).toBeLessThan(0.9);
+  });
+  it("low for eyes that stay, go against it, or wander on their own", () => {
+    expect(score(() => 0.5).follow).toBeLessThan(0.2);
+    expect(score((t) => 1 - at(t)).follow).toBe(0);
+    expect(score((t) => 0.5 + 0.35 * Math.sin(t / 700)).follow).toBeLessThan(0.3);
+  });
+  it("three pictures a second are enough for a slow line, one or two are not", () => {
+    expect(score(at, undefined, 3).follow).toBeGreaterThan(0.95);
+    expect(score(at, undefined, 1.5)).toMatchObject({ reason: "few_pictures", follow: null });
+  });
+  it("eyes lost for half of the line are not a low number", () => {
+    expect(score(at, (t) => ({ face: t > 25_000 }))).toMatchObject({ status: "partly", reason: "few_pictures", follow: null });
+  });
+  it("is measured in a ride too, from the line at its start", () => {
+    const ridden = (where: (t: number) => number) => readRide(cal, [...eyes(45, where).map((s) => ({ ...s, t: s.t - 45_000 })), ...ride(looker([-1, 1]))], { ...log, line: line.line.map(([t, x]) => [t - 45_000, x]) }, SHIFT);
+    expect(ridden((t) => at(t)).follow).toBeGreaterThan(0.95);
+    expect(ridden(() => 0.5).follow).toBeLessThan(0.2);
+    expect(ridden(() => 0.5).left!.looked).toBe(14);
+    expect(readRide(cal, ride(looker([-1, 1])), log, SHIFT)).not.toHaveProperty("follow");
+  });
+});
+
+it("a game with nothing to look for measures only facing the screen", () => {
+  const plain: EyeLog = { ...EMPTY, play: [{ from: 0, to: 20_000 }, { from: 40_000, to: 60_000 }] };
+  expect(readGame(cal, eyes(60, () => 0.5, (t) => ({ yaw: t >= 10_000 && t < 40_000 ? 45 : 3 })), plain, SHIFT)).toMatchObject({ status: "measured", facing: 0.75, left: null, parts: null });
 });

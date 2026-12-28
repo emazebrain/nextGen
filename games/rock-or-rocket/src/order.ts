@@ -2,6 +2,8 @@
  * Which object appears where and when (ADR 0050). Pure, and drawn from one fixed seed: with the same settings the
  * order is the same for every player and every visit, so two visits differ because of the player.
  */
+import { seeded, shuffle } from "@emb/game-sdk/random";
+import { spaced } from "@emb/game-sdk/rules";
 import { EVERY_SPREAD_S, LEAD_S, WARM_UP_N, type RockSettings } from "./settings.ts";
 
 export type Kind = "rock" | "rocket";
@@ -22,24 +24,6 @@ export interface Planned {
   block: number;
 }
 
-function seeded(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-function shuffle<T>(a: T[], rnd: () => number): T[] {
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(rnd() * (i + 1));
-    [a[i], a[j]] = [a[j]!, a[i]!];
-  }
-  return a;
-}
-
 /** Fewest and most rocks between two rockets: 2 to 8 in the plan's mix A, 1 to 6 in mix B. */
 export function rocksBetween(s: Pick<RockSettings, "rocks_q" | "rockets_q">): [number, number] {
   const share = s.rocks_q / s.rockets_q;
@@ -47,15 +31,7 @@ export function rocksBetween(s: Pick<RockSettings, "rocks_q" | "rockets_q">): [n
 }
 
 /** The kinds of one block. `since` is how many rocks came after the last rocket before it. */
-function kindsOf(rocks: number, rockets: number, [least, most]: [number, number], since: number, rnd: () => number): Kind[] {
-  const gaps = Array.from({ length: rockets + 1 }, (_, i) => (i === 0 ? Math.max(0, least - since) : i === rockets ? 0 : least));
-  const room = (i: number) => (i === 0 ? most - since : most) - gaps[i]!;
-  for (let left = rocks - gaps.reduce((a, b) => a + b, 0); left > 0; left--) {
-    const open = gaps.map((_, i) => i).filter((i) => room(i) > 0);
-    gaps[open[Math.floor(rnd() * open.length)]!]! += 1;
-  }
-  return gaps.flatMap((n, i) => [...Array<Kind>(n).fill("rock"), ...(i < rockets ? (["rocket"] as const) : [])]);
-}
+const kindsOf = (rocks: number, rockets: number, between: [number, number], since: number, rnd: () => number) => spaced(rocks, rockets, between, since, rnd).map((rare): Kind => (rare ? "rocket" : "rock"));
 
 /** Every quarter gets the same number of each kind, and no place is used twice in a row. */
 function placesOf(kinds: Kind[], block: number, before: Place, rnd: () => number): Place[] {

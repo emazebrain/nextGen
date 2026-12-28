@@ -1,5 +1,5 @@
 /**
- * What the camera's numbers mean during a ride (ADR 0048). Pure: no clock, no I/O, no DOM, so every rule here can be
+ * What the camera's numbers mean during a ride (ADR 0048) and during the short Challenge Games (ADR 0056). Pure: no clock, no I/O, no DOM, so every rule here can be
  * tested without a camera. Taken over from the team's camera test page and fitted to a game that never stops moving.
  *
  * Only left-right looking is measured. Two signals are joined into one "gaze" number per camera picture:
@@ -10,6 +10,7 @@
  * The one rule to keep: what the camera missed is "could not measure", never "did not look".
  */
 import type { ScreenLog } from "@emb/game-rider-on-a-storm/report";
+import type { EyeLog, Span } from "@emb/game-sdk/eyes";
 
 export const DEG_PER_EYE_WIDTH = 130;
 
@@ -122,7 +123,7 @@ export interface EyeSummary {
   v: 1;
   status: EyeStatus;
   /** Why nothing, or only part, could be measured. */
-  reason: "no_calibration" | "few_pictures" | "face_lost" | "few_objects" | null;
+  reason: "no_calibration" | "few_pictures" | "face_lost" | "few_objects" | "rough_dots" | null;
   pictures_per_s: number;
   /** Share of the pictures in which a face was found. */
   face: number;
@@ -134,6 +135,10 @@ export interface EyeSummary {
   right: SideLooks | null;
   /** Where the eyes were during left turns, right turns and straight parts, with and without counting. */
   parts: { left: GazeSplit | null; right: GazeSplit | null; straight: GazeSplit | null; counting: GazeSplit | null; free: GazeSplit | null } | null;
+  /** Which third of the screen the eyes were on while the player searched. Missing = not a measure of this game. */
+  search?: GazeSplit | null;
+  /** How closely the eyes moved with the line, 0 to 1. Missing = not a measure of this game. */
+  follow?: number | null;
 }
 
 /** Things nearer the middle than this cannot be told from looking straight ahead (in screen widths). */
@@ -199,79 +204,182 @@ function restingPlaces(good: readonly EyeSample[], parts: ScreenLog["parts"], it
   return out;
 }
 
-/**
- * One ride. `log` is what the game says was on the screen, on the game's clock; `shift` turns that clock into the
- * camera's (app time = game time + shift).
- */
-export function readRide(cal: Calibration | null, samples: readonly EyeSample[], log: ScreenLog, shift: number): EyeSummary {
-  const inAppTime = <T extends { from: number; to: number }>(rows: T[]) => rows.map((p) => ({ ...p, from: p.from + shift, to: p.to + shift }));
-  const parts = inAppTime(log.parts), items = inAppTime(log.items);
-  const from = parts[0]?.from ?? 0, to = parts.at(-1)?.to ?? 0;
-  const ride = between(samples, from, to), seen = ride.filter((s) => s.face);
-  const rate = to > from ? (ride.length * 1000) / (to - from) : 0;
+/** What every game starts with: how much the camera saw, and how much of that time the head pointed at the screen. */
+function begin(cal: Calibration | null, play: readonly EyeSample[], ms: number): EyeSummary {
+  const seen = play.filter((s) => s.face), rate = ms > 0 ? (play.length * 1000) / ms : 0;
   const home_yaw = cal?.ok ? cal.home_yaw : median(seen.map((s) => s.yaw));
   const out: EyeSummary = {
     v: 1, status: "not_measured", reason: null,
-    pictures_per_s: round(rate, 1), face: ride.length ? round(seen.length / ride.length, 3) : 0,
+    pictures_per_s: round(rate, 1), face: play.length ? round(seen.length / play.length, 3) : 0,
     facing: null, dot_error: cal?.ok ? round(cal.error, 3) : null, left: null, right: null, parts: null,
   };
   if (rate < 2) return { ...out, reason: "few_pictures" };
   if (out.face < 0.3) return { ...out, reason: "face_lost" };
   out.facing = round(seen.filter((s) => Math.abs(s.yaw - home_yaw) < 20).length / seen.length, 3);
-  if (!cal?.ok) return { ...out, status: "partly", reason: "no_calibration" };
+  return cal?.ok ? { ...out, status: "measured" } : { ...out, status: "partly", reason: "no_calibration" };
+}
 
-  const good = ride.filter(readable);
-  /**
-   * Straight ahead, at any moment. Between two rests it moves evenly, so slow drift and shifting in the chair do not
-   * matter. It is never taken from the time around an object: eyes that follow every object are hardly ever ahead.
-   */
-  const rests = restingPlaces(good, parts, items);
-  const homeAt = (t: number): number => {
-    const next = rests.findIndex((r) => r.t >= t), b = rests[next], a = next === -1 ? rests.at(-1) : rests[next - 1];
-    if (!a || !b) return (a ?? b)?.g ?? NaN;
-    return a.g + ((b.g - a.g) * (t - a.t)) / (b.t - a.t);
-  };
+/**
+ * Straight ahead, at any moment. Between two rests it moves evenly, so slow drift and shifting in the chair do not
+ * matter. It is never taken from the time around an object: eyes that follow every object are hardly ever ahead.
+ */
+const homeFrom = (rests: ReadonlyArray<{ t: number; g: number }>) => (t: number): number => {
+  const next = rests.findIndex((r) => r.t >= t), b = rests[next], a = next === -1 ? rests.at(-1) : rests[next - 1];
+  if (!a || !b) return (a ?? b)?.g ?? NaN;
+  return a.g + ((b.g - a.g) * (t - a.t)) / (b.t - a.t);
+};
 
-  const whole = median(rests.length ? rests.map((r) => r.g) : good.map(gazeOf));
-  const split = (which: (p: (typeof parts)[number]) => boolean): GazeSplit | null => {
-    const x = parts.filter(which).flatMap((p) => between(good, p.from, p.to)).map((s) => (gazeOf(s) - whole) / cal.slope);
-    if (x.length < 50) return null;
-    const share = (test: (v: number) => boolean) => round(x.filter(test).length / x.length, 3);
-    return { left: share((v) => v < -SIDEWAYS), middle: share((v) => Math.abs(v) <= SIDEWAYS), right: share((v) => v > SIDEWAYS), pictures: x.length };
-  };
-  out.parts = { left: split((p) => p.part === "left"), right: split((p) => p.part === "right"), straight: split((p) => p.part === "straight"), counting: split((p) => p.counting), free: split((p) => !p.counting) };
-  if (rate < MIN_RATE) return { ...out, status: "partly", reason: "few_pictures" };
+/** Shares of places across the screen, given as screen widths from straight ahead. Null with too few. */
+function splitOf(x: readonly number[], middle: number): GazeSplit | null {
+  if (x.length < 50) return null;
+  const share = (test: (v: number) => boolean) => round(x.filter(test).length / x.length, 3);
+  return { left: share((v) => v < -middle), middle: share((v) => Math.abs(v) <= middle), right: share((v) => v > middle), pictures: x.length };
+}
 
-  const sideOf = (side: 1 | -1): SideLooks => {
-    const r: SideLooks = { shown: 0, not_measured: 0, looked: 0, by_chance: 0, time_ms: null };
-    const times: number[] = [];
-    for (const item of items) {
-      const offset = item.x - 0.5;
-      if (Math.sign(offset) !== side || Math.abs(offset) < MIDDLE) continue;
-      r.shown++;
-      const on = item.from, off = item.to;
-      const all = between(samples, on + 80, off), ok = all.filter(readable), home = homeAt((on + off) / 2);
-      const enough = ok.length >= 5 && ok.length >= all.length * 0.6 && ok.length >= ((off - on - 80) / 1000) * MIN_RATE * 0.6;
-      // A dot test that missed by more than the eyes have to move says nothing about this object.
-      if (!enough || Number.isNaN(home) || Math.abs(offset) * REACH < cal.error) {
-        r.not_measured++;
-        continue;
-      }
-      const need = cal.slope * Math.abs(offset) * REACH, there = look(all, home, need, side, on);
-      if (there) {
-        r.looked++;
-        if (there.at !== null) times.push(there.at - on);
-      }
-      if (look(all, home, need, side === 1 ? -1 : 1, on)) r.by_chance++;
+function looksAt(cal: Calibration, samples: readonly EyeSample[], items: ReadonlyArray<Span & { x: number }>, homeAt: (t: number) => number, side: 1 | -1): SideLooks {
+  const r: SideLooks = { shown: 0, not_measured: 0, looked: 0, by_chance: 0, time_ms: null };
+  const times: number[] = [];
+  for (const { from: on, to: off, x } of items) {
+    const offset = x - 0.5;
+    if (Math.sign(offset) !== side || Math.abs(offset) < MIDDLE) continue;
+    r.shown++;
+    const all = between(samples, on + 80, off), ok = all.filter(readable), home = homeAt((on + off) / 2);
+    const enough = ok.length >= 5 && ok.length >= all.length * 0.6 && ok.length >= ((off - on - 80) / 1000) * MIN_RATE * 0.6;
+    // A dot test that missed by more than the eyes have to move says nothing about this object.
+    if (!enough || Number.isNaN(home) || Math.abs(offset) * REACH < cal.error) {
+      r.not_measured++;
+      continue;
     }
-    if (times.length >= 3) r.time_ms = Math.round(median(times));
-    return r;
-  };
-  out.left = sideOf(-1);
-  out.right = sideOf(1);
-  const shown = out.left.shown + out.right.shown, lost = out.left.not_measured + out.right.not_measured;
-  if (!shown || lost > shown * 0.7) return { ...out, status: "partly", reason: "few_objects" };
-  return { ...out, status: "measured" };
+    const need = cal.slope * Math.abs(offset) * REACH, there = look(all, home, need, side, on);
+    if (there) {
+      r.looked++;
+      if (there.at !== null) times.push(there.at - on);
+    }
+    if (look(all, home, need, side === 1 ? -1 : 1, on)) r.by_chance++;
+  }
+  if (times.length >= 3) r.time_ms = Math.round(median(times));
+  return r;
+}
+/** Both sides, and whether they rest on enough. */
+function withSides(out: EyeSummary, left: SideLooks, right: SideLooks): EyeSummary {
+  const shown = left.shown + right.shown, lost = left.not_measured + right.not_measured;
+  return { ...out, left, right, ...(!shown || lost > shown * 0.7 ? { status: "partly", reason: "few_objects" } : {}) };
+}
+
+/** The eyes may be a little behind the line, or ahead of it, because the next stretch of it can be seen. */
+const FOLLOW_SHIFTS = [-600, -500, -400, -300, -200, -100, 0, 100, 200, 300, 400, 500, 600];
+/** The first seconds of the line are for finding it. */
+const FOLLOW_SETTLE_MS = 3000;
+/** Fewer clear pictures than this are too little of a line. It is slow, so three a second are enough. */
+const LEAST_FOLLOW = 80;
+/** Places of the line further apart than this have a pause between them. */
+const LINE_HOLE_MS = 500;
+
+/** How two rows of numbers go together: 1 = always the same way, 0 = nothing in common. */
+function match(a: readonly number[], b: readonly number[]): number {
+  const ma = mean(a), mb = mean(b);
+  let ab = 0, aa = 0, bb = 0;
+  a.forEach((x, i) => {
+    ab += (x - ma) * (b[i]! - mb);
+    aa += (x - ma) ** 2;
+    bb += (b[i]! - mb) ** 2;
+  });
+  return aa && bb ? ab / Math.sqrt(aa * bb) : 0;
+}
+/** How closely the eyes moved left and right with a line, 0 to 1, at the delay that fits best. Null = could not measure. */
+function followed(samples: readonly EyeSample[], line: ReadonlyArray<readonly [t: number, x: number]>, shift: number): number | null {
+  const from = line[0]![0] + shift + FOLLOW_SETTLE_MS, all = between(samples, from, line.at(-1)![0] + shift), clear = all.filter(readable);
+  if (clear.length < all.length * 0.6) return null;
+  let best: number | null = null;
+  for (const late of FOLLOW_SHIFTS) {
+    const eyes: number[] = [], places: number[] = [];
+    let i = 0;
+    for (const s of clear) {
+      const t = s.t - shift - late;
+      while (i + 1 < line.length && line[i + 1]![0] <= t) i++;
+      const a = line[i]!, b = line[i + 1];
+      if (!b || t < a[0] || b[0] - a[0] > LINE_HOLE_MS) continue;
+      eyes.push(gazeOf(s));
+      places.push(a[1] + ((b[1] - a[1]) * (t - a[0])) / (b[0] - a[0]));
+    }
+    if (eyes.length >= LEAST_FOLLOW) best = Math.max(best ?? 0, match(eyes, places));
+  }
+  return best === null ? null : round(best, 2);
+}
+
+/**
+ * One ride. `log` is what the game says was on the screen, on the game's clock; `shift` turns that clock into the
+ * camera's (app time = game time + shift).
+ */
+export function readRide(cal: Calibration | null, samples: readonly EyeSample[], log: ScreenLog, shift: number): EyeSummary {
+  const parts = inAppTime(log.parts, shift), items = inAppTime(log.items, shift);
+  const from = parts[0]?.from ?? 0, to = parts.at(-1)?.to ?? 0, ride = between(samples, from, to);
+  const start = begin(cal, ride, to - from), line = log.line?.length ? log.line : null;
+  const out: EyeSummary = line ? { ...start, follow: null } : start;
+  if (!cal?.ok || out.status !== "measured") return out;
+  if (line) out.follow = followed(samples, line, shift);
+
+  const good = ride.filter(readable), rests = restingPlaces(good, parts, items), homeAt = homeFrom(rests);
+  const whole = median(rests.length ? rests.map((r) => r.g) : good.map(gazeOf));
+  const split = (which: (p: (typeof parts)[number]) => boolean) => splitOf(parts.filter(which).flatMap((p) => between(good, p.from, p.to)).map((s) => (gazeOf(s) - whole) / cal.slope), SIDEWAYS);
+  out.parts = { left: split((p) => p.part === "left"), right: split((p) => p.part === "right"), straight: split((p) => p.part === "straight"), counting: split((p) => p.counting), free: split((p) => !p.counting) };
+  if (out.pictures_per_s < MIN_RATE) return { ...out, status: "partly", reason: "few_pictures" };
+  return withSides(out, looksAt(cal, samples, items, homeAt, -1), looksAt(cal, samples, items, homeAt, 1));
+}
+
+// ---------------------------------------------------------------------------------------------- the short games
+const inAppTime = <T extends Span>(rows: readonly T[], shift: number) => rows.map((p) => ({ ...p, from: p.from + shift, to: p.to + shift }));
+/** A star is lit only briefly: fewer clear pictures a second than this can miss a look at it. */
+const MIN_CLEAR_RATE = 10;
+/** The eyes get this long to come back to the mark in the middle. */
+const MARK_SETTLE_MS = 500;
+/** The middle third of the screen reaches this far to each side. */
+const THIRD = 1 / 6;
+/** A dot test that missed by more than this cannot tell the thirds apart (in screen widths). */
+const ROUGH = 0.12;
+/** A thing this near the middle line belongs to neither side. */
+const CENTRE = 0.04;
+
+/**
+ * A star after one on the same side is left out, because the eyes may already be there. Things belong to one row until
+ * a mark comes between them.
+ */
+function freshItems(items: EyeLog["items"], marks: readonly Span[]): EyeLog["items"] {
+  const side = (x: number) => (Math.abs(x - 0.5) < CENTRE ? 0 : Math.sign(x - 0.5));
+  return items.filter((item, i) => {
+    const before = items[i - 1];
+    return !before || side(before.x) !== side(item.x) || marks.some((m) => m.from >= before.from && m.from < item.from);
+  });
+}
+
+/**
+ * One short game (ADR 0056). What its log holds decides what is measured: things that light up one at a time, screens
+ * to search, or a line to follow. With none of them only facing the screen is.
+ */
+export function readGame(cal: Calibration | null, samples: readonly EyeSample[], log: EyeLog, shift: number): EyeSummary {
+  const play = inAppTime(log.play, shift), marks = inAppTime(log.marks, shift), searches = inAppTime(log.searches, shift);
+  const during = play.flatMap((p) => between(samples, p.from, p.to)), ms = play.reduce((n, p) => n + p.to - p.from, 0);
+  const out: EyeSummary = { ...begin(cal, during, ms), ...(searches.length ? { search: null } : {}), ...(log.line.length ? { follow: null } : {}) };
+  if (!cal?.ok || out.status !== "measured") return out;
+  if (log.line.length) {
+    out.follow = followed(samples, log.line, shift);
+    if (out.follow === null) return { ...out, status: "partly", reason: "few_pictures" };
+  }
+  const good = during.filter(readable);
+  const rests = marks.flatMap((m) => {
+    const s = between(good, m.from + MARK_SETTLE_MS, m.to);
+    return s.length >= 5 ? [{ t: (m.from + m.to) / 2, g: median(s.map(gazeOf)) }] : [];
+  });
+  const homeAt = homeFrom(rests);
+  if (searches.length) {
+    if (cal.error > ROUGH) return { ...out, status: "partly", reason: "rough_dots" };
+    out.search = rests.length ? splitOf(searches.flatMap((p) => between(good, p.from + 80, p.to)).map((s) => (gazeOf(s) - homeAt(s.t)) / cal.slope), THIRD) : null;
+    if (!out.search) return { ...out, status: "partly", reason: "few_pictures" };
+  }
+  if (!log.items.length) return out;
+  if ((good.length * 1000) / ms < MIN_CLEAR_RATE) return { ...out, status: "partly", reason: "few_pictures" };
+  const items = inAppTime(freshItems(log.items, log.marks), shift);
+  return withSides(out, looksAt(cal, samples, items, homeAt, -1), looksAt(cal, samples, items, homeAt, 1));
 }
 const round = (v: number, d: number) => Math.round(v * 10 ** d) / 10 ** d;
 

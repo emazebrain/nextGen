@@ -8,7 +8,15 @@
     ".": {
       "types": "./src/index.ts"
     },
-    "./objects": "./objects/index.ts"
+    "./objects": "./objects/index.ts",
+    "./challenge": "./src/challenge.ts",
+    "./space": "./src/space.ts",
+    "./random": "./src/random.ts",
+    "./stats": "./src/stats.ts",
+    "./places": "./src/places.ts",
+    "./eyes": "./src/eyes.ts",
+    "./rules": "./src/rules.ts",
+    "./shapes": "./src/shapes.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit"

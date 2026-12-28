@@ -2,6 +2,8 @@
  * What a game of Rock or Rocket leaves behind and the measures worked out from it (ADR 0050). Pure. The game sends the
  * record; the results screen shows the summary. Left and right are sides of the screen, never of the brain.
  */
+import type { Played } from "@emb/game-sdk/challenge";
+import { median, spread } from "@emb/game-sdk/stats";
 import { sideOf, type Kind, type Place } from "./order.ts";
 import type { RockSettings } from "./settings.ts";
 
@@ -26,18 +28,9 @@ export interface ObjectRecord {
   /** A pause interrupted it. */
   cut?: true;
 }
-export type InputWay = "touch" | "mouse" | "pen" | "keyboard" | "controller" | "mixed";
-export interface RockRecord {
+export interface RockRecord extends Played {
   v: 1;
   objects: ObjectRecord[];
-  practice: { tries: number; passed: boolean };
-  input: InputWay | null;
-  interruptions: number;
-  /** Less background movement. */
-  calm: boolean;
-  screen: { width: number; height: number; direction: "landscape" | "portrait" | "changed" };
-  /** Pictures drawn, how many came late (more than 25 ms after the one before), and the longest wait. */
-  frames: { drawn: number; slow: number; longest_ms: number };
 }
 
 /**
@@ -80,11 +73,6 @@ export interface RockSummary {
   right: Part;
 }
 
-const median = (a: number[]) => {
-  const s = [...a].sort((x, y) => x - y), m = s.length >> 1;
-  return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2;
-};
-
 export function summarise(r: RockRecord, s: Pick<RockSettings, "least_rocks" | "least_rockets" | "blocks">): RockSummary {
   const all = r.objects.map((o, i) => ({ o, is: outcomeOf(o, r.objects[i - 1]) })).filter((x) => x.o.block > 0);
   const n = (list: typeof all, ...is: Outcome[]) => list.filter((x) => is.includes(x.is)).length;
@@ -94,7 +82,7 @@ export function summarise(r: RockRecord, s: Pick<RockSettings, "least_rocks" | "
     const list = all.filter((x) => test(x.o)), t = times(list);
     return { rocks: n(list, "hit", "missed"), missed: n(list, "missed"), rockets: n(list, "left", "pressed"), pressed: n(list, "pressed"), median_ms: t.length >= half ? median(t) : null };
   };
-  const t = times(all), mean = t.reduce((a, b) => a + b, 0) / t.length, enough = t.length >= s.least_rocks;
+  const t = times(all), enough = t.length >= s.least_rocks;
   const rocks = { judged: n(all, "hit", "missed"), missed: n(all, "missed"), hit: n(all, "hit") }, rockets = { judged: n(all, "left", "pressed"), pressed: n(all, "pressed") };
   const middle = s.blocks * 0.5, blockHalf = (o: ObjectRecord) => {
     if (s.blocks % 2 === 0) return o.block <= middle ? 1 : 2;
@@ -106,7 +94,7 @@ export function summarise(r: RockRecord, s: Pick<RockSettings, "least_rocks" | "
     rocks,
     rockets,
     median_ms: enough ? median(t) : null,
-    spread_ms: enough ? Math.sqrt(t.reduce((a, b) => a + (b - mean) ** 2, 0) / (t.length - 1)) : null,
+    spread_ms: enough ? spread(t) : null,
     unclear: n(all, "unclear"),
     early: n(all, "early"),
     not_counted: n(all, "not_counted"),
@@ -120,11 +108,6 @@ export function summarise(r: RockRecord, s: Pick<RockSettings, "least_rocks" | "
   };
 }
 
-/** How many of the rockets two visits can differ by through chance alone, for someone who presses this many. */
-export function chanceGap(pressed: number, of: number): number {
-  const p = (pressed + 2) / (of + 4); // kept away from 0 and 1, where a few objects say little
-  return Math.floor(1.96 * Math.sqrt(2 * of * p * (1 - p)));
-}
 /** Left and right press times can differ by this much through chance alone. */
 export const CHANCE_SIDE_MS = 30;
 
