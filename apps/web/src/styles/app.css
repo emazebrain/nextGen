@@ -5497,6 +5497,9 @@ a.gamecard:hover {
   padding: 0;
   list-style: none;
 }
+.app-muted + .chal-games {
+  margin-block-start: var(--space-3);
+}
 .chal-games > li {
   display: flex;
   flex-wrap: wrap;

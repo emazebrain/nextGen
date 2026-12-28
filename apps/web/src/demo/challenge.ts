@@ -1,5 +1,5 @@
 /** Challenge Games in the demo (ADR 0047): the same rules and checks as the API, kept in memory until the page reloads. */
-import { CHALLENGE_GAMES, STARTING_RULES, SUBJECTS, checkRules, gamesOf, isSubject, type PlayedRules, type SetRules, type Subject } from "@emb/challenge";
+import { CHALLENGE_GAMES, STARTING_RULES, SUBJECTS, checkRules, gamesOf, isSubject, onlyGame, type ChallengeGameId, type PlayedRules, type SetRules, type Subject } from "@emb/challenge";
 import type { ChallengeSet, ClinicalRules, NewResult, RuleVersion } from "../api/challenge.ts";
 
 const ME = "Yael Bar", LEAD = "Omri Lead";
@@ -37,12 +37,13 @@ export function challengeDemo(method: string, path: string, body: unknown): { st
   if (rest.endsWith("/approve")) return ok({ error: "not_the_approver" }, 403);
   if (rest === "/sets" && method === "GET") return ok({ sets: [...sets].reverse() });
   if (rest === "/sets") {
-    const b = body as { id: string; demo_patient: number; use_draft: boolean };
-    const rule = (s: Subject) => (b.use_draft && drafts.has(s) ? { version: null, body: drafts.get(s)!.body } : { version: current(s).version, body: current(s).body });
+    const b = body as { id: string; demo_patient: number; use_draft: boolean; only_game?: ChallengeGameId };
+    const saved = (s: Subject) => (b.use_draft && drafts.has(s) ? { version: null, body: drafts.get(s)!.body } : { version: current(s).version, body: current(s).body });
+    const rule = (s: Subject) => (s === "set" && b.only_game ? { version: null, body: { ...onlyGame(saved(s).body as unknown as SetRules, b.only_game) } } : saved(s));
     const games = gamesOf(rule("set").body as unknown as SetRules);
     const set: ChallengeSet = {
       id: b.id, demo_patient: b.demo_patient, mine: true, started_by_name: ME, started_at: now, finished_at: null, games,
-      rules: Object.fromEntries((["set", ...games] as Subject[]).map((s) => [s, rule(s)])) satisfies PlayedRules, is_draft: b.use_draft && drafts.size > 0, price_cents: 200 * games.length, results: [],
+      rules: Object.fromEntries((["set", ...games] as Subject[]).map((s) => [s, rule(s)])) satisfies PlayedRules, is_draft: b.only_game !== undefined || (b.use_draft && drafts.size > 0), price_cents: 200 * games.length, results: [],
     };
     sets.push(set);
     return ok({ set }, 201);

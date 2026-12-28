@@ -143,6 +143,19 @@ describe.skipIf(!ADMIN_URL)("challenge games API", () => {
     expect((await start(baker, { use_draft: true })).body.set.is_draft).toBe(false); // nothing left to try
   });
 
+  it("one game can be tried alone, in the set or not, and is kept as a trial", async () => {
+    expect((await start(baker)).body.set.games).toEqual([RIDER]);
+    const tried = (await start(baker, { only_game: ROCK })).body.set;
+    expect(tried).toMatchObject({ games: [ROCK], is_draft: true, price_cents: 200 });
+    expect(tried.rules.set.version).toBeNull();
+    expect(tried.rules[ROCK].body).toEqual(STARTING_RULES[ROCK]);
+    expect((await send(baker, tried.id, { game_id: ROCK, metrics: { rock: { v: 1 } } })).body).toEqual({ duplicate: false, set_finished: true });
+    // The approved set is as it was, and no draft was left behind.
+    expect((await start(baker)).body.set).toMatchObject({ games: [RIDER], is_draft: false });
+    expect((await rule(baker, "set")).draft).toBeNull();
+    expect((await start(baker, { only_game: "tunnel-rush" })).status).toBe(400);
+  });
+
   it("refuses eye results that could hold a picture, a made-up patient number and an unknown game", async () => {
     const set = (await start(baker)).body.set;
     expect((await send(baker, set.id, { eye: { frame: "x".repeat(500) } })).status).toBe(400);

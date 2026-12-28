@@ -1,9 +1,9 @@
 /** Challenge Games (ADR 0047): start a set with an invented patient, and every run so far. Platform admins only. */
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
 import { Play } from "lucide-react";
 import { Alert, Button, Card, CheckboxField, Chip, DataList, EmptyState, MazeLoader, PageHeader, SelectField, type Column } from "@emb/ui";
-import { gamesOf, type SetRules } from "@emb/challenge";
+import { CHALLENGE_GAMES, gamesOf, isChallengeGame, type ChallengeGameId, type SetRules } from "@emb/challenge";
 import { DEMO_PATIENTS, useChallengeSets, useClinicalRules, useStartSet, type ChallengeSet } from "../../../api/challenge.ts";
 import { EXPERIENCES, HANDS, type Experience, type Hand } from "../../../challenge/about.ts";
 import { CHALLENGE_ENTRIES } from "../../../challenge/registry.ts";
@@ -28,6 +28,7 @@ export function ChallengePage() {
   const [notice, setNotice] = useFlash();
   const [form, setForm] = useState({ patient: 1, draft: false, calm: motion === "reduce", eyes: false, hand: "" as Hand | "", experience: "" as Experience | "" });
   const [tried, setTried] = useState(false);
+  const setup = useRef<HTMLDivElement>(null);
   useTitle(t("challenge.title"));
   if (rules.isPending || sets.isPending) return <MazeLoader label={t("common.loading")} />;
   if (rules.isError) return <LoadError error={rules.error} retry={() => void rules.refetch()} />;
@@ -41,12 +42,11 @@ export function ChallengePage() {
   };
   const games = gamesOf(bodyOf("set").body as unknown as SetRules);
 
-  const eyes = games.some((id) => CHALLENGE_ENTRIES[id].eyes), about = games.some((id) => CHALLENGE_ENTRIES[id].about);
   const pick = (k: "hand" | "experience", options: readonly string[]) => {
     const missing = tried && !form[k];
     return (
       <div>
-        <SelectField label={t(`challenge.about.${k}` as MessageId)} value={form[k]} onChange={(e) => setForm({ ...form, [k]: e.target.value })} aria-invalid={missing || undefined} aria-describedby={missing ? `about-${k}` : undefined}>
+        <SelectField label={t(`challenge.about.${k}` as MessageId)} name={k} value={form[k]} onChange={(e) => setForm({ ...form, [k]: e.target.value })} aria-invalid={missing || undefined} aria-describedby={missing ? `about-${k}` : undefined}>
           <option value="">{t("challenge.about.pick")}</option>
           {options.map((o) => (
             <option key={o} value={o}>
@@ -63,24 +63,52 @@ export function ChallengePage() {
     );
   };
 
-  const begin = (e: FormEvent) => {
-    e.preventDefault();
-    setTried(true);
-    if (about && (!form.hand || !form.experience)) return;
+  /** Starts the whole set, or one game alone. */
+  const begin = (only?: ChallengeGameId) => {
+    const playing = only ? [only] : games;
+    const eyes = playing.some((id) => CHALLENGE_ENTRIES[id].eyes), about = playing.some((id) => CHALLENGE_ENTRIES[id].about);
+    if (about && (!form.hand || !form.experience)) {
+      setTried(true);
+      setup.current?.querySelector<HTMLElement>(`select[name=${form.hand ? "experience" : "hand"}]`)?.focus();
+      return;
+    }
     // Full screen is only given in answer to a press, so it is asked for now.
     void enterFullscreen();
     const id = uuidv7();
     start.mutate(
-      { id, demo_patient: form.patient, use_draft },
+      { id, demo_patient: form.patient, use_draft, ...(only ? { only_game: only } : {}) },
       {
         onSuccess: () => navigate(`/admin/challenge/play/${id}?${new URLSearchParams({ ...(eyes && form.eyes ? { eyes: "1" } : {}), ...(form.calm ? { calm: "1" } : {}), ...(about ? { hand: form.hand, games: form.experience } : {}) }).toString()}`),
         onError: () => setNotice({ tone: "danger", text: t("challenge.err.start") }),
       },
     );
   };
+  const row = (id: ChallengeGameId, alone: boolean) => {
+    const entry = CHALLENGE_ENTRIES[id], rule = bodyOf(id), name = localText(entry.manifest.name, locale);
+    return (
+      <li key={id}>
+        <div>
+          <strong>{name}</strong>
+          <p className="app-muted">{localText(entry.manifest.summary, locale)}</p>
+        </div>
+        <span className="chal-chips">
+          {alone && form.eyes && !entry.eyes && <Chip>{t("challenge.try.noEyes")}</Chip>}
+          <Chip>{t("challenge.length", { time: clock(entry.seconds(rule.body)) })}</Chip>
+          {alone ? (
+            <Button variant="secondary" disabled={start.isPending} loading={start.isPending && start.variables.only_game === id} onClick={() => begin(id)} aria-label={t("challenge.try.goNamed", { name })} icon={<Play size={18} aria-hidden="true" />}>
+              {t("challenge.try.go")}
+            </Button>
+          ) : (
+            <VersionChip version={rule.version} />
+          )}
+        </span>
+      </li>
+    );
+  };
 
   const columns: Column<ChallengeSet>[] = [
     { id: "patient", header: t("challenge.patient"), primary: true, cell: (s) => t("challenge.patientN", { n: s.demo_patient }) },
+    { id: "games", header: t("challenge.games"), cell: (s) => s.games.map((g) => (isChallengeGame(g) ? localText(CHALLENGE_ENTRIES[g].manifest.name, locale) : g)).join(", ") },
     { id: "when", header: t("challenge.started"), cell: (s) => when(s.started_at) },
     { id: "by", header: t("challenge.startedBy"), cell: (s) => <bdi>{s.started_by_name}</bdi> },
     {
@@ -103,25 +131,8 @@ export function ChallengePage() {
       <NoticeBar notice={notice} />
       <div className="chal-stack">
         <Card>
-          <h2 className="app-cardtitle">{t("challenge.start.title")}</h2>
-          <ul className="chal-games">
-            {games.map((id) => {
-              const m = CHALLENGE_ENTRIES[id].manifest, rule = bodyOf(id);
-              return (
-                <li key={id}>
-                  <div>
-                    <strong>{localText(m.name, locale)}</strong>
-                    <p className="app-muted">{localText(m.summary, locale)}</p>
-                  </div>
-                  <span className="chal-chips">
-                    <Chip>{t("challenge.length", { time: clock(CHALLENGE_ENTRIES[id].seconds(rule.body)) })}</Chip>
-                    <VersionChip version={rule.version} />
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-          <form className="pform" onSubmit={begin}>
+          <h2 className="app-cardtitle">{t("challenge.setup.title")}</h2>
+          <div className="pform" ref={setup}>
             <SelectField label={t("challenge.patient")} value={String(form.patient)} onChange={(e) => setForm({ ...form, patient: Number(e.target.value) })}>
               {DEMO_PATIENTS.map((n) => (
                 <option key={n} value={n}>
@@ -129,14 +140,31 @@ export function ChallengePage() {
                 </option>
               ))}
             </SelectField>
-            {about && pick("hand", HANDS)}
-            {about && pick("experience", EXPERIENCES)}
-            {eyes && <CheckboxField label={t("challenge.start.eyes")} hint={t("challenge.start.eyesHint")} tag={t("challenge.experimental")} checked={form.eyes} onChange={(e) => setForm({ ...form, eyes: e.target.checked })} />}
+            {pick("hand", HANDS)}
+            {pick("experience", EXPERIENCES)}
+            <CheckboxField label={t("challenge.start.eyes")} hint={t("challenge.start.eyesHint")} tag={t("challenge.experimental")} checked={form.eyes} onChange={(e) => setForm({ ...form, eyes: e.target.checked })} />
             <CheckboxField label={t("challenge.start.calm")} hint={t("challenge.start.calmHint")} checked={form.calm} onChange={(e) => setForm({ ...form, calm: e.target.checked })} />
             {hasDraft && <CheckboxField label={t("challenge.start.draft")} hint={t("challenge.start.draftHint")} checked={form.draft} onChange={(e) => setForm({ ...form, draft: e.target.checked })} />}
             <Alert tone="info">{t("challenge.start.invented")}</Alert>
+          </div>
+        </Card>
+        <Card>
+          <h2 className="app-cardtitle">{t("challenge.try.title")}</h2>
+          <p className="app-muted">{t("challenge.try.hint")}</p>
+          <ul className="chal-games">{CHALLENGE_GAMES.map((id) => row(id, true))}</ul>
+        </Card>
+        <Card>
+          <h2 className="app-cardtitle">{t("challenge.start.title")}</h2>
+          <ul className="chal-games">{games.map((id) => row(id, false))}</ul>
+          <form
+            className="pform"
+            onSubmit={(e: FormEvent) => {
+              e.preventDefault();
+              begin();
+            }}
+          >
             <div className="pform__actions">
-              <Button type="submit" size="lg" loading={start.isPending} icon={<Play size={18} aria-hidden="true" />}>
+              <Button type="submit" size="lg" disabled={start.isPending} loading={start.isPending && !start.variables.only_game} icon={<Play size={18} aria-hidden="true" />}>
                 {t("challenge.start.go")}
               </Button>
             </div>
