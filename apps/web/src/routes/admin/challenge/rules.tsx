@@ -17,12 +17,14 @@ import { ChallengeTabs, VersionChip, subjectName, useWhen } from "./shared.tsx";
 export const sameBody = (a: unknown, b: unknown) => canonical(a) === canonical(b);
 
 /** The form's own copy of a rule: starts from the draft, or from what is approved, and follows both when they change. */
-export function useRuleForm<T>(rule: SubjectRules): { form: T; setForm: (f: T) => void; dirty: boolean; reset: () => void } {
+/** `start` fills in what a draft written before a setting existed lacks. */
+export function useRuleForm<T extends object>(rule: SubjectRules, start?: T): { form: T; setForm: (f: T) => void; dirty: boolean; reset: () => void } {
   const saved = (rule.draft?.body ?? rule.current.body) as T;
-  const [form, setForm] = useState<T>(saved);
-  const stamp = JSON.stringify(saved);
+  const full = { ...start, ...saved } as T;
+  const [form, setForm] = useState<T>(full);
+  const stamp = JSON.stringify(full);
   useEffect(() => setForm(JSON.parse(stamp) as T), [stamp]);
-  return { form, setForm, dirty: !sameBody(form, saved), reset: () => setForm(saved) };
+  return { form, setForm, dirty: !sameBody(form, saved), reset: () => setForm(full) };
 }
 
 export function ClinicalRulesPage() {

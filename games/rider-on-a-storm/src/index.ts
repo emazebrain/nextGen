@@ -5,10 +5,10 @@
  */
 import type { GameDefinition, GameModule, InitContext, PauseReason, SessionStatus } from "@emb/game-sdk";
 import { HALF_WIDTH, partAt, type Item, type PathPart } from "./course.ts";
-import { RideEngine, type RideEvent } from "./engine.ts";
+import { isCounting, RideEngine, type RideEvent } from "./engine.ts";
 import { CALM_PARAM, manifest, SETTINGS_PARAM } from "./manifest.ts";
 import { THING_NAMES } from "./names.ts";
-import { summarise, type RideRecord, type RideSummary, type ScreenLog } from "./report.ts";
+import { summarise, type InputWay, type RideRecord, type RideSummary, type ScreenLog } from "./report.ts";
 import { RideScene } from "./scene.ts";
 import { riderSettings, type RiderSettings, type Thing } from "./settings.ts";
 import { strings } from "./strings.ts";
@@ -42,6 +42,8 @@ class RiderOnAStorm implements GameModule {
   // Steering
   private keys = new Set<string>();
   private pointer: { id: number; from: number; x: number } | null = null;
+  private way: InputWay = "touch";
+  private ways = new Map<InputWay, number>();
   private target: number | null = null;
   private padWas: { a: boolean; dir: number } = { a: false, dir: 0 };
   private el!: Record<"time" | "speed" | "packs" | "tokens" | "say" | "pit" | "live", HTMLElement>;
@@ -77,7 +79,7 @@ class RiderOnAStorm implements GameModule {
     this.engine = new RideEngine({ settings: this.settings, seed: this.seed, practice: true });
     this.mode = "practice";
     this.practiceLeft = PRACTICE_S;
-    this.say(this.ctx.t("practice"), 4);
+    this.say(this.ctx.t(this.settings.line_s ? "practice.line" : "practice"), 4);
     return new Promise((resolve) => (this.practiceDone = () => resolve({ trials: 1 })));
   }
 
@@ -95,6 +97,7 @@ class RiderOnAStorm implements GameModule {
   }
 
   resume(): void {
+    if (this.mode === "main") this.engine.interrupt();
     this.paused = false;
     this.lastFrame = 0;
   }
@@ -103,7 +106,7 @@ class RiderOnAStorm implements GameModule {
     this.ended = true;
     this.closeLog(false);
     this.el.pit.hidden = true;
-    const ride = this.engine.record();
+    const ride = { ...this.engine.record(), input: this.steeredBy() };
     return { ride, summary: summarise(ride), screen: this.screen };
   }
 
@@ -141,6 +144,7 @@ class RiderOnAStorm implements GameModule {
     } else if (this.mode === "main") {
       // Session Rules owns the time: the ride moves by exactly what its clock moved.
       const active = this.ctx.session.state.activeMs;
+      if (steering.target !== null || steering.axis) this.ways.set(this.way, (this.ways.get(this.way) ?? 0) + active - this.lastActive);
       this.handle(this.engine.update(Math.max(0, active - this.lastActive) / 1000, steering));
       this.lastActive = active;
       if (!this.ended) this.logScreen();
@@ -153,7 +157,11 @@ class RiderOnAStorm implements GameModule {
   private handle(events: RideEvent[]) {
     const t = this.ctx.t;
     for (const e of events) {
-      if (e.type === "segment" && e.segment.kind !== "free") this.say(t("count", { things: this.name(this.settings.sprints[e.segment.row]!.object) }), Math.max(2.5, this.settings.intro_s), true);
+      if (e.type === "segment" && e.segment.kind === "line") {
+        if (this.mode === "main") this.say(t("line"), 3, true);
+      } else if (e.type === "segment" && e.segment.kind === "free") {
+        if (this.settings.line_s) this.say(t("line.over"), 2.5, true);
+      } else if (e.type === "segment") this.say(t("count", { things: this.name(this.settings.sprints[e.segment.row]!.object) }), Math.max(2.5, this.settings.intro_s), true);
       else if (e.type === "crash") {
         this.scene.crash();
         this.say(t(`crash.${e.obstacle.type}`), 1.6);
@@ -168,14 +176,14 @@ class RiderOnAStorm implements GameModule {
         this.el.pit.hidden = true;
         this.letGo();
       } else if (e.type === "passed" && this.mode === "main") {
-        const w = this.ctx.mount.clientWidth, h = this.ctx.mount.clientHeight, o = e.obstacle, r = e.record;
+        const w = this.ctx.mount.clientWidth, h = this.ctx.mount.clientHeight, o = e.obstacle, r = e.record, x = this.engine.obstacleX(o);
         this.ctx.session.trial({
           trialId: `o${o.id}`,
           level: 1,
           stimulusOnMs: Math.round(e.appeared_s * 1000),
           responseMs: r.reaction_ms,
           outcome: r.outcome === "avoided" || r.outcome === "jumped" ? "correct" : "error",
-          target: { x: Math.round(w * (0.5 + o.x * 0.05)), y: Math.round(h * 0.5), hemifield: o.x < 0 ? "L" : "R" },
+          target: { x: Math.round(w * (0.5 + x * 0.05)), y: Math.round(h * 0.5), hemifield: x < 0 ? "L" : "R" },
           tags: { type: o.type, part: o.part, sprint: r.sprint, outcome: r.outcome },
         });
       } else if (e.type === "done" && this.mode === "main") {
@@ -195,7 +203,8 @@ class RiderOnAStorm implements GameModule {
       this.open.set(i, row);
       this.screen.items.push(row);
     }
-    const part = e.phase === "ride" ? partAt(e.course.turns, e.at) : null, counting = e.segment.kind !== "free";
+    // Eyes that follow the line are not at rest, so the opening is left out.
+    const part = e.phase === "ride" && e.segment.kind !== "line" ? partAt(e.course.turns, e.at) : null, counting = isCounting(e.segment);
     if (this.part && (this.part.part !== part || this.part.counting !== counting)) { this.part.to = now; this.part = null; }
     if (!this.part && part) this.screen.parts.push((this.part = { from: now, to: 0, part, counting }));
   }
@@ -225,8 +234,15 @@ class RiderOnAStorm implements GameModule {
   private steering() {
     const pad = this.gamepad();
     const axis = (this.keys.has("ArrowRight") || this.keys.has("d") ? 1 : 0) - (this.keys.has("ArrowLeft") || this.keys.has("a") ? 1 : 0) || pad;
-    if (axis) this.target = null;
+    if (axis) {
+      this.target = null;
+      this.way = axis === pad ? "controller" : "keyboard";
+    }
     return { target: this.target, axis };
+  }
+  private steeredBy(): InputWay {
+    const all = [...this.ways.values()].reduce((a, b) => a + b, 0), most = [...this.ways].sort((a, b) => b[1] - a[1])[0];
+    return most && most[1] >= all * 0.9 ? most[0] : "mixed";
   }
   /** Reads an Xbox-style controller: stick or arrows to steer; at a pit stop, left and right to choose and A to answer. */
   private gamepad(): number {
@@ -270,7 +286,8 @@ class RiderOnAStorm implements GameModule {
     const dx = e.clientX - this.pointer.x, across = Math.max(240, Math.min(this.ctx.mount.clientWidth * 0.38, 460));
     if (this.mode === "ready" && Math.abs(dx) < 6) return;
     this.moved();
-    const reach = HALF_WIDTH - 0.4, want = this.pointer.from + (dx / across) * 2 * HALF_WIDTH;
+    this.way = e.pointerType === "mouse" || e.pointerType === "pen" ? e.pointerType : "touch";
+    const reach = this.engine.halfWidthAt(this.engine.at) - 0.4, want = this.pointer.from + (dx / across) * 2 * HALF_WIDTH;
     this.target = Math.max(-reach, Math.min(reach, want));
     // Past the edge, the finger starts again from there, so turning back answers at once.
     if (want !== this.target) this.pointer = { id: e.pointerId, from: this.target, x: e.clientX };

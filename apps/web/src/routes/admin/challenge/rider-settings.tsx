@@ -22,9 +22,9 @@ import { sameBody, useRuleForm } from "./rules.tsx";
 import { StackTable, clock } from "./shared.tsx";
 
 const ID = "rider-on-a-storm";
-const TIME: NumberSetting[] = ["game_s", "free_ride_s", "sprint_s", "pit_s"];
+const TIME: NumberSetting[] = ["game_s", "line_s", "line_cross_s", "free_ride_s", "sprint_s", "pit_s"];
 const COUNTING: NumberSetting[] = ["shown_at_once", "view_s", "intro_s", "first_item_s", "share_min", "share_max"];
-const SPEED: NumberSetting[] = ["speed_start", "speed_step", "tokens_per_step", "speed_max", "pit_drop", "narrow_s"];
+const SPEED: NumberSetting[] = ["obstacles_n", "warn_s", "speed_start", "speed_step", "tokens_per_step", "speed_max", "pit_drop", "narrow_s"];
 
 export function RiderSettingsPage() {
   const t = useT();
@@ -47,7 +47,7 @@ export function RiderSettingsPage() {
 
 function SettingsForm({ rule, rules, onNotice }: { rule: SubjectRules; rules: ClinicalRules; onNotice: (n: Notice) => void }) {
   const t = useT();
-  const { form: s, setForm, dirty, reset } = useRuleForm<RiderSettings>(rule);
+  const { form: s, setForm, dirty, reset } = useRuleForm<RiderSettings>(rule, DEFAULT_SETTINGS);
   const { errors, warnings } = checkSettings(s);
   const set = (over: Partial<RiderSettings>) => setForm({ ...s, ...over });
   const errorOf = (field: string) => errors.find((e) => e.field === field && !e.sprint);
@@ -62,7 +62,7 @@ function SettingsForm({ rule, rules, onNotice }: { rule: SubjectRules; rules: Cl
         value={s[k]}
         limits={[min, max, step]}
         onChange={(v) => set({ [k]: v })}
-        {...(TIME.includes(k) && k !== "pit_s" ? { aside: clock(s[k]) } : {})}
+        {...(TIME.includes(k) && k !== "pit_s" && k !== "line_cross_s" ? { aside: clock(s[k]) } : {})}
         {...(bad ? { error: bad.code === "out_of_range" ? t("challenge.problem.range", { min, max }) : say(bad) } : {})}
       />
     );

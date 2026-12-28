@@ -8,7 +8,7 @@ import type { ReactNode } from "react";
 import { Alert, Card, Chip, MazeLoader, PageHeader } from "@emb/ui";
 import { MEASURES, sameSettings, type Measure, type ResultRules } from "@emb/challenge";
 import { THING_NAMES } from "@emb/game-rider-on-a-storm/names";
-import { summarise, type CountSummary, type RideRecord, type RideSummary, type Share } from "@emb/game-rider-on-a-storm/report";
+import { STEADY_FROM, summarise, type CountSummary, type ReactionSummary, type RideRecord, type RideSummary, type Share } from "@emb/game-rider-on-a-storm/report";
 import { useChallengeSet, useChallengeSets, type ChallengeSet } from "../../../api/challenge.ts";
 import type { EyeSummary, GazeSplit } from "../../../challenge/eye/analysis.ts";
 import { CHALLENGE_ENTRIES } from "../../../challenge/registry.ts";
@@ -22,11 +22,12 @@ import { StackTable, VersionChip, useWhen } from "./shared.tsx";
 const RIDER = "rider-on-a-storm";
 const rideOf = (s: ChallengeSet | undefined) => s?.results.find((r) => r.game_id === RIDER && r.status === "completed");
 
-/** The latest earlier finished ride that can be compared: same patient, same settings, same amount of movement. */
+/** The latest earlier finished ride that can be compared: same patient, same settings, same amount of movement, same way of steering. */
 export function earlier(set: ChallengeSet, all: ChallengeSet[]): ChallengeSet | undefined {
-  const calm = rideOf(set)?.metrics.ride?.calm;
+  const ride = rideOf(set)?.metrics.ride;
+  if (ride?.input === "mixed") return undefined; // nothing is like it
   return all
-    .filter((s) => s.id !== set.id && s.finished_at && s.demo_patient === set.demo_patient && s.started_at < set.started_at && sameSettings(s.rules, set.rules, RIDER) && rideOf(s)?.metrics.ride?.calm === calm)
+    .filter((s) => s.id !== set.id && s.finished_at && s.demo_patient === set.demo_patient && s.started_at < set.started_at && sameSettings(s.rules, set.rules, RIDER) && rideOf(s)?.metrics.ride?.calm === ride?.calm && rideOf(s)?.metrics.ride?.input === ride?.input)
     .sort((a, b) => (a.started_at < b.started_at ? 1 : -1))[0];
 }
 
@@ -52,6 +53,7 @@ export function ChallengeResultsPage() {
         <Chip>{localText(CHALLENGE_ENTRIES[RIDER].manifest.name, locale)}</Chip>
         <VersionChip version={set.rules[RIDER]?.version ?? null} />
         {set.is_draft && <Chip tone="warning">{t("challenge.draftRun")}</Chip>}
+        {ride?.input && <Chip>{t("challenge.steeredBy", { way: ride.input })}</Chip>}
         {ride?.calm && <Chip>{t("challenge.calmRun")}</Chip>}
       </div>
       {ride ? <RideResults ride={ride} eye={result!.eye} first={first} before={before ? { ride: rideOf(before)!.metrics.ride!, eye: rideOf(before)!.eye, when: when(before.started_at) } : null} /> : <Alert tone="info">{t("challenge.unfinished")}</Alert>}
@@ -90,6 +92,7 @@ function useFormat() {
   const t = useT();
   return {
     pct: (v: number | null | undefined) => (v === null || v === undefined ? "–" : intl.formatNumber(v, { style: "percent", maximumFractionDigits: 0 })),
+    fine: (v: number) => intl.formatNumber(v, { style: "percent", maximumFractionDigits: 1 }),
     num: (v: number | null | undefined, digits = 0) => (v === null || v === undefined ? "–" : intl.formatNumber(v, { maximumFractionDigits: digits })),
     // In a narrow column the line breaks between the percentage and "330 of 462", not inside it.
     share: (s: Share | null | undefined): ReactNode =>
@@ -137,10 +140,34 @@ function MeasureCard({ m, ride, s, eye, before: b }: { m: Measure; ride: RideRec
   const title = t(`challenge.measure.${m}` as MessageId);
   const both = (label: MessageId, pick: (s: RideSummary, r: RideRecord) => ReactNode): Row => [t(label), pick(s, ride), b ? pick(b.s, b.ride) : undefined];
   const body = (): ReactNode => {
+    const hits = (r: RideRecord, test: (o: RideRecord["obstacles"][number]) => boolean) => f.num(r.obstacles.filter((o) => !o.extra && test(o)).length);
     const table = (rows: Row[]) => <Figures rows={rows} compared={!!b} caption={title} />;
     switch (m) {
+      case "line":
+        return (
+          <>
+            {table([both("challenge.row.offLine", (x) => (x.off_line === null ? t("challenge.nothing") : f.fine(x.off_line)))])}
+            <p className="app-muted">{t("challenge.line.hint")}</p>
+          </>
+        );
+      case "reaction": {
+        const spread = (r: ReactionSummary) => (r.spread_ms === null ? t("challenge.tooFew") : `±${f.ms(r.spread_ms)}`);
+        return (
+          <>
+            {table([
+              both("challenge.row.reaction", (x) => f.ms(x.reactions.median_ms)),
+              both("challenge.row.reactions", (x) => t("challenge.of", { n: x.reactions.n, of: x.reactions.of })),
+              both("challenge.row.steady", (x) => spread(x.reactions)),
+              ...(["left", "right"] as const).map((side) => both(`challenge.row.reaction.${side}`, (x) => f.ms(x.reactions_by_side[side].median_ms))),
+              ...(["left", "right"] as const).map((side) => both(`challenge.row.avoided.${side}`, (x) => f.share(x.by_side[side].avoided))),
+              both("challenge.row.pauses", (_, r) => f.num(r.interruptions)),
+            ])}
+            <p className="app-muted">{t("challenge.reaction.hint", { least: STEADY_FROM })}</p>
+          </>
+        );
+      }
       case "obstacles":
-        return table([both("challenge.row.avoided", (x) => f.share(x.avoided)), ...(["meteor", "block", "alien"] as const).map((o) => both(`challenge.row.hit.${o}`, (_, r) => f.num(r.obstacles.filter((x) => x.type === o && x.outcome === "hit").length))), both("challenge.row.protected", (_, r) => f.num(r.obstacles.filter((x) => x.outcome === "protected").length))]);
+        return table([both("challenge.row.avoided", (x) => f.share(x.avoided)), ...(["meteor", "block", "alien"] as const).map((o) => both(`challenge.row.hit.${o}`, (_, r) => hits(r, (x) => x.type === o && x.outcome === "hit"))), both("challenge.row.protected", (_, r) => hits(r, (x) => x.outcome === "protected"))]);
       case "counting":
         return table([both("challenge.row.correct", (x) => f.count(x.counting)), both("challenge.row.offBy", (x) => f.num(x.counting.off_by, 1)), both("challenge.row.unanswered", (x) => f.num(x.counting.asked - x.counting.answered))]);
       case "tokens":
@@ -158,8 +185,6 @@ function MeasureCard({ m, ride, s, eye, before: b }: { m: Measure; ride: RideRec
         return <Sprints ride={ride} />;
       case "object_kinds":
         return table([both("challenge.row.sameObject", (x) => f.count(x.same_object)), both("challenge.row.otherObject", (x) => f.count(x.other_object))]);
-      case "reaction":
-        return table([both("challenge.row.reaction", (x) => f.ms(x.reaction_ms)), both("challenge.row.reactions", (x) => f.num(x.reactions))]);
       case "first_last":
         return table([both("challenge.row.first", (x) => f.share(x.first_sprint?.avoided)), both("challenge.row.last", (x) => f.share(x.last_sprint?.avoided))]);
       case "speed":

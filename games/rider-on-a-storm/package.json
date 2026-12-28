@@ -1,9 +1,9 @@
 {
   "name": "@emb/game-rider-on-a-storm",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
-  "description": "Rider on a Storm (ADR 0047): the first Challenge Game. Steer along a path in space, avoid obstacles and count objects. Imports only @emb/game-sdk and its renderer.",
+  "description": "Rider on a Storm (ADR 0047): the first Challenge Game. Follow a line, steer along a path in space, avoid obstacles and count objects. Imports only @emb/game-sdk and its renderer.",
   "exports": {
     ".": "./src/index.ts",
     "./manifest": "./src/manifest.ts",

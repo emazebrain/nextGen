@@ -24,7 +24,7 @@ export interface SetRules {
 }
 
 /** Parts of the results screen. The rest stays one step away, under "All measures". */
-export const MEASURES = ["obstacles", "counting", "tokens", "sides", "load", "sprints", "object_kinds", "reaction", "first_last", "speed", "eyes"] as const;
+export const MEASURES = ["line", "reaction", "obstacles", "counting", "tokens", "sides", "load", "sprints", "object_kinds", "first_last", "speed", "eyes"] as const;
 export type Measure = (typeof MEASURES)[number];
 export interface ResultRules {
   first: Measure[];
@@ -32,7 +32,7 @@ export interface ResultRules {
 
 export const STARTING_RULES = {
   set: { games: CHALLENGE_GAMES.map((id) => ({ id, included: true })), repeat_warning_months: 3 } satisfies SetRules,
-  results: { first: ["obstacles", "counting", "tokens", "sides", "load", "sprints"] } satisfies ResultRules,
+  results: { first: ["line", "reaction", "obstacles", "counting", "tokens", "sides", "load", "sprints"] } satisfies ResultRules,
   "rider-on-a-storm": DEFAULT_SETTINGS,
 } as const;
 

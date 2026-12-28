@@ -20,7 +20,7 @@ const rules = (over: Partial<ClinicalRules> = {}, rider: Partial<SubjectRules> =
 });
 const obstacle = (part: "left" | "right" | "straight", outcome: "avoided" | "hit", sprint: number): RideRecord["obstacles"][number] => ({ type: "meteor", side: "left", part, sprint, outcome, reaction_ms: 500, in_the_way: true, kph: 20, at_s: 10 });
 const ride = (over: Partial<RideRecord> = {}): RideRecord => ({
-  v: 1, tokens: [{ part: "left", side: "left", sprint: 0, in_reach: 40, collected: 30 }], helpers: [], speed: [], packs: { collected: 1, used: 1, stolen: 0 }, narrow: [], tokens_total: 87, top_kph: 45, calm: false,
+  v: 1, tokens: [{ part: "left", side: "left", sprint: 0, in_reach: 40, collected: 30 }], helpers: [], speed: [], packs: { collected: 1, used: 1, stolen: 0 }, narrow: [], tokens_total: 87, top_kph: 45, calm: false, input: "touch", interruptions: 0, line: { x: [0, 1.28], line: [1.28, 1.28] },
   obstacles: [obstacle("left", "avoided", 0), obstacle("left", "hit", 1), obstacle("right", "avoided", 1), obstacle("straight", "avoided", 2)],
   sprints: [{ n: 1, object: "rocket.red", distractors: ["satellite.gold"], objects: [5, 1, 2, 1], decoys: [2, 2, 1, 2], correct: 9, options: [8, 9, 10, 15], answer: 9, answer_ms: 4200 }, { n: 2, object: "satellite.gold", distractors: ["satellite.purple"], objects: [2, 5, 2, 1], decoys: [1, 1, 2, 2], correct: 10, options: [9, 10, 11, 4], answer: null, answer_ms: null }],
   ...over,
@@ -76,7 +76,7 @@ describe("starting a ride", () => {
     serve({ "GET /rules": rules(), "GET /sets": { sets: [] } });
     const router = at("/admin/challenge");
     expect(await screen.findByText("Not approved yet")).toBeInTheDocument();
-    expect(screen.getByText("4:00 minutes")).toBeInTheDocument();
+    expect(screen.getByText("4:45 minutes")).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: /Measure eye movement/ })).not.toBeChecked();
     // No draft was saved, so there is nothing to try.
     expect(screen.queryByRole("checkbox", { name: /draft/ })).not.toBeInTheDocument();
@@ -127,9 +127,22 @@ describe("clinical rules", () => {
     // 0 is allowed, with a word on what it costs.
     await userEvent.clear(free);
     await userEvent.type(free, "0");
+    expect(screen.getByText(/There is room for 44/)).toBeInTheDocument();
+    const obstacles = screen.getByRole("spinbutton", { name: /Obstacles in the ride/ });
+    await userEvent.clear(obstacles);
+    await userEvent.type(obstacles, "44");
     expect(screen.getByText(/the two can't be compared/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Save draft" }));
     await waitFor(() => expect(calls.find((c) => c.method === "PUT")?.body.body.free_ride_s).toBe(0));
+  });
+
+  it("fills in what an older draft lacks, and shows what no longer fits", async () => {
+    const { line_s: _l, line_cross_s: _c, obstacles_n: _o, warn_s: _w, ...old } = body(RIDER);
+    serve({ "GET /rules": rules({}, { draft: { body: { ...old, game_s: 240 }, updated_at: "2026-12-26 12:00:00.123456+00", updated_by: "Ada Admin" } }) });
+    at("/admin/challenge/rules/rider-on-a-storm");
+    expect(await screen.findByRole("spinbutton", { name: /Obstacles in the ride/ })).toHaveValue(48);
+    expect(screen.getByText(/Only 3 full sprints fit/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save draft" })).toBeDisabled();
   });
 
   it("only the approver gets the Approve button, and has to say why", async () => {
@@ -166,11 +179,18 @@ describe("results", () => {
       set("old", "2026-09-01T10:00:00Z", { ride: ride({ tokens_total: 60 }) }),
       set("newer-other-settings", "2026-12-01T10:00:00Z", { rules: other, ride: ride({ tokens_total: 1 }) }),
       set("other-patient", "2026-12-02T10:00:00Z", { demo_patient: 2, ride: ride({ tokens_total: 2 }) }),
+      set("mouse", "2026-12-04T10:00:00Z", { ride: ride({ input: "mouse", tokens_total: 4 }) }),
       set("calm", "2026-12-03T10:00:00Z", { ride: ride({ calm: true, tokens_total: 3 }) }),
     ]);
     expect(await screen.findByText(/Compared with the ride before it/)).toBeInTheDocument();
     expect(cell(/^Tokens collected/)).toEqual(["87", "60"]);
     expect(cell(/^Avoided in left turns/)[0]).toBe("50% · 1 of 2");
+    expect(screen.getByText("Steered by finger")).toBeInTheDocument();
+    expect(cell(/^Average distance from the line/)).toEqual(["5%", "5%"]);
+    expect(cell(/^Typical time to steer away/)[0]).toBe("500 ms");
+    // Four reactions say nothing about how much they vary.
+    expect(cell(/^Clear reactions/)[0]).toBe("4 of 4");
+    expect(cell(/^How much the time varied/)[0]).toBe("Too few to tell");
     expect(cell(/^Correct counts/)[0]).toBe("1 of 2");
     expect(screen.getByRole("row", { name: /gold satellites 10 No answer/ })).toBeInTheDocument();
     // The camera was off: not a word about eyes.

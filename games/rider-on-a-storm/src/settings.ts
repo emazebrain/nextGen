@@ -33,6 +33,10 @@ export interface SprintSettings {
 export interface RiderSettings {
   // Time, in seconds
   game_s: number;
+  /** The opening: a line to follow, with nothing else on the path. 0 leaves it out. */
+  line_s: number;
+  /** How long the line takes from one side of the path to the other. */
+  line_cross_s: number;
   free_ride_s: number;
   sprint_s: number;
   pit_s: number;
@@ -48,6 +52,10 @@ export interface RiderSettings {
   share_min: number;
   share_max: number;
   // Speed and obstacles, in kph
+  /** Obstacles before the extra sprint, spread evenly, half of them on each side. */
+  obstacles_n: number;
+  /** How long before the rider reaches it an obstacle appears, at any speed. */
+  warn_s: number;
   speed_start: number;
   speed_step: number;
   tokens_per_step: number;
@@ -64,7 +72,9 @@ export interface RiderSettings {
 }
 
 export const DEFAULT_SETTINGS: RiderSettings = {
-  game_s: 240,
+  game_s: 285,
+  line_s: 45,
+  line_cross_s: 7,
   free_ride_s: 30,
   sprint_s: 37,
   pit_s: 15,
@@ -83,6 +93,8 @@ export const DEFAULT_SETTINGS: RiderSettings = {
   first_item_s: 5,
   share_min: 50,
   share_max: 70,
+  obstacles_n: 48,
+  warn_s: 2,
   speed_start: 10,
   speed_step: 5,
   tokens_per_step: 20,
@@ -100,6 +112,8 @@ export const DEFAULT_SETTINGS: RiderSettings = {
 /** Lowest and highest accepted value, and the step the page moves in. */
 export const LIMITS = {
   game_s: [30, 1200, 5],
+  line_s: [0, 120, 5],
+  line_cross_s: [2, 15, 0.5],
   free_ride_s: [0, 600, 5],
   sprint_s: [15, 120, 1],
   pit_s: [5, 60, 1],
@@ -109,6 +123,8 @@ export const LIMITS = {
   first_item_s: [1, 15, 0.5],
   share_min: [10, 90, 5],
   share_max: [10, 90, 5],
+  obstacles_n: [2, 200, 2],
+  warn_s: [1, 4, 0.5],
   speed_start: [5, 40, 5],
   speed_step: [1, 20, 1],
   tokens_per_step: [5, 100, 5],
@@ -130,9 +146,32 @@ export function slotsPerSprint(s: Pick<RiderSettings, "sprint_s" | "first_item_s
   return room < 0 ? 0 : Math.floor((room * s.shown_at_once) / s.view_s + 1e-9) + 1;
 }
 
+/** After a stretch starts, a moment before the first obstacle appears; and before it ends, a moment after the last one. */
+export const OBSTACLE_LEAD_S = 0.6;
+export const OBSTACLE_TAIL_S = 0.8;
+/** Between passing one obstacle and seeing the next, on average: time for tokens and for the hand to come to rest. */
+const OBSTACLE_REST_S = 1.2;
+/** The most obstacles one stretch can hold. */
+export function obstaclesThatFit(seconds: number, warn_s: number): number {
+  const room = seconds - warn_s - OBSTACLE_LEAD_S - OBSTACLE_TAIL_S;
+  return room < 0 ? 0 : Math.floor(room / (warn_s + OBSTACLE_REST_S) + 1e-9) + 1;
+}
+/** Obstacles in the ride without counting and in each sprint, by how long they last, never more than fit. */
+export function obstaclesPerStretch(s: Pick<RiderSettings, "free_ride_s" | "sprint_s" | "sprints" | "obstacles_n" | "warn_s">): number[] {
+  const lengths = [...(s.free_ride_s > 0 ? [s.free_ride_s] : []), ...s.sprints.map(() => s.sprint_s)];
+  const most = lengths.map((l) => obstaclesThatFit(l, s.warn_s)), out = lengths.map(() => 0);
+  for (let i = 0; i < s.obstacles_n; i++) {
+    // The next one goes where there are fewest for the time there is.
+    const at = lengths.reduce((best, l, k) => (out[k]! < most[k]! && (best < 0 || (out[k]! + 0.5) / l < (out[best]! + 0.5) / lengths[best]! - 1e-9) ? k : best), -1);
+    if (at < 0) break;
+    out[at]! += 1;
+  }
+  return out;
+}
+
 /** Full sprints, each with its pit stop, that fit after the ride without counting. The last pit stop may run to the end. */
-export function sprintsThatFit(s: Pick<RiderSettings, "game_s" | "free_ride_s" | "sprint_s" | "pit_s">): number {
-  return Math.max(0, Math.floor((s.game_s - s.free_ride_s) / (s.sprint_s + s.pit_s) + 1e-9));
+export function sprintsThatFit(s: Pick<RiderSettings, "game_s" | "line_s" | "free_ride_s" | "sprint_s" | "pit_s">): number {
+  return Math.max(0, Math.floor((s.game_s - s.line_s - s.free_ride_s) / (s.sprint_s + s.pit_s) + 1e-9));
 }
 
 export interface SprintFacts {
@@ -173,8 +212,9 @@ export type ProblemCode =
   | "distractor_twice"
   | "intro_overlaps"
   | "speed_order"
+  | "too_many_obstacles"
   | "no_obstacles";
-export type WarningCode = "time_left_over" | "empty_places" | "quarters_uneven" | "no_free_ride";
+export type WarningCode = "time_left_over" | "empty_places" | "quarters_uneven" | "no_free_ride" | "no_line";
 export interface Issue<C extends string> {
   code: C;
   /** The setting it is about. */
@@ -226,6 +266,8 @@ export function checkSettings(input: unknown): { errors: Issue<ProblemCode>[]; w
   if (!OBSTACLES.some((o) => s.obstacles[o])) bad("no_obstacles", "obstacles");
   const fit = sprintsThatFit(s);
   if (fit < s.sprints.length) bad("sprints_dont_fit", "sprints", undefined, fit);
+  const room = sum(obstaclesPerStretch(s));
+  if (room < s.obstacles_n) bad("too_many_obstacles", "obstacles_n", undefined, room);
   const slots = slotsPerSprint(s);
   s.sprints.forEach((_, i) => {
     const f = sprintFacts(s, i), n = i + 1;
@@ -234,8 +276,9 @@ export function checkSettings(input: unknown): { errors: Issue<ProblemCode>[]; w
     if (f.empty < 0) bad("too_many_items", "objects", n, slots);
     else if (f.empty > 0) warnings.push({ code: "empty_places", field: "objects", sprint: n, n: f.empty });
   });
-  const left = s.game_s - s.free_ride_s - s.sprints.length * (s.sprint_s + s.pit_s);
+  const left = s.game_s - s.line_s - s.free_ride_s - s.sprints.length * (s.sprint_s + s.pit_s);
   if (left > s.sprint_s) warnings.push({ code: "time_left_over", field: "game_s", n: left });
+  if (s.line_s === 0) warnings.push({ code: "no_line", field: "line_s" });
   if (s.free_ride_s === 0) warnings.push({ code: "no_free_ride", field: "free_ride_s" });
   const perQuarter = QUARTERS.map((_, q) => sum(s.sprints.map((x) => x.objects[q]!)));
   if (Math.max(...perQuarter) !== Math.min(...perQuarter)) warnings.push({ code: "quarters_uneven", field: "objects" });
@@ -249,16 +292,18 @@ export function riderSettings(input: unknown): RiderSettings {
 
 /** One line of the timetable the settings page shows: the latest each part can start and end. */
 export interface TimetableRow {
-  part: "free" | "sprint" | "pit" | "extra";
+  part: "line" | "free" | "sprint" | "pit" | "extra";
   n: number;
   from_s: number;
   to_s: number;
 }
 export function timetable(s: RiderSettings): TimetableRow[] {
   const rows: TimetableRow[] = [];
-  if (s.free_ride_s) rows.push({ part: "free", n: 0, from_s: 0, to_s: s.free_ride_s });
+  const start = s.line_s + s.free_ride_s;
+  if (s.line_s) rows.push({ part: "line", n: 0, from_s: 0, to_s: s.line_s });
+  if (s.free_ride_s) rows.push({ part: "free", n: 0, from_s: s.line_s, to_s: start });
   s.sprints.forEach((_, i) => {
-    const at = s.free_ride_s + i * (s.sprint_s + s.pit_s);
+    const at = start + i * (s.sprint_s + s.pit_s);
     rows.push({ part: "sprint", n: i + 1, from_s: at, to_s: at + s.sprint_s }, { part: "pit", n: i + 1, from_s: at + s.sprint_s, to_s: at + s.sprint_s + s.pit_s });
   });
   const end = rows.length ? last(rows).to_s : 0;
