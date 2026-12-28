@@ -138,7 +138,7 @@ function madeUp(ms: number, rockets: number, missed: number) {
   return { v: 1, objects, practice: { tries: 2, passed: true }, input: "touch", interruptions: 0, calm: false, screen: { width: 1180, height: 820, direction: "landscape" }, frames: { drawn: 14_000, slow: 20, longest_ms: 40 } };
 }
 
-test("the short games, each alone in a draft: settings, a whole game, and their results", async ({ page }) => {
+test("Rock or Rocket alone in a draft: settings, a whole game, and its results", async ({ page }) => {
   await enrol(page, "liat@synthetic.test");
   await page.goto("/admin/challenge/rules/rock-or-rocket");
   await expect(page.getByText("4:00 minutes in all")).toBeVisible();
@@ -195,115 +195,83 @@ test("the short games, each alone in a draft: settings, a whole game, and their 
   await fits(page, "rock or rocket results, in Hebrew");
   await page.screenshot({ path: "test-results/screens/98-rock-results-he.png", fullPage: true });
 
-  // Signal Keeper: its settings, the game up to the first tap, and results full of made-up numbers.
-  await page.evaluate(() => localStorage.setItem("emb.locale", "en"));
-  await page.goto("/admin/challenge/rules/signal-keeper");
-  await expect(page.getByText("14 tries, at most 4:00 minutes")).toBeVisible();
-  await axe(page, "signal keeper settings");
-  await fits(page, "signal keeper settings");
-  expect((await page.request.put("/v1/admin/challenge/rules/set", { data: { body: { games: [{ id: "signal-keeper", included: true }], repeat_warning_months: 3 } }, headers })).status()).toBe(200);
-  const begin = async () => {
-    set = uuidv7();
-    expect((await page.request.post("/v1/admin/challenge/sets", { data: { id: set, demo_patient: 3, use_draft: true }, headers })).ok()).toBe(true);
-  };
-  await begin();
-  const { objects: _none, ...played } = madeUp(400, 0, 0);
-  const tries = [3, 3, 4, 4, 5, 5, 4, 5, 4, 5, 4, 5, 4, 5].map((n, i) => ({ route: [2, 5, 8, 0, 6].slice(0, n), lit: [], asked: 1, taps: [], strays: 0, answer: i % 2 ? "wrong_order" : "right" }));
-  expect((await page.request.post("/v1/admin/challenge/results", { data: { session_id: uuidv7(), set_id: set, game_id: "signal-keeper", game_version: "1.0.0", status: "completed", metrics: { signal: { ...played, tries }, about: { hand: "right", experience: "often", device: "ipad" } } }, headers })).ok()).toBe(true);
-  await page.goto(`/admin/challenge/sets/${set}`);
-  await expect(page.getByRole("row", { name: "Tries right 7 of 14" })).toBeVisible();
-  await axe(page, "signal keeper results");
-  await fits(page, "signal keeper results");
-  await page.screenshot({ path: "test-results/screens/99-signal-results.png", fullPage: true });
-  await begin();
-  await page.goto(`/admin/challenge/play/${set}?hand=right&games=often`);
-  await game.getByRole("button", { name: "Play" }).click();
-  await expect(game.getByText("Watch", { exact: true })).toBeVisible();
-  await expect(game.getByText("Your turn")).toBeVisible({ timeout: 20_000 });
-  await shot(page, "99-signal-game");
-
-  // Switch Station, the same way.
-  await page.goto("/admin/challenge/rules/switch-station");
-  await expect(page.getByText("3:50 minutes in all")).toBeVisible();
-  await axe(page, "switch station settings");
-  await fits(page, "switch station settings");
-  expect((await page.request.put("/v1/admin/challenge/rules/set", { data: { body: { games: [{ id: "switch-station", included: true }], repeat_warning_months: 3 } }, headers })).status()).toBe(200);
-  await begin();
-  const boxes = Array.from({ length: 84 }, (_, i) => ({ part: i < 12 ? 1 : i < 24 ? 2 : 3, rule: i % 2 ? "shape" : "pattern", changed: i > 24 && i % 4 < 2, side: i % 2 ? "left" : "right", drawn: i * 2500, answer: i % 10 === 5 ? "right" : i % 2 ? "left" : "right", ms: 900 + i, extra: 0 }));
-  expect((await page.request.post("/v1/admin/challenge/results", { data: { session_id: uuidv7(), set_id: set, game_id: "switch-station", game_version: "1.0.0", status: "completed", metrics: { switch: { ...played, boxes }, about: { hand: "right", experience: "often", device: "ipad" } } }, headers })).ok()).toBe(true);
-  await page.goto(`/admin/challenge/sets/${set}`);
-  await expect(page.getByRole("row", { name: "Sorted right, mixed rules 54 of 60" })).toBeVisible();
-  await axe(page, "switch station results");
-  await fits(page, "switch station results");
-  await page.screenshot({ path: "test-results/screens/100-switch-results.png", fullPage: true });
-  await begin();
-  await page.goto(`/admin/challenge/play/${set}?hand=right&games=often`);
-  await game.getByRole("button", { name: "Play" }).click();
-  await expect(game.getByText("Sort by shape")).toBeVisible();
-  await shot(page, "100-switch-game");
-
-  // Crowded Sky, the same way.
-  await page.goto("/admin/challenge/rules/crowded-sky");
-  await expect(page.getByText("3:25 minutes in all")).toBeVisible();
-  await axe(page, "crowded sky settings");
-  await fits(page, "crowded sky settings");
-  expect((await page.request.put("/v1/admin/challenge/rules/set", { data: { body: { games: [{ id: "crowded-sky", included: true }], repeat_warning_months: 3 } }, headers })).status()).toBe(200);
-  await begin();
-  const skies = Array.from({ length: 6 }, () => ({ items: Array.from({ length: 48 }, (_, i) => [i % 3, i < 24 ? 250 : 750, 20 * i]), drawn: 1, taps: Array.from({ length: 11 }, (_, i) => [500 * i + 400, i < 10 ? 3 * i : 1]) }));
-  const rounds = Array.from({ length: 30 }, (_, i) => ({ rule: i % 2 ? "star" : "striped", changed: i % 2 === 0, side: i % 4 < 2 ? "left" : "right", items: [[0, 100, 100], [3, 700, 100], [2, 400, 500]], drawn: 1, answer: i % 5 ? i % 2 : 2, ms: 1500 + i, extra: 0 }));
-  expect((await page.request.post("/v1/admin/challenge/results", { data: { session_id: uuidv7(), set_id: set, game_id: "crowded-sky", game_version: "1.0.0", status: "completed", metrics: { crowded: { ...played, skies, rounds }, about: { hand: "right", experience: "often", device: "ipad" } } }, headers })).ok()).toBe(true);
-  await page.goto(`/admin/challenge/sets/${set}`);
-  await expect(page.getByRole("row", { name: "Targets found 60 of 96" })).toBeVisible();
-  await expect(page.getByRole("row", { name: "Right, changing sign 24 of 30" })).toBeVisible();
-  await axe(page, "crowded sky results");
-  await fits(page, "crowded sky results");
-  await page.screenshot({ path: "test-results/screens/101-crowded-results.png", fullPage: true });
-  await begin();
-  await page.goto(`/admin/challenge/play/${set}?hand=right&games=often`);
-  await game.getByRole("button", { name: "Play" }).click();
-  await expect(game.getByText("Find as many as you can")).toBeVisible();
-  await shot(page, "101-crowded-game");
-
-  // Right on Time, the same way.
-  await page.goto("/admin/challenge/rules/right-on-time");
-  await expect(page.getByText("90 open gates and 30 closed ones")).toBeVisible();
-  await axe(page, "right on time settings");
-  await fits(page, "right on time settings");
-  expect((await page.request.put("/v1/admin/challenge/rules/set", { data: { body: { games: [{ id: "right-on-time", included: true }], repeat_warning_months: 3 } }, headers })).status()).toBe(200);
-  await begin();
-  const gates = Array.from({ length: 120 }, (_, i) => ({ closed: i % 4 === 3, half: i < 60 ? 1 : 2, tell: 1500 * i, drawn: 1500 * i, due: 1500 * i + 700, presses: i % 4 === 3 ? (i % 5 ? [] : [-100]) : [30 + (i % 7) * 10] }));
-  expect((await page.request.post("/v1/admin/challenge/results", { data: { session_id: uuidv7(), set_id: set, game_id: "right-on-time", game_version: "1.0.0", status: "completed", metrics: { ontime: { ...played, steer: "touch", gates, line: { ship: Array(420).fill(550), line: Array(420).fill(500) } }, about: { hand: "right", experience: "often", device: "ipad" } } }, headers })).ok()).toBe(true);
-  await page.goto(`/admin/challenge/sets/${set}`);
-  await expect(page.getByRole("row", { name: "Closed gates pressed 6 of 30" })).toBeVisible();
-  await axe(page, "right on time results");
-  await fits(page, "right on time results");
-  await page.screenshot({ path: "test-results/screens/102-ontime-results.png", fullPage: true });
-  await begin();
-  await page.goto(`/admin/challenge/play/${set}?hand=right&games=often`);
-  await game.getByRole("button", { name: "Play" }).click();
-  await expect(game.getByText("Stay on the light trail")).toBeVisible();
-  await shot(page, "102-ontime-game");
-
-  // Star Route, the same way.
-  await page.goto("/admin/challenge/rules/star-route");
-  await expect(page.getByText("At most 4:00 minutes")).toBeVisible();
-  await axe(page, "star route settings");
-  await fits(page, "star route settings");
-  expect((await page.request.put("/v1/admin/challenge/rules/set", { data: { body: { games: [{ id: "star-route", included: true }], repeat_warning_months: 3 } }, headers })).status()).toBe(200);
-  await begin();
-  const charts = Array.from({ length: 5 }, () => ({ signs: Array.from({ length: 40 }, (_, i) => [i % 4, 25 * i, 125]), drawn: 1, taps: Array.from({ length: 9 }, (_, i) => [500 * i + 400, i < 8 ? 4 * i : 1]) }));
-  const starRounds = [4, 4, 6, 8].map((n) => ({ stars: Array.from({ length: n }, (_, i) => [0, 100 * i, 500]), hidden: Array.from({ length: n }, (_, i) => i), drawn: 1, strays: 0, opened: Array.from({ length: n }, (_, i) => i).flatMap((i) => (i === 5 ? [[5000, 0], [6000, 5]] : [[900 * i, i]])) }));
-  expect((await page.request.post("/v1/admin/challenge/results", { data: { session_id: uuidv7(), set_id: set, game_id: "star-route", game_version: "1.0.0", status: "completed", metrics: { star: { ...played, charts, rounds: starRounds }, about: { hand: "right", experience: "often", device: "ipad" } } }, headers })).ok()).toBe(true);
-  await page.goto(`/admin/challenge/sets/${set}`);
-  await expect(page.getByRole("row", { name: "Fuel signs marked 40 of 50" })).toBeVisible();
-  await expect(page.getByRole("row", { name: "Went back to used stars 2 times" })).toBeVisible();
-  await axe(page, "star route results");
-  await fits(page, "star route results");
-  await page.screenshot({ path: "test-results/screens/103-star-results.png", fullPage: true });
-  await begin();
-  await page.goto(`/admin/challenge/play/${set}?hand=right&games=often`);
-  await game.getByRole("button", { name: "Play" }).click();
-  await expect(game.getByText("Mark all the fuel signs you can find")).toBeVisible();
-  await shot(page, "103-star-game");
   for (const subject of ["rock-or-rocket", "set"]) await page.request.delete(`/v1/admin/challenge/rules/${subject}`, { headers });
+});
+
+const every = <T>(n: number, one: (i: number) => T) => Array.from({ length: n }, (_, i) => one(i));
+/** Made-up results of the other short games, how their pages show them, and the first words of the game itself. */
+const SHORT_GAMES = [
+  {
+    id: "signal-keeper", length: "14 tries, at most 4:00 minutes", rows: ["Tries right 7 of 14"], says: ["Watch", "Your turn"],
+    record: { signal: { tries: [3, 3, 4, 4, 5, 5, 4, 5, 4, 5, 4, 5, 4, 5].map((n, i) => ({ route: [2, 5, 8, 0, 6].slice(0, n), lit: [], asked: 1, taps: [], strays: 0, answer: i % 2 ? "wrong_order" : "right" })) } },
+  },
+  {
+    id: "switch-station", length: "3:50 minutes in all", rows: ["Sorted right, mixed rules 54 of 60"], says: ["Sort by shape"],
+    record: { switch: { boxes: every(84, (i) => ({ part: i < 12 ? 1 : i < 24 ? 2 : 3, rule: i % 2 ? "shape" : "pattern", changed: i > 24 && i % 4 < 2, side: i % 2 ? "left" : "right", drawn: i * 2500, answer: i % 10 === 5 ? "right" : i % 2 ? "left" : "right", ms: 900 + i, extra: 0 })) } },
+  },
+  {
+    id: "crowded-sky", length: "3:25 minutes in all", rows: ["Targets found 60 of 96", "Right, changing sign 24 of 30"], says: ["Find as many as you can"],
+    record: {
+      crowded: {
+        skies: every(6, () => ({ items: every(48, (i) => [i % 3, i < 24 ? 250 : 750, 20 * i]), drawn: 1, taps: every(11, (i) => [500 * i + 400, i < 10 ? 3 * i : 1]) })),
+        rounds: every(30, (i) => ({ rule: i % 2 ? "star" : "striped", changed: i % 2 === 0, side: i % 4 < 2 ? "left" : "right", items: [[0, 100, 100], [3, 700, 100], [2, 400, 500]], drawn: 1, answer: i % 5 ? i % 2 : 2, ms: 1500 + i, extra: 0 })),
+      },
+    },
+  },
+  {
+    id: "right-on-time", length: "4:00 minutes in all", rows: ["Closed gates pressed 6 of 30", "Distance from the line 5%"], says: ["Stay on the light trail"],
+    record: {
+      ontime: {
+        steer: "touch", line: { ship: every(420, () => 550), line: every(420, () => 500) },
+        gates: every(120, (i) => ({ closed: i % 4 === 3, half: i < 60 ? 1 : 2, tell: 1500 * i, drawn: 1500 * i, due: 1500 * i + 700, presses: i % 4 === 3 ? (i % 5 ? [] : [-100]) : [30 + (i % 7) * 10] })),
+      },
+    },
+  },
+  {
+    id: "star-route", length: "At most 4:00 minutes", rows: ["Fuel signs marked 40 of 50", "Went back to used stars 2 times"], says: ["Mark all the fuel signs you can find"],
+    record: {
+      star: {
+        charts: every(5, () => ({ signs: every(40, (i) => [i % 4, 25 * i, 125]), drawn: 1, taps: every(9, (i) => [500 * i + 400, i < 8 ? 4 * i : 1]) })),
+        rounds: [4, 4, 6, 8].map((n) => ({ stars: every(n, (i) => [0, 100 * i, 500]), hidden: every(n, (i) => i), drawn: 1, strays: 0, opened: every(n, (i) => i).flatMap((i) => (i === 5 ? [[5000, 0], [6000, 5]] : [[900 * i, i]])) })),
+      },
+    },
+  },
+];
+
+test("the other short games, each alone in a draft: settings, results in two languages, and the beginning of the game", async ({ page }) => {
+  await enrol(page, "tzofia@synthetic.test");
+  await page.goto("/admin/challenge");
+  const headers = { origin: new URL(page.url()).origin }, game = page.frameLocator("iframe.gameframe");
+  const begin = async () => {
+    const id = uuidv7();
+    expect((await page.request.post("/v1/admin/challenge/sets", { data: { id, demo_patient: 3, use_draft: true }, headers })).ok()).toBe(true);
+    return id;
+  };
+  const { objects: _none, ...played } = madeUp(400, 0, 0);
+  for (const [i, { id, length, rows, says, record }] of SHORT_GAMES.entries())
+    await test.step(id, async () => {
+      await page.goto(`/admin/challenge/rules/${id}`);
+      await expect(page.getByText(length)).toBeVisible();
+      await axe(page, `${id} settings`);
+      await fits(page, `${id} settings`);
+      expect((await page.request.put("/v1/admin/challenge/rules/set", { data: { body: { games: [{ id, included: true }], repeat_warning_months: 3 } }, headers })).status()).toBe(200);
+      const set = await begin(), [key, made] = Object.entries(record)[0]!;
+      expect((await page.request.post("/v1/admin/challenge/results", { data: { session_id: uuidv7(), set_id: set, game_id: id, game_version: "1.0.0", status: "completed", metrics: { [key]: { ...played, ...made }, about: { hand: "right", experience: "often", device: "ipad" } } }, headers })).ok()).toBe(true);
+      await page.goto(`/admin/challenge/sets/${set}`);
+      for (const name of rows) await expect(page.getByRole("row", { name })).toBeVisible();
+      await axe(page, `${id} results`);
+      await fits(page, `${id} results`);
+      await page.screenshot({ path: `test-results/screens/${99 + i}-${id}-results.png`, fullPage: true });
+      await page.evaluate(() => localStorage.setItem("emb.locale", "he"));
+      await page.reload();
+      await expect(page.locator("html[dir=rtl] .chal-figures").first()).toBeVisible();
+      await fits(page, `${id} results, in Hebrew`);
+      await page.evaluate(() => localStorage.setItem("emb.locale", "en"));
+
+      await page.goto(`/admin/challenge/play/${await begin()}?hand=right&games=often`);
+      await game.getByRole("button", { name: "Play" }).click();
+      for (const words of says) await expect(game.getByText(words, { exact: true })).toBeVisible({ timeout: 20_000 });
+      await shot(page, `${99 + i}-${id}-game`);
+    });
+  await page.request.delete("/v1/admin/challenge/rules/set", { headers });
 });
