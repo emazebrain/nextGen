@@ -457,6 +457,8 @@ class Run {
         ${dual}
         <button class="big" type="button" data-autofocus data-play>${this.t("play")}</button>
       </div>`);
+    const view = this.game.instructionsView?.();
+    if (view) this.els.overlay.querySelector(".lead")!.replaceWith(view);
     this.els.overlay.querySelector("[data-play]")!.addEventListener("click", () => {
       this.closeOverlay();
       onPlay();

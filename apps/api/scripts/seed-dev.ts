@@ -80,10 +80,12 @@ if (existing.rowCount) {
   const contentAdmin = await signUp(`admin@${SYNTHETIC_EMAIL_DOMAIN}`, "Content Admin");
   // A second one: the approver of the clinical rules has to be named by someone else (ADR 0047).
   const clinicalAdmin = await signUp(`omri@${SYNTHETIC_EMAIL_DOMAIN}`, "Omri Lead");
+  // A third one plays Rock or Rocket in the browser tests: each journey signs up its own user once.
+  const gamesAdmin = await signUp(`liat@${SYNTHETIC_EMAIL_DOMAIN}`, "Liat Admin");
   await admin.query("BEGIN");
   const platformOrg = uuidv7();
   await admin.query(`INSERT INTO app.organization (id, name, region) VALUES ($1, 'eMazeBrain', 'il')`, [platformOrg]);
-  await admin.query(`INSERT INTO app.membership (user_id, organization_id, clinic_id, role) VALUES ($1,$2,NULL,'platform_admin'), ($3,$2,NULL,'platform_admin')`, [contentAdmin, platformOrg, clinicalAdmin]);
+  await admin.query(`INSERT INTO app.membership (user_id, organization_id, clinic_id, role) VALUES ($1,$2,NULL,'platform_admin'), ($3,$2,NULL,'platform_admin'), ($4,$2,NULL,'platform_admin')`, [contentAdmin, platformOrg, clinicalAdmin, gamesAdmin]);
   await admin.query(`INSERT INTO app.organization (id, name, region) VALUES ($1, 'Synthetic Health Network', 'il')`, [org]);
   for (const [i, c] of clinics.entries()) {
     await admin.query(`INSERT INTO app.clinic (id, organization_id, name, country_code, timezone) VALUES ($1,$2,$3,'IL','Asia/Jerusalem')`, [c.id, org, c.name]);

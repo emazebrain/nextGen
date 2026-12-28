@@ -3,7 +3,8 @@ import type { ReactNode } from "react";
 import { useIntl } from "react-intl";
 import { useLocation } from "react-router";
 import { Chip, TabNav } from "@emb/ui";
-import type { Subject } from "@emb/challenge";
+import type { ChallengeGameId, Subject } from "@emb/challenge";
+import type { ChallengeSet } from "../../../api/challenge.ts";
 import { useT, type MessageId } from "../../../i18n/index.tsx";
 import { routerLink } from "../billing.tsx";
 
@@ -36,6 +37,8 @@ export function useWhen() {
   const intl = useIntl();
   return (iso: string) => intl.formatDate(new Date(iso), { dateStyle: "medium", timeStyle: "short" });
 }
+/** The finished game of a set, if there is one. */
+export const doneOf = (s: ChallengeSet | undefined, game: ChallengeGameId) => s?.results.find((r) => r.game_id === game && r.status === "completed");
 export const subjectName = (s: Subject): MessageId => `challenge.subject.${s}` as MessageId;
 
 /**

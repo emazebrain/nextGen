@@ -2,50 +2,29 @@
  * Every setting of Rider on a Storm (ADR 0047). The page checks as you type with the same rules the game and the API
  * use, and shows the ride second by second, so parts that don't fit are seen before they are saved.
  */
-import { useId, useState } from "react";
+import { useId } from "react";
 import { Plus, Trash2 } from "lucide-react";
-import { Alert, Button, Card, CheckboxField, Chip, MazeLoader, PageHeader, SelectField, Segmented, TextField } from "@emb/ui";
+import { Alert, Button, Card, CheckboxField, Chip, SelectField, Segmented } from "@emb/ui";
 import { THING_NAMES } from "@emb/game-rider-on-a-storm/names";
 import {
   DEFAULT_SETTINGS, LIMITS, MAX_SPRINTS, OBSTACLES, QUARTERS, SPEED_LOSS_LIMIT, THINGS, checkSettings, slotsPerSprint, sprintFacts, timetable,
   type Issue, type NumberSetting, type PerQuarter, type ProblemCode, type RiderSettings, type SprintSettings, type Thing, type WarningCode,
 } from "@emb/game-rider-on-a-storm/settings";
-import { useClinicalRules, type ClinicalRules, type SubjectRules } from "../../../api/challenge.ts";
-import { CHALLENGE_ENTRIES } from "../../../challenge/registry.ts";
 import { localText } from "../../../games/registry.ts";
 import { usePrefs, useT, type MessageId } from "../../../i18n/index.tsx";
-import { useTitle } from "../../../lib/title.ts";
-import { LoadError } from "../../shared.tsx";
-import { BackLink, NoticeBar, useFlash, type Notice } from "../common.tsx";
+import { BareNumber, NumberField } from "./fields.tsx";
+import { GameSettingsPage, type SettingsFormProps } from "./game-settings.tsx";
 import { DraftActions, RuleState } from "./rule-draft.tsx";
 import { sameBody, useRuleForm } from "./rules.tsx";
 import { StackTable, clock } from "./shared.tsx";
 
-const ID = "rider-on-a-storm";
 const TIME: NumberSetting[] = ["game_s", "line_s", "line_cross_s", "free_ride_s", "sprint_s", "pit_s"];
 const COUNTING: NumberSetting[] = ["shown_at_once", "view_s", "intro_s", "first_item_s", "share_min", "share_max"];
 const SPEED: NumberSetting[] = ["obstacles_n", "warn_s", "speed_start", "speed_step", "tokens_per_step", "speed_max", "pit_drop", "narrow_s"];
 
-export function RiderSettingsPage() {
-  const t = useT();
-  const { locale } = usePrefs();
-  const q = useClinicalRules();
-  const [notice, setNotice] = useFlash();
-  const name = localText(CHALLENGE_ENTRIES[ID].manifest.name, locale);
-  useTitle(t("rider.settings.title", { name }));
-  if (q.isPending) return <MazeLoader label={t("common.loading")} />;
-  if (q.isError) return <LoadError error={q.error} retry={() => void q.refetch()} />;
-  return (
-    <div className="app-page">
-      <BackLink to="/admin/challenge/rules">{t("challenge.tab.rules")}</BackLink>
-      <PageHeader title={t("rider.settings.title", { name })} description={t("rider.settings.description")} />
-      <NoticeBar notice={notice} />
-      <SettingsForm rule={q.data.subjects.find((s) => s.subject === ID)!} rules={q.data} onNotice={setNotice} />
-    </div>
-  );
-}
+export const RiderSettingsPage = () => <GameSettingsPage id="rider-on-a-storm" form={(p) => <SettingsForm {...p} />} />;
 
-function SettingsForm({ rule, rules, onNotice }: { rule: SubjectRules; rules: ClinicalRules; onNotice: (n: Notice) => void }) {
+function SettingsForm({ rule, rules, onNotice }: SettingsFormProps) {
   const t = useT();
   const { form: s, setForm, dirty, reset } = useRuleForm<RiderSettings>(rule, DEFAULT_SETTINGS);
   const { errors, warnings } = checkSettings(s);
@@ -179,22 +158,6 @@ function SettingsForm({ rule, rules, onNotice }: { rule: SubjectRules; rules: Cl
       </aside>
     </div>
   );
-}
-
-/** Keeps what was typed, so a field can be empty for a moment; the form then holds NaN, which can't be saved. */
-function useTyped(value: number, onChange: (v: number) => void) {
-  const [text, setText] = useState(String(value));
-  const shown = Number(text) === value || (text.trim() === "" && Number.isNaN(value)) ? text : Number.isNaN(value) || value === null ? "" : String(value);
-  return { value: shown, onChange: (raw: string) => (setText(raw), onChange(raw.trim() === "" ? NaN : Number(raw))) };
-}
-function NumberField({ label, hint, value, limits: [min, max, step], onChange, error, aside }: { label: string; hint: string; value: number; limits: readonly [number, number, number]; onChange: (v: number) => void; error?: string; aside?: string }) {
-  const typed = useTyped(value, onChange);
-  // Any value in the range is accepted, not only the steps of the arrows; the check decides.
-  return <TextField label={label} hint={hint} type="number" inputMode="decimal" min={min} max={max} step={step} value={typed.value} onChange={(e) => typed.onChange(e.target.value)} {...(error ? { error } : {})} {...(aside ? { labelAside: <span className="app-muted emb-tnum">{aside}</span> } : {})} />;
-}
-function BareNumber({ label, value, min, max, invalid, onChange }: { label: string; value: number; min: number; max: number; invalid: boolean; onChange: (v: number) => void }) {
-  const typed = useTyped(value, onChange);
-  return <input className="emb-input chal-num" type="number" inputMode="numeric" aria-label={label} aria-invalid={invalid || undefined} min={min} max={max} value={typed.value} onChange={(e) => typed.onChange(e.target.value)} />;
 }
 
 function SprintFields({ s, i, sound, errors, onChange, onRemove }: { s: RiderSettings; i: number; sound: boolean; errors: string[]; onChange: (row: SprintSettings) => void; onRemove: (() => void) | null }) {

@@ -4,18 +4,22 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider, createMemoryRouter } from "react-router";
-import { STARTING_RULES } from "@emb/challenge";
+import { STARTING_RULES, withAllGames, type SetRules } from "@emb/challenge";
+import { gameOrder } from "@emb/game-rock-or-rocket/order";
+import type { ObjectRecord, RockRecord } from "@emb/game-rock-or-rocket/report";
+import { DEFAULT_SETTINGS } from "@emb/game-rock-or-rocket/settings";
 import type { RideRecord } from "@emb/game-rider-on-a-storm/report";
 import { makeQueryClient, routes } from "../src/App.tsx";
 import type { ChallengeSet, ClinicalRules, SubjectRules } from "../src/api/challenge.ts";
+import { deviceKind, type About } from "../src/challenge/about.ts";
 import type { EyeSummary } from "../src/challenge/eye/analysis.ts";
 import { PrefsProvider } from "../src/i18n/index.tsx";
 
-const RIDER = "rider-on-a-storm";
+const RIDER = "rider-on-a-storm", ROCK = "rock-or-rocket";
 const body = (s: keyof typeof STARTING_RULES) => STARTING_RULES[s] as unknown as Record<string, unknown>;
 const subject = (s: SubjectRules["subject"], over: Partial<SubjectRules> = {}): SubjectRules => ({ subject: s, current: { body: body(s), version: null }, draft: null, ...over });
 const rules = (over: Partial<ClinicalRules> = {}, rider: Partial<SubjectRules> = {}): ClinicalRules => ({
-  subjects: [subject("set"), subject("results"), subject(RIDER, rider)], lead: null, can_approve: false,
+  subjects: [subject("set"), subject("results"), subject(RIDER, rider), subject(ROCK)], lead: null, can_approve: false,
   admins: [{ id: "u1", name: "Ada Admin", me: true }, { id: "u2", name: "Omri Lead", me: false }], price_cents: 200, ...over,
 });
 const obstacle = (part: "left" | "right" | "straight", outcome: "avoided" | "hit", sprint: number): RideRecord["obstacles"][number] => ({ type: "meteor", side: "left", part, sprint, outcome, reaction_ms: 500, in_the_way: true, kph: 20, at_s: 10 });
@@ -81,7 +85,7 @@ describe("starting a ride", () => {
     // No draft was saved, so there is nothing to try.
     expect(screen.queryByRole("checkbox", { name: /draft/ })).not.toBeInTheDocument();
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "Invented patient" }), "3");
-    await userEvent.click(screen.getByRole("button", { name: "Start the ride" }));
+    await userEvent.click(screen.getByRole("button", { name: "Start playing" }));
     await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/admin\/challenge\/play\//));
     expect(router.state.location.search).toBe("");
     const sent = calls.find((c) => c.method === "POST")!;
@@ -211,5 +215,121 @@ describe("results", () => {
     expect(await screen.findByText("The camera did not see the face for most of the ride.")).toBeInTheDocument();
     expect(cell(/^Time facing the screen/)).toEqual(["Could not measure"]);
     expect(screen.queryByText(/Eyes went towards/)).not.toBeInTheDocument();
+  });
+});
+
+describe("Rock or Rocket", () => {
+  /** A made-up game: every rock pressed after `ms`, the first `rockets` rockets pressed, the first `missed` rocks not. */
+  const rock = (ms: number, rockets: number, missed: number, over: Partial<RockRecord> = {}): RockRecord => {
+    let k = 0, m = 0;
+    const objects = gameOrder(DEFAULT_SETTINGS).map((o): ObjectRecord => {
+      const press = o.block === 0 ? true : o.kind === "rocket" ? k++ < rockets : m++ >= missed;
+      return { kind: o.kind, place: o.place, block: o.block, due: o.due, drawn: o.due + 8, hidden: o.due + 900, presses: press ? [ms] : [] };
+    });
+    return { v: 1, objects, practice: { tries: 2, passed: true }, input: "touch", interruptions: 0, calm: false, screen: { width: 1180, height: 820, direction: "landscape" }, frames: { drawn: 1000, slow: 20, longest_ms: 40 }, ...over };
+  };
+  const about: About = { hand: "right", experience: "often", device: "ipad" };
+  const game = (id: string, at: string, r: RockRecord, over: { about?: About; games?: string[]; rules?: Record<string, unknown> } = {}): ChallengeSet => {
+    const base = set(id, at);
+    return {
+      ...base, games: over.games ?? [ROCK], rules: { ...base.rules, [ROCK]: { version: null, body: { ...body(ROCK), ...over.rules } } },
+      results: [...(over.games?.includes(RIDER) ? base.results : []), { id: `k-${id}`, game_id: ROCK, game_version: "1.0.0", status: "completed", recorded_at: at, metrics: { rock: r, about: over.about ?? about }, eye: null }],
+    };
+  };
+  const cell = (row: RegExp) => within(screen.getByRole("row", { name: row })).getAllByRole("cell").map((c) => c.textContent);
+  const show = (now: ChallengeSet, all: ChallengeSet[] = []) => {
+    serve({ [`GET /sets/${now.id}`]: { set: now, current_results_rules: STARTING_RULES.results }, "GET /sets": { sets: [now, ...all] } });
+    at(`/admin/challenge/sets/${now.id}`);
+  };
+
+  it("is outside the set until someone adds it, also when the list was approved before it existed", async () => {
+    const older = { games: [{ id: RIDER, included: true }], repeat_warning_months: 3 };
+    const r = rules();
+    r.subjects[0] = subject("set", { current: { body: older, version: 1 } });
+    serve({ "GET /rules": r, "GET /rules/history": { versions: [] } });
+    at("/admin/challenge/rules");
+    expect(await screen.findByRole("checkbox", { name: "Rider on a Storm" })).toBeChecked();
+    const box = screen.getByRole("checkbox", { name: "Rock or Rocket" });
+    expect(box).not.toBeChecked();
+    expect(screen.getByText(/1 game × \$2.00 = \$2.00/)).toBeInTheDocument();
+    await userEvent.click(box);
+    expect(screen.getByText(/2 games × \$2.00 = \$4.00/)).toBeInTheDocument();
+    await userEvent.click(screen.getAllByRole("button", { name: "Save draft" })[0]!);
+    await waitFor(() => expect(calls.find((c) => c.method === "PUT")?.body.body.games).toEqual([{ id: RIDER, included: true }, { id: ROCK, included: true }]));
+    expect(withAllGames(older as SetRules).games).toHaveLength(2);
+  });
+
+  it("asks for the hand and the experience before the start", async () => {
+    const r = rules();
+    r.subjects[0] = subject("set", { current: { body: { games: [{ id: ROCK, included: true }], repeat_warning_months: 3 }, version: 1 } });
+    serve({ "GET /rules": r, "GET /sets": { sets: [] } });
+    const router = at("/admin/challenge");
+    expect(await screen.findByText("4:00 minutes")).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: /Measure eye movement/ })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Start playing" }));
+    expect(screen.getAllByText("Choose one before the start.")).toHaveLength(2);
+    expect(calls.some((c) => c.method === "POST")).toBe(false);
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: /Hand used/ }), "left");
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: /Video game experience/ }), "never");
+    await userEvent.click(screen.getByRole("button", { name: "Start playing" }));
+    await waitFor(() => expect(router.state.location.search).toBe("?hand=left&games=never"));
+  });
+
+  it("shows how long the game gets while typing, and refuses more than 4 minutes or too few rockets", async () => {
+    serve({ "GET /rules": rules() });
+    at("/admin/challenge/rules/rock-or-rocket");
+    expect(await screen.findByText("4:00 minutes in all")).toBeInTheDocument();
+    expect(screen.getByText("144 rocks and 32 rockets count. 18% are rockets.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /mix B/ }));
+    expect(screen.getByText("128 rocks and 48 rockets count. 27% are rockets.")).toBeInTheDocument();
+    expect(screen.getByText("1 to 6 rocks between two rockets.")).toBeInTheDocument();
+    const every = screen.getByRole("spinbutton", { name: /Average time between objects/ });
+    await userEvent.clear(every);
+    await userEvent.type(every, "1.5");
+    expect(screen.getByText(/seconds past 4 minutes/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save draft" })).toBeDisabled();
+    await userEvent.clear(every);
+    await userEvent.type(every, "1.25");
+    await userEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await waitFor(() => expect(calls.find((c) => c.method === "PUT")?.body.body).toEqual({ ...DEFAULT_SETTINGS, rocks_q: 8, rockets_q: 3 }));
+  });
+
+  it("shows the counts beside an earlier game played the same way, and what chance alone can do", async () => {
+    show(game("now", "2026-12-28T10:00:00Z", rock(420, 11, 6)), [game("old", "2026-09-01T10:00:00Z", rock(450, 9, 9))]);
+    expect(await screen.findByText(/Compared with the game before it/)).toBeInTheDocument();
+    expect(cell(/^Rockets pressed 11/)).toEqual(["11 of 32", "9 of 32"]);
+    expect(cell(/^Rocks missed 6/)).toEqual(["6 of 144", "9 of 144"]);
+    expect(cell(/^Typical press time 420/)).toEqual(["420 ms", "450 ms"]);
+    expect(cell(/^Practice/)[0]).toBe("Passed after 2 tries");
+    expect(screen.getByText(/a difference of up to 7 rockets/)).toBeInTheDocument();
+    expect(screen.getByText("Right hand")).toBeInTheDocument();
+    // One game: nothing to put side by side.
+    expect(screen.queryByText("Measured in more than one game")).not.toBeInTheDocument();
+  });
+
+  it("says why two games can't be compared", async () => {
+    show(game("now", "2026-12-28T10:00:00Z", rock(420, 11, 6, { interruptions: 1 })), [game("old", "2026-09-01T10:00:00Z", rock(450, 9, 9, { input: "keyboard" }), { about: { ...about, device: "windows", hand: "left" }, rules: { rocks_q: 8, rockets_q: 3 } })]);
+    expect(await screen.findByText(/Not comparable with the game before it/)).toBeInTheDocument();
+    for (const why of [/settings were different/, /different kind of device/, /way of pressing/, /different hand/, /interrupted by a pause/]) expect(screen.getByText(why)).toBeInTheDocument();
+    expect(cell(/^Rockets pressed 11/)).toEqual(["11 of 32"]);
+  });
+
+  it("says when there is no room to improve", async () => {
+    show(game("now", "2026-12-28T10:00:00Z", rock(420, 2, 0)));
+    expect(await screen.findByText(/leaves no room to show improvement/)).toBeInTheDocument();
+  });
+
+  it("puts what both games measure side by side, and never adds it up", async () => {
+    show(game("now", "2026-12-28T10:00:00Z", rock(420, 11, 6), { games: [RIDER, ROCK] }));
+    const table = await screen.findByRole("table", { name: "Measured in more than one game" });
+    expect(within(table).getAllByRole("row")[1]).toHaveTextContent(/Typical reaction time.*500 ms.*420 ms/);
+    expect(within(table).getAllByRole("row")[2]).toHaveTextContent(/Too few to tell/);
+    expect(screen.getByText(/never added into one score/)).toBeInTheDocument();
+  });
+
+  it("tells kinds of devices apart, and an iPad from a Mac", () => {
+    expect(deviceKind({ userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", maxTouchPoints: 5 })).toBe("ipad");
+    expect(deviceKind({ userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", maxTouchPoints: 0 })).toBe("mac");
+    expect(deviceKind({ userAgent: "Mozilla/5.0 (Linux; Android 14; SM-X710)", maxTouchPoints: 5 })).toBe("android_tablet");
   });
 });

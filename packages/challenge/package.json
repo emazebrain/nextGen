@@ -10,7 +10,8 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@emb/game-rider-on-a-storm": "workspace:*"
+    "@emb/game-rider-on-a-storm": "workspace:*",
+    "@emb/game-rock-or-rocket": "workspace:*"
   },
   "devDependencies": {
     "typescript": "^5.8.0",

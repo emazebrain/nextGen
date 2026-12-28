@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { STARTING_RULES, SUBJECTS, checkRules, gamesOf, sameSettings, type PlayedRules, type SetRules } from "../src/index.ts";
+import { CHALLENGE_GAMES, STARTING_RULES, SUBJECTS, checkRules, gamesOf, sameSettings, withAllGames, type PlayedRules, type SetRules } from "../src/index.ts";
 
 const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
 
@@ -17,12 +17,22 @@ describe("clinical rules", () => {
     expect(gamesOf(set)).toEqual(["rider-on-a-storm"]);
   });
 
+  it("still reads a list approved before a game existed: that game is not in the set until someone adds it", () => {
+    const older: SetRules = { games: [{ id: "rider-on-a-storm", included: true }], repeat_warning_months: 3 };
+    expect(checkRules("set", older).errors).toEqual([]);
+    expect(gamesOf(older)).toEqual(["rider-on-a-storm"]);
+    expect(withAllGames(older).games).toEqual(CHALLENGE_GAMES.map((id) => ({ id, included: id === "rider-on-a-storm" })));
+    expect(checkRules("set", { ...older, games: [...older.games, ...older.games] }).errors).toHaveLength(1);
+    expect(checkRules("set", { ...older, games: [] }).errors[0]!.code).toBe("no_games");
+  });
+
   it("refuses results with nothing shown first, or something unknown", () => {
     expect(checkRules("results", { first: [] }).errors[0]!.code).toBe("no_measures");
     expect(checkRules("results", { first: ["diagnosis"] }).errors).toHaveLength(1);
   });
 
   it("passes a game's settings to that game's own check", () => {
+    expect(checkRules("rock-or-rocket", { ...STARTING_RULES["rock-or-rocket"], blocks: 2 }).errors[0]!.code).toBe("too_few_rockets");
     expect(checkRules("rider-on-a-storm", { ...STARTING_RULES["rider-on-a-storm"], free_ride_s: 60 }).errors).toEqual([{ code: "sprints_dont_fit", field: "sprints", n: 3 }]);
   });
 

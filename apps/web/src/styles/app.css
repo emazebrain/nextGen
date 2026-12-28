@@ -5484,6 +5484,10 @@ a.gamecard:hover {
 .chal-results__chips {
   margin-block-end: var(--space-4);
 }
+.chal-results__game {
+  margin-block-end: var(--space-3);
+  font-size: var(--text-24);
+}
 .chal-games,
 .chal-history,
 .chal-timetable {
