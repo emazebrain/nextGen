@@ -118,11 +118,12 @@ describe("course", () => {
     for (const s of [S, with_({ obstacles_n: 52 }), with_({ warn_s: 1, obstacles_n: 76 })]) {
       const course = buildCourse(s, 1);
       expect(checkSettings(s).errors).toEqual([]);
+      const extras = [...course.tokens, ...course.helpers];
       for (const seg of course.segments.slice(1)) {
         const here = course.obstacles.filter((o) => o.at > seg.from && o.at < seg.to);
         here.forEach((o, i) => {
           expect(o.at - s.warn_s).toBeGreaterThanOrEqual(i ? here[i - 1]!.at + 0.7 : seg.from + 0.5);
-          for (const t of [...course.tokens, ...course.helpers]) expect(t.at < o.at - s.warn_s || t.from >= o.at).toBe(true);
+          expect(extras.filter((t) => t.at >= o.at - s.warn_s && t.from < o.at)).toEqual([]);
         });
       }
     }
