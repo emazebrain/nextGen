@@ -3,8 +3,8 @@
  * is rebuilt around them every frame from the same course time the rules use, so what is seen is what counts.
  */
 import * as THREE from "three";
-import { HALF_WIDTH, heading, type Helper, type Obstacle } from "./course.ts";
-import { lookAhead, type RideEngine } from "./engine.ts";
+import { HALF_WIDTH, heading, LINE_HALF_WIDTH, lineX, type Helper, type Obstacle } from "./course.ts";
+import type { RideEngine } from "./engine.ts";
 import type { Thing } from "./settings.ts";
 import { alien, buildRider, buildThing, canvasOf, coinTexture, fbm, gate, healingPack, jetPack, meteor, mix, planet, ramp, roadBlock, smooth, sphereMap, texture, V, type Rider } from "./things.ts";
 
@@ -14,6 +14,8 @@ const STEP = 1.1;
 const N = 108;
 const FOV = 56;
 const ITEM_DEPTH = 14;
+/** Seconds ahead that tokens and helpers are drawn, once they may be seen at all. */
+const VIEW_S = 2.5;
 /** Metres a second that things come closer at each speed. */
 const metresPerSecond = (kph: number) => 5 + 0.38 * kph;
 
@@ -108,6 +110,7 @@ export class RideScene {
   private readonly frontCamera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 60);
   private readonly sky = new THREE.Group();
   private readonly ribbons: Ribbon[];
+  private readonly line: Ribbon;
   private readonly pools: Record<"meteor" | "block" | "alien" | "ramp" | "pack" | "jet", Pool>;
   private readonly coins: THREE.InstancedMesh;
   private readonly shadows: THREE.InstancedMesh;
@@ -126,6 +129,8 @@ export class RideScene {
   private lean = 0;
   private camX = 0;
   private camLook = 0;
+  /** 1 while there is a line to follow: the camera then stands still and shows the whole path. */
+  private wide = 0;
   private time = 0;
   private shake = 0;
   // Drawing resolution follows what the device manages
@@ -205,6 +210,8 @@ export class RideScene {
       new Ribbon(haze, (h) => [h - 1.3, 0.1, h + 1.3, 0.1], true, 2),
     ];
     for (const r of this.ribbons) S.add(r.mesh);
+    this.line = new Ribbon(new THREE.MeshBasicMaterial({ color: 0xfff3b0, side: THREE.DoubleSide, toneMapped: false }), (h) => [-h, 0.06, h, 0.06], false, 1);
+    S.add(this.line.mesh);
 
     const pool = (make: () => THREE.Object3D) => new Pool(make, S);
     this.pools = { meteor: pool(meteor), block: pool(roadBlock), alien: pool(alien), ramp: pool(ramp), pack: pool(healingPack), jet: pool(jetPack) };
@@ -422,6 +429,16 @@ export class RideScene {
       for (const r of this.ribbons) r.set(i, this.px[i]!, this.pz[i]!, this.ph[i]!, half, (this.along + d) / 8, at);
     }
     for (const r of this.ribbons) r.done();
+    const line = e.course.line, on = e.segment.kind === "line" && line;
+    this.line.mesh.visible = !!on;
+    if (on) {
+      for (let i = 0; i < N; i++) {
+        const at = e.at + (BACK + i * STEP) / pace, x = lineX(on, at), h = this.ph[i]!;
+        // Beyond the end of the opening it has no width.
+        this.line.set(i, this.px[i]! + Math.cos(h) * x, this.pz[i]! + Math.sin(h) * x, h, at > on.to ? 0 : 0.17, 0, at);
+      }
+      this.line.done();
+    }
 
     this.sky.rotation.y = h0 * (this.o.calm ? 0.3 : 1);
     for (const p of this.spinning) p.rotation.y += dt * 0.01;
@@ -433,11 +450,16 @@ export class RideScene {
 
     // Camera: behind and above the rider, following half of the way sideways and looking a little into the turn
     const k = Math.min(1, dt * 5), ahead = this.spot(16, 0, 0, this.v) && this.v.x;
-    this.camX += (e.x * 0.55 - this.camX) * k;
-    this.camLook += ((ahead || 0) * 0.45 + e.x * 0.3 - this.camLook) * k;
+    // While following the line the picture stands still, so that only the line and the rider move across it.
+    this.wide = on ? 1 : Math.max(0, this.wide - dt);
+    const still = 1 - this.wide;
+    this.camX += (e.x * 0.55 * still - this.camX) * k;
+    this.camLook += (((ahead || 0) * 0.45 + e.x * 0.3) * still - this.camLook) * k;
+    // On a tall screen the camera steps back until the wide path fits.
+    const seen = Math.tan((this.camera.fov * Math.PI) / 360) * this.camera.aspect * 9.4, back = 1 + (Math.max(1, (LINE_HALF_WIDTH + 0.4) / seen) - 1) * this.wide;
     this.shake = Math.max(0, this.shake - dt);
     const jolt = this.shake ? Math.sin(this.time * 70) * this.shake * 0.35 : 0;
-    this.camera.position.set(this.camX, 4.7 + jolt, 8.4);
+    this.camera.position.set(this.camX, 4.7 * back + jolt, 8.4 * back);
     this.camera.lookAt(this.camLook, 1.6, -12);
     if (!this.o.calm) this.camera.rotateZ(this.lean * 0.1);
     this.gl.clear();
@@ -460,7 +482,7 @@ export class RideScene {
   }
 
   private drawPath(e: RideEngine, pace: number) {
-    const seg = e.segment, view = lookAhead(e.speed) * 1.05, P = this.pools;
+    const seg = e.segment, warn = e.settings.warn_s, P = this.pools;
     for (const p of Object.values(P)) p.begin();
     let coins = 0, blobs = 0;
     const blob = (x: number, z: number, r: number) => {
@@ -468,7 +490,7 @@ export class RideScene {
       this.m4.compose(this.v.set(x, 0.03, z), this.q.identity(), this.s.set(r, 1, r));
       this.shadows.setMatrixAt(blobs++, this.m4);
     };
-    const place = (o: THREE.Object3D, at: number, x: number, y: number, r: number) => {
+    const place = (o: THREE.Object3D, at: number, x: number, y: number, r: number, view: number) => {
       const h = this.spot((at - e.at) * pace, x, y, o.position);
       o.rotation.y = -h;
       // It grows into view instead of popping up.
@@ -476,22 +498,22 @@ export class RideScene {
       blob(o.position.x, o.position.z, r);
       return o;
     };
-    const near = (at: number) => at <= seg.to + 1e-6 && at >= seg.from && at - e.at < view && (at - e.at) * pace > -9;
+    const near = (at: number, view: number) => at <= seg.to + 1e-6 && at >= seg.from && at - e.at < view && (at - e.at) * pace > -9;
     if (e.phase === "ride") {
       e.course.obstacles.forEach((o: Obstacle) => {
-        if (!near(o.at) || !e.inView(o) || e.isTaken(o)) return;
-        const m = place(P[o.type].next(), o.at, e.obstacleX(o), 0, o.type === "block" ? 1.6 : 1.3);
+        if (!near(o.at, warn) || !e.inView(o) || e.isTaken(o)) return;
+        const m = place(P[o.type].next(), o.at, e.obstacleX(o), 0, o.type === "block" ? 1.6 : 1.3, warn);
         if (o.type === "meteor") m.children[0]!.rotation.set(0.3, o.id, 0.2);
         else if (o.type === "alien") m.position.y = 0.12 + Math.abs(Math.sin(this.time * 4 + o.id)) * 0.25;
       });
       e.course.helpers.forEach((h: Helper) => {
-        if (!near(h.at) || e.isTaken(h) && h.type !== "ramp" || Math.abs(h.x) > e.halfWidthAt(h.at) - 0.2) return;
-        const m = place(P[h.type].next(), h.at, h.x, h.type === "ramp" ? 0 : 0.1 + Math.sin(this.time * 2.4) * 0.1, 1);
+        if (!near(h.at, VIEW_S) || e.at < h.from || e.isTaken(h) && h.type !== "ramp" || Math.abs(h.x) > e.halfWidthAt(h.at) - 0.2) return;
+        const m = place(P[h.type].next(), h.at, h.x, h.type === "ramp" ? 0 : 0.1 + Math.sin(this.time * 2.4) * 0.1, 1, Math.min(VIEW_S, h.at - h.from));
         if (h.type !== "ramp") m.rotation.y += this.time * 1.4;
       });
       for (const t of e.course.tokens) {
-        if (coins >= 40 || !near(t.at) || e.isTaken(t) || Math.abs(t.x) > e.halfWidthAt(t.at) - 0.3) continue;
-        const h = this.spot((t.at - e.at) * pace, t.x, 0.95, this.v), k = Math.min(1, Math.max(0.01, (view - (t.at - e.at)) * 5));
+        if (coins >= 40 || !near(t.at, VIEW_S) || e.at < t.from || e.isTaken(t) || Math.abs(t.x) > e.halfWidthAt(t.at) - 0.3) continue;
+        const h = this.spot((t.at - e.at) * pace, t.x, 0.95, this.v), k = Math.min(1, Math.max(0.01, (Math.min(VIEW_S, t.at - t.from) - (t.at - e.at)) * 5));
         this.q.setFromAxisAngle(UP, -h + Math.sin(this.time * 2 + t.at) * 0.5);
         blob(this.v.x, this.v.z, 0.5);
         this.spot((t.at - e.at) * pace, t.x, 0.95, this.v);

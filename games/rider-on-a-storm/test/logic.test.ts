@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { buildCourse, heading, partAt } from "../src/course.ts";
-import { lookAhead, REACH, RideEngine, type RideEvent } from "../src/engine.ts";
-import { summarise } from "../src/report.ts";
-import { checkSettings, DEFAULT_SETTINGS, riderSettings, sessionSeconds, slotsPerSprint, sprintFacts, sprintsThatFit, timetable, type RiderSettings } from "../src/settings.ts";
+import { buildCourse, heading, LINE_REACH, lineX, partAt } from "../src/course.ts";
+import { REACH, RideEngine, type RideEvent } from "../src/engine.ts";
+import { STEADY_FROM, summarise } from "../src/report.ts";
+import { checkSettings, DEFAULT_SETTINGS, obstaclesPerStretch, riderSettings, sessionSeconds, slotsPerSprint, sprintFacts, sprintsThatFit, timetable, type RiderSettings } from "../src/settings.ts";
 
 const S = DEFAULT_SETTINGS;
 const with_ = (x: Partial<RiderSettings>): RiderSettings => ({ ...structuredClone(S), ...x });
@@ -25,13 +25,17 @@ function ride(settings: RiderSettings, driver: (e: RideEngine) => number | null,
   return { e, events, record: e.record(), sum: summarise(e.record()) };
 }
 const middle = () => 0;
-/** Follows the tokens, and leaves for the free side when an obstacle in view is in the way. */
-const careful = (e: RideEngine) => {
+const clamp = (x: number) => Math.max(-6, Math.min(6, x));
+/** Stays on the line, follows the tokens, and leaves for the roomier side `react` seconds after an obstacle appears. */
+const driver = (react: (id: number) => number) => (e: RideEngine) => {
+  if (e.segment.kind === "line") return lineX(e.course.line!, e.at);
   const o = e.course.obstacles.find((x) => x.at > e.at && e.inView(x));
-  if (o && o.at - e.at < 0.9) { const x = e.obstacleX(o), side = x > 0 ? -1 : 1; return x + side * (REACH[o.type] + 0.35); }
+  if (o) { if (S.warn_s - (o.at - e.at) < react(o.id)) return null; const x = e.obstacleX(o), side = x > 0 ? -1 : 1; return x + side * (REACH[o.type] + 0.35); }
   const t = e.course.tokens.find((x) => x.at > e.at);
   return t ? t.x : 0;
 };
+
+const careful = driver(() => 0.5);
 
 describe("settings", () => {
   it("the starting values are the approved plan and pass without a warning", () => {
@@ -40,7 +44,7 @@ describe("settings", () => {
     expect(S.sprints.map((_, i) => [sprintFacts(S, i).objects, sprintFacts(S, i).distractors])).toEqual([[9, 7], [10, 6], [8, 8], [9, 7]]);
     for (const k of ["objects", "decoys"] as const) for (let q = 0; q < 4; q++) expect(S.sprints.reduce((n, r) => n + r[k][q]!, 0)).toBe(k === "objects" ? 9 : 7);
     expect(sprintsThatFit(S)).toBe(4);
-    expect(timetable(S).map((r) => `${r.part} ${r.from_s}-${r.to_s}`)).toEqual(["free 0-30", "sprint 30-67", "pit 67-82", "sprint 82-119", "pit 119-134", "sprint 134-171", "pit 171-186", "sprint 186-223", "pit 223-238", "extra 238-240"]);
+    expect(timetable(S).map((r) => `${r.part} ${r.from_s}-${r.to_s}`)).toEqual(["line 0-45", "free 45-75", "sprint 75-112", "pit 112-127", "sprint 127-164", "pit 164-179", "sprint 179-216", "pit 216-231", "sprint 231-268", "pit 268-283", "extra 283-285"]);
   });
   it("four sprints of 45 seconds fit only without the ride without counting", () => {
     expect(sprintsThatFit({ ...S, sprint_s: 45 })).toBe(3);
@@ -56,6 +60,10 @@ describe("settings", () => {
     expect(codes(row([6, 6, 2, 1], [2, 2, 2, 2]))).toEqual(["too_many_items"]);
     expect(codes(row([0, 0, 0, 0], [2, 2, 2, 2]))).toEqual(["no_objects"]);
     expect(codes({ game_s: 5000 })).toEqual(["out_of_range"]);
+    expect(checkSettings(with_({ obstacles_n: 60 })).errors).toEqual([{ code: "too_many_obstacles", field: "obstacles_n", n: 53 }]);
+    // Settings from before the opening existed are not played: they lack its numbers.
+    const { line_s: _l, line_cross_s: _c, obstacles_n: _o, warn_s: _w, ...old } = S;
+    expect(checkSettings(old).errors.map((e) => e.field)).toEqual(["line_s", "line_cross_s", "obstacles_n", "warn_s"]);
     expect(codes({ speed_max: 10, speed_start: 40 })).toEqual(["speed_order"]);
     expect(codes({ obstacles: { meteor: false, block: false, alien: false } })).toEqual(["no_obstacles"]);
     expect(codes({ sprints: [{ ...S.sprints[0]!, distractors: ["rocket.red"] }, ...S.sprints.slice(1)] })).toEqual(["distractor_is_object"]);
@@ -72,7 +80,7 @@ describe("course", () => {
     expect(buildCourse(S, 2)).not.toEqual(c);
   });
   it("turns 60% of the time, as much left as right in every stretch, by at most 60 degrees", () => {
-    for (const s of c.segments) {
+    for (const s of c.segments.slice(1)) {
       const t = c.turns.filter((x) => x.from >= s.from && x.to <= s.to + 1e-6);
       const time = (d: number) => t.filter((x) => x.dir === d).reduce((n, x) => n + x.to - x.from, 0);
       expect(time(-1)).toBeCloseTo(time(1), 5);
@@ -92,16 +100,40 @@ describe("course", () => {
       expect(s.items.at(-1)!.to).toBeLessThanOrEqual(s.to);
     });
   });
-  it("puts about one obstacle every 3 seconds, on both sides and on every kind of path", () => {
-    const played = c.obstacles.filter((o) => o.at < 30 + 4 * 37);
-    expect(played.length).toBeGreaterThanOrEqual(52);
-    expect(played.length).toBeLessThanOrEqual(64);
+  it("has 48 obstacles before the extra sprint, 24 on each side, even in every stretch and on every kind of path", () => {
+    expect(obstaclesPerStretch(S)).toEqual([8, 10, 10, 10, 10]);
+    const main = c.obstacles.filter((o) => !o.extra);
+    expect(main.length).toBe(48);
+    const left = (a: typeof main) => a.filter((o) => o.x < 0).length;
+    expect(left(main)).toBe(24);
+    for (const s of c.segments.slice(1, 6)) { const here = main.filter((o) => o.at > s.from && o.at < s.to); expect(left(here)).toBe(here.length / 2); }
     for (const part of ["left", "right", "straight"] as const) {
-      const here = played.filter((o) => o.part === part);
-      expect(here.length).toBeGreaterThanOrEqual(12);
-      expect(Math.abs(here.filter((o) => o.x < 0).length - here.filter((o) => o.x > 0).length)).toBeLessThanOrEqual(1);
+      const here = main.filter((o) => o.part === part);
+      expect(here.length).toBeGreaterThanOrEqual(8);
+      expect(Math.abs(2 * left(here) - here.length)).toBeLessThanOrEqual(2);
       for (const o of here) expect(partAt(c.turns, o.at)).toBe(part);
     }
+  });
+  it("shows no token or helper while an obstacle is in view, and one obstacle at a time", () => {
+    for (const s of [S, with_({ obstacles_n: 52 }), with_({ warn_s: 1, obstacles_n: 76 })]) {
+      const course = buildCourse(s, 1);
+      expect(checkSettings(s).errors).toEqual([]);
+      for (const seg of course.segments.slice(1)) {
+        const here = course.obstacles.filter((o) => o.at > seg.from && o.at < seg.to);
+        here.forEach((o, i) => {
+          expect(o.at - s.warn_s).toBeGreaterThanOrEqual(i ? here[i - 1]!.at + 0.7 : seg.from + 0.5);
+          for (const t of [...course.tokens, ...course.helpers]) expect(t.at < o.at - s.warn_s || t.from >= o.at).toBe(true);
+        });
+      }
+    }
+  });
+  it("opens with a line on a straight, empty path that swings to both sides, slowly", () => {
+    const l = c.line!, xs = Array.from({ length: 451 }, (_, i) => lineX(l, i / 10));
+    expect(xs[0]).toBeCloseTo(0);
+    expect(Math.max(...xs.map(Math.abs))).toBeCloseTo(LINE_REACH, 1);
+    expect(Math.min(Math.max(...xs), -Math.min(...xs))).toBeGreaterThan(LINE_REACH * 0.9);
+    expect(Math.max(...xs.slice(1).map((x, i) => Math.abs(x - xs[i]!) * 10))).toBeLessThan(6);
+    for (const x of [...c.turns.map((t) => t.from), ...c.obstacles.map((o) => o.at - S.warn_s), ...c.tokens.map((t) => t.from), ...c.helpers.map((h) => h.from)]) expect(x).toBeGreaterThan(45);
   });
 });
 
@@ -113,17 +145,15 @@ describe("the ride", () => {
     expect(good.record.top_kph).toBeGreaterThanOrEqual(30);
     expect(good.record.top_kph).toBeLessThanOrEqual(S.speed_max + 15);
     expect(good.sum.counting).toEqual({ asked: 4, answered: 4, correct: 4, off_by: 0 });
-    expect(good.sum.reactions).toBeGreaterThan(5);
     // Answering in 2 seconds saves time, which goes to a fifth sprint without a question.
     expect(good.e.segment.kind).toBe("extra");
     expect(good.record.obstacles.some((o) => o.sprint === 5)).toBe(true);
-    expect(good.e.clock).toBeCloseTo(240, 1);
+    expect(good.e.clock).toBeCloseTo(285, 1);
   });
   it("staying in the middle hits things, and speed never falls below the starting speed", () => {
     const r = ride(S, middle);
-    expect(r.sum.avoided.share!).toBeLessThan(0.8);
-    expect(r.sum.avoided.share!).toBeGreaterThan(0.2);
-    expect(r.sum.reactions).toBe(0);
+    expect(r.sum.avoided.n).toBe(0); // every obstacle is in the way
+    expect(r.sum.reactions).toEqual({ of: 48, n: 0, median_ms: null, spread_ms: null });
     for (const s of r.record.speed) expect(s.kph).toBeGreaterThanOrEqual(S.speed_start);
   });
   it("an unanswered question is saved as unanswered and the ride goes on at the planned second", () => {
@@ -131,7 +161,7 @@ describe("the ride", () => {
     expect(r.record.sprints.map((s) => s.answer)).toEqual([null, null, null, null]);
     expect(r.sum.counting).toEqual({ asked: 4, answered: 0, correct: 0, off_by: null });
     expect(r.e.segment.n).toBe(5);
-    expect(r.e.at).toBeCloseTo(30 + 4 * 37 + 2, 1);
+    expect(r.e.at).toBeCloseTo(75 + 4 * 37 + 2, 1);
   });
   it("offers the right number, one more, one less and one clearly wrong", () => {
     for (const s of good.record.sprints) {
@@ -149,8 +179,8 @@ describe("the ride", () => {
     const s = with_({ end: "finish_sprint", extra_question: true });
     const r = ride(s, careful);
     expect(r.e.phase).toBe("done");
-    expect(r.e.clock).toBeGreaterThanOrEqual(240);
-    // The sprint running at 4:00 is finished, and so is its question.
+    expect(r.e.clock).toBeGreaterThanOrEqual(285);
+    // The sprint running at 4:45 is finished, and so is its question.
     expect(r.e.at).toBeCloseTo(r.e.segment.to, 5);
     expect(r.record.sprints.length).toBe(r.e.segment.n);
     expect(r.record.sprints.at(-1)!.answer).toBe(r.record.sprints.at(-1)!.correct);
@@ -158,12 +188,12 @@ describe("the ride", () => {
   it("without a fifth sprint the ride ends after the last question", () => {
     const r = ride(with_({ extra_sprint: false }), careful);
     expect(r.e.phase).toBe("done");
-    expect(r.e.clock).toBeCloseTo(30 + 4 * 39, 0);
+    expect(r.e.clock).toBeCloseTo(75 + 4 * 39, 0);
   });
   it("without a ride without counting that measure is left out", () => {
     const r = ride(with_({ free_ride_s: 0 }), careful);
     expect(r.sum.without_counting).toBeNull();
-    expect(good.sum.without_counting!.of).toBeGreaterThanOrEqual(8);
+    expect(good.sum.without_counting!.of).toBe(8);
   });
   it("comparisons by color use the sprints with that kind of distractor", () => {
     const r = ride(S, careful, 1, (o, c) => o.find((x) => x === c + 1) ?? c);
@@ -199,28 +229,73 @@ describe("what obstacles and helpers do", () => {
     expect(r.record.obstacles.filter((o) => o.outcome === "protected").length).toBe(r.record.packs.used);
     expect(r.record.packs.used).toBeLessThanOrEqual(r.record.packs.collected);
   });
-  it("a ramp jumps the next obstacle, which then says nothing about steering", () => {
-    const r = ride(only("meteor"), into);
-    const jumped = r.record.obstacles.filter((o) => o.outcome === "jumped").length;
-    expect(jumped).toBe(r.record.helpers.filter((h) => h.type === "ramp" && h.collected).length);
-    expect(jumped).toBeGreaterThan(0);
-    expect(r.sum.avoided.of).toBe(r.record.obstacles.length - jumped);
-  });
-  it("on a narrow path there is always a way past", () => {
-    const e = new RideEngine({ settings: only("block"), seed: 1 });
-    e.update(8);
-    e.narrowFrom = e.at; e.narrowUntil = 1000;
-    let least = Infinity;
-    while (e.at < 60 && e.phase === "ride") {
-      e.update(1 / 20);
-      for (const o of e.course.obstacles) if (o.at > e.at + 0.5 && e.inView(o) && o.at > 12) least = Math.min(least, Math.max(e.obstacleX(o) - REACH.block + 2, 2 - (e.obstacleX(o) + REACH.block)));
-      if (e.phase !== "ride") break;
+  it("a ramp jumps over the gap and lands before the next obstacle appears", () => {
+    const r = ride(S, careful);
+    const ramps = r.record.helpers.filter((h) => h.type === "ramp" && h.collected).length;
+    expect(ramps).toBeGreaterThan(0);
+    expect(r.record.obstacles.some((o) => o.outcome === "jumped")).toBe(false);
+    for (const h of r.e.course.helpers.filter((x) => x.type === "ramp")) {
+      const next = r.e.course.obstacles.find((o) => o.at > h.at)!;
+      expect(h.at + 0.8).toBeLessThanOrEqual(next.at - S.warn_s + 0.15);
     }
+  });
+  it("on a narrow path there is always a way past, and the obstacle is still in the way", () => {
+    let least = Infinity, seen = 0;
+    for (const stand of [-3.8, -1, -0.3, 0, 0.3, 1, 3.8]) {
+      const e = new RideEngine({ settings: only("block", { pack_protects: { meteor: false, block: false, alien: false } }), seed: 1 });
+      while (e.clock < 280 && e.phase !== "done") {
+        if (e.phase === "pit") e.answer(e.pit!.options[0]!);
+        e.update(1 / 20, { target: stand });
+        const o = e.course.obstacles.find((x) => x.at > e.at && e.inView(x));
+        if (!o || o.at - e.at < 0.1) continue;
+        expect(Math.abs(e.obstacleX(o) - e.x)).toBeLessThan(REACH.block);
+        if (e.narrowUntil < o.at + 0.6) continue;
+        seen++;
+        least = Math.min(least, Math.max(e.obstacleX(o) - REACH.block + 2, 2 - (e.obstacleX(o) + REACH.block)));
+      }
+    }
+    expect(seen).toBeGreaterThan(1000);
     expect(least).toBeGreaterThanOrEqual(0.9 - 1e-9);
   });
-  it("things come into view later at higher speed", () => {
-    expect(lookAhead(10)).toBe(4);
-    expect(lookAhead(60)).toBeLessThan(2);
-    expect(lookAhead(100)).toBe(1.5);
+});
+
+describe("the measures", () => {
+  const jitter = (id: number) => 0.45 + ((id * 7) % 10) / 40;
+  const r = ride(S, driver(jitter));
+  it("times nearly every one of the 48 to when the move began, the same at any speed", () => {
+    expect(r.sum.reactions.of).toBe(48);
+    expect(r.sum.reactions.n).toBeGreaterThanOrEqual(44);
+    for (const [i, o] of r.record.obstacles.entries()) if (o.reaction_ms !== null) expect(Math.abs(o.reaction_ms - jitter(i) * 1000)).toBeLessThanOrEqual(50);
+    expect(r.record.top_kph).toBeGreaterThan(30);
+    expect(r.sum.reactions_by_side.left.of).toBeGreaterThanOrEqual(20);
+    expect(r.sum.reactions_by_side.right.of).toBeGreaterThanOrEqual(20);
+  });
+  it("says how much they vary only from 40 clear reactions on, and leaves the extra sprint out", () => {
+    expect(r.sum.reactions.spread_ms!).toBeGreaterThan(50);
+    expect(r.sum.reactions.spread_ms!).toBeLessThan(90);
+    const some = r.record.obstacles.filter((o) => !o.extra).map((o, i) => ({ ...o, reaction_ms: i < STEADY_FROM - 1 ? 500 : null }));
+    expect(summarise({ ...r.record, obstacles: some }).reactions).toEqual({ of: 48, n: 39, median_ms: 500, spread_ms: null });
+    expect(r.record.obstacles.some((o) => o.extra)).toBe(true);
+  });
+  it("a move that began before the obstacle appeared, or a pause, gives no time", () => {
+    // Always on the move: never still when something appears.
+    const swinging = ride(S, (e) => (e.segment.kind === "line" ? 0 : Math.sin(e.at * 1.2) * 3.8));
+    expect(swinging.sum.reactions.n).toBeLessThan(25);
+    const e = new RideEngine({ settings: with_({ line_s: 0 }), seed: 1 });
+    while (!e.inView(e.course.obstacles[0]!)) e.update(1 / 60, { target: 0 });
+    e.update(0.3, { target: 0 });
+    e.interrupt();
+    e.update(1.9, { target: 3 });
+    expect(e.record().obstacles[0]!.reaction_ms).toBeNull();
+    expect(e.record().interruptions).toBe(1);
+  });
+  it("measures the distance from the line as a share of the path, after three seconds to reach it", () => {
+    expect(r.record.line!.x.length).toBe(421);
+    expect(r.sum.off_line!).toBeLessThan(0.01);
+    const beside = ride(S, (e) => (e.segment.kind === "line" ? clamp(lineX(e.course.line!, e.at) + 1.28) : 0));
+    expect(beside.sum.off_line!).toBeGreaterThan(0.08);
+    expect(beside.sum.off_line!).toBeLessThan(0.101);
+    expect(ride(with_({ line_s: 0 }), careful).sum.off_line).toBeNull();
+    expect(r.record.speed.every((x) => x.at_s > 45)).toBe(true);
   });
 });

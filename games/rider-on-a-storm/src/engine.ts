@@ -2,8 +2,8 @@
  * The rules of the ride (ADR 0047). Pure: `update` moves it by the time Session Rules says has passed; nothing here
  * reads a clock. Speeds are in kph; the drawing turns them into metres.
  */
-import { buildCourse, HALF_WIDTH, NARROW_HALF_WIDTH, partAt, seeded, type Course, type Helper, type Obstacle, type Segment, type Token } from "./course.ts";
-import { sideOf, type HelperRecord, type ObstacleRecord, type RideRecord, type SpeedChange, type SprintRecord, type TokenTally } from "./report.ts";
+import { buildCourse, HALF_WIDTH, LINE_HALF_WIDTH, lineX, NARROW_HALF_WIDTH, partAt, seeded, type Course, type Helper, type Obstacle, type Segment, type Token } from "./course.ts";
+import { LINE_EVERY_MS, LINE_SETTLE_S, sideOf, type HelperRecord, type ObstacleRecord, type RideRecord, type SpeedChange, type SprintRecord, type TokenTally } from "./report.ts";
 import type { PerQuarter, RiderSettings, Thing } from "./settings.ts";
 
 /** Half the width that hits, in metres, the rider included. */
@@ -12,10 +12,15 @@ const STEER_MPS = 9;
 const JET_KPH = 15;
 const JET_S = 3;
 const MIN_REACTION_S = 0.1;
-/** Seconds ahead that things come into view: the faster the ride, the later. */
-export function lookAhead(kph: number): number {
-  return Math.max(1.5, 4 - Math.max(0, kph - 10) * 0.045);
-}
+/** An obstacle appears this far beside the rider, so it is in the way and one side is the shorter way out. */
+const BESIDE = 0.35;
+/** A move counts as steering once it is this long; it is timed from where it began. */
+const MOVE_M = 0.35;
+/** A move is over when the rider stands still this long, or comes back this far. */
+const STILL_S = 0.12;
+const BACK_M = 0.1;
+/** How long the rider is in the air: shorter than the time between two obstacles. */
+const AIR_S = 0.8;
 
 export interface Steering {
   /** Where the finger wants the rider to be, in metres from the middle; wins over `axis`. */
@@ -46,9 +51,17 @@ interface Watch {
   seen: number;
   clock: number;
   inTheWay: boolean;
-  away: -1 | 0 | 1;
   reaction: number | null;
-  early: boolean;
+  /** The game was paused while it was in view: the time says nothing. */
+  spoiled: boolean;
+}
+/** The move the rider is making now. */
+interface Move {
+  dir: number;
+  x: number;
+  clock: number;
+  peak: number;
+  peakClock: number;
 }
 
 export interface EngineOptions {
@@ -83,13 +96,13 @@ export class RideEngine {
   private seg = 0;
   private stepTokens = 0;
   private owesPack = false;
-  private jumping = false;
+  private move: Move | null = null;
   private nextObstacle = 0;
   private nextToken = 0;
   private nextHelper = 0;
   private nextSeen = 0;
   private watching: Watch[] = [];
-  private moved = new Map<number, number>();
+  private placed = new Map<number, number>();
   private taken = new Set<Token | Helper | Obstacle>();
   private readonly rng: () => number;
   private readonly calm: boolean;
@@ -102,10 +115,12 @@ export class RideEngine {
     narrow: [] as Array<{ from_s: number; to_s: number }>,
     packs: { collected: 0, used: 0, stolen: 0 },
     top: 0,
+    line: { x: [] as number[], line: [] as number[] },
+    interruptions: 0,
   };
 
   constructor(o: EngineOptions) {
-    this.settings = o.practice ? { ...o.settings, free_ride_s: 60, sprints: [], extra_sprint: false, obstacles: { meteor: true, block: false, alien: false } } : o.settings;
+    this.settings = o.practice ? { ...o.settings, line_s: Math.min(4, o.settings.line_s), free_ride_s: 60, obstacles_n: 16, sprints: [], extra_sprint: false, obstacles: { meteor: true, block: false, alien: false } } : o.settings;
     this.course = buildCourse(this.settings, o.seed);
     this.rng = seeded(o.seed ^ 0x5f3759df);
     this.kph = this.settings.speed_start;
@@ -127,13 +142,15 @@ export class RideEngine {
     return this.at < this.airUntil;
   }
   halfWidthAt(at: number): number {
+    const line = this.course.line;
+    if (line && at < line.to + 1) return at <= line.to ? LINE_HALF_WIDTH : LINE_HALF_WIDTH + (HALF_WIDTH - LINE_HALF_WIDTH) * (at - line.to);
     if (at <= this.narrowFrom || at >= this.narrowUntil) return HALF_WIDTH;
     const k = Math.min(1, (at - this.narrowFrom) / 0.6, (this.narrowUntil - at) / 0.6);
     return HALF_WIDTH + (NARROW_HALF_WIDTH - HALF_WIDTH) * k;
   }
-  /** Where an obstacle stands: on a narrow path it moves so that there is a way past, when the settings ask for it. */
+  /** Where an obstacle stands: from the moment it appears, where it is in the rider's way. */
   obstacleX(o: Obstacle): number {
-    return this.moved.get(o.id) ?? o.x;
+    return this.placed.get(o.id) ?? o.x;
   }
   isTaken(x: Token | Helper | Obstacle): boolean {
     return this.taken.has(x);
@@ -145,7 +162,7 @@ export class RideEngine {
   /** The object to count, while it is introduced at the start of a sprint. */
   introduced(): Thing | null {
     const s = this.segment;
-    return this.phase === "ride" && s.kind !== "free" && this.at - s.from < this.settings.intro_s ? this.settings.sprints[s.row]!.object : null;
+    return this.phase === "ride" && isCounting(s) && this.at - s.from < this.settings.intro_s ? this.settings.sprints[s.row]!.object : null;
   }
 
   update(seconds: number, steering: Steering = {}): RideEvent[] {
@@ -173,6 +190,13 @@ export class RideEngine {
     return out;
   }
 
+  /** The game was paused: an obstacle in view was seen for longer than the clock says. */
+  interrupt() {
+    this.rec.interruptions += 1;
+    this.move = null;
+    for (const w of this.watching) w.spoiled = true;
+  }
+
   // ---------------------------------------------------------------- riding
 
   private ride(dt: number, steering: Steering, out: RideEvent[]) {
@@ -181,6 +205,7 @@ export class RideEngine {
     const before = this.at;
     this.at = Math.min(seg.to, before + dt);
     this.look(seg);
+    if (seg.kind === "line") this.follow();
     const tokens = this.course.tokens, helpers = this.course.helpers, obstacles = this.course.obstacles;
     for (; this.nextHelper < helpers.length && helpers[this.nextHelper]!.at <= this.at; this.nextHelper++) this.passHelper(helpers[this.nextHelper]!, out);
     for (; this.nextToken < tokens.length && tokens[this.nextToken]!.at <= this.at; this.nextToken++) this.passToken(tokens[this.nextToken]!, out);
@@ -196,24 +221,53 @@ export class RideEngine {
     else if (s.axis) this.x += clamp(s.axis, -1, 1) * STEER_MPS * 0.8 * dt;
     this.vx = (this.x - from) / dt; // what the rider chose, before the edge of the path pushes back
     this.x = clamp(this.x, -limit, limit);
+    this.followMove(from, dt);
+    const m = this.move;
+    if (!m || Math.abs(m.peak - m.x) < MOVE_M) return;
     for (const w of this.watching) {
-      if (!w.inTheWay || w.reaction !== null || w.early || Math.abs(this.vx) < 0.6) continue;
-      if (w.away !== 0 && Math.sign(this.vx) !== w.away) continue;
-      if (this.clock - w.clock < MIN_REACTION_S) w.early = true; // already on the move: not a reaction to this one
-      else w.reaction = this.clock - w.clock;
+      // Already on the move when it appeared: not a reaction to this one. A later move still can be.
+      if (!w.inTheWay || w.spoiled || w.reaction !== null || m.clock - w.clock < MIN_REACTION_S) continue;
+      const o = this.obstacleX(w.o), reach = REACH[w.o.type];
+      const away = Math.abs(m.x - o) < reach && Math.abs(o + m.dir * reach) <= limit;
+      if (away) w.reaction = m.clock - w.clock;
     }
   }
+  /** Where the current move began. A finger sends its place in small jumps, so a short stop is still the same move. */
+  private followMove(from: number, dt: number) {
+    const m = this.move, by = this.x - from;
+    if (!m) {
+      if (Math.abs(by) / dt >= 0.3) this.move = { dir: Math.sign(by), x: from, clock: this.clock - dt, peak: this.x, peakClock: this.clock };
+    } else if ((this.x - m.peak) * m.dir > 0) {
+      m.peak = this.x;
+      m.peakClock = this.clock;
+    } else if ((m.peak - this.x) * m.dir > BACK_M) this.move = { dir: -m.dir, x: m.peak, clock: m.peakClock, peak: this.x, peakClock: this.clock };
+    else if (this.clock - m.peakClock > STILL_S) this.move = null;
+  }
 
-  /** Obstacles that come into view now. */
+  /** The place of the rider and of the line, ten times a second, once the rider has had time to reach it. */
+  private follow() {
+    const r = this.rec.line;
+    if (this.at < LINE_SETTLE_S + (r.x.length * LINE_EVERY_MS) / 1000 - 1e-9) return;
+    r.x.push(round(this.x));
+    r.line.push(round(lineX(this.course.line!, this.at)));
+  }
+
+  /** Obstacles that come into view now, each in the way of where the rider is. */
   private look(seg: Segment) {
-    const obstacles = this.course.obstacles, ahead = lookAhead(this.speed);
+    const obstacles = this.course.obstacles;
     for (; this.nextSeen < obstacles.length; this.nextSeen++) {
       const o = obstacles[this.nextSeen]!;
-      if (o.at > seg.to || o.at - this.at > ahead) return;
-      if (this.settings.narrow_way_past && this.narrowUntil > o.at && this.narrowFrom < o.at) this.moved.set(o.id, wayPast(o));
-      const gap = this.x - this.obstacleX(o);
-      this.watching.push({ o, seen: this.at, clock: this.clock, inTheWay: Math.abs(gap) < REACH[o.type], away: Math.abs(gap) < 0.15 ? 0 : gap > 0 ? 1 : -1, reaction: null, early: false });
+      if (o.at > seg.to || o.at - this.at > this.settings.warn_s) return;
+      const x = this.inTheWay(o);
+      this.placed.set(o.id, x);
+      this.watching.push({ o, seen: this.at, clock: this.clock, inTheWay: Math.abs(this.x - x) < REACH[o.type], reaction: null, spoiled: false });
     }
+  }
+  /** Beside the rider, on the side it was planned. On a narrow path it leaves a way past, when the settings ask for it. */
+  private inTheWay(o: Obstacle): number {
+    const free = this.halfWidthAt(o.at) - 0.4, x = clamp(this.x + Math.sign(o.x) * BESIDE, -free, free);
+    const least = this.settings.narrow_way_past ? REACH[o.type] - free + 0.9 : 0;
+    return Math.abs(x) >= least ? x : (Math.sign(x) || Math.sign(o.x)) * least;
   }
   /** Has this obstacle come into view? */
   inView(o: Obstacle): boolean {
@@ -248,9 +302,8 @@ export class RideEngine {
     if (!got) return;
     this.taken.add(h);
     if (h.type === "ramp") {
-      this.jumping = true;
       this.airFrom = this.at;
-      this.airUntil = this.at + 1.35;
+      this.airUntil = this.at + AIR_S;
       out.push({ type: "jump" });
     } else if (h.type === "jet") {
       this.jetUntil = this.at + JET_S;
@@ -274,9 +327,7 @@ export class RideEngine {
     const touches = Math.abs(this.x - this.obstacleX(o)) < REACH[o.type];
     const kph = this.speed;
     let outcome: ObstacleRecord["outcome"] = "avoided";
-    if (this.jumping) outcome = "jumped";
-    else if (touches) outcome = this.settings.pack_protects[o.type] && this.packs > 0 ? "protected" : "hit";
-    this.jumping = false;
+    if (touches) outcome = this.settings.pack_protects[o.type] && this.packs > 0 ? "protected" : "hit";
     if (outcome === "protected") {
       this.packs -= 1;
       this.rec.packs.used += 1;
@@ -308,11 +359,12 @@ export class RideEngine {
     }
     const record: ObstacleRecord = {
       type: o.type,
-      side: sideOf(o.x),
+      side: sideOf(this.obstacleX(o)),
       part: o.part,
       sprint: this.segment.n,
+      ...(o.extra ? { extra: true as const } : {}),
       outcome,
-      reaction_ms: w?.reaction != null && outcome !== "jumped" ? Math.round(w.reaction * 1000) : null,
+      reaction_ms: w?.reaction != null ? Math.round(w.reaction * 1000) : null,
       in_the_way: w?.inTheWay ?? false,
       kph,
       at_s: round(this.clock),
@@ -340,6 +392,7 @@ export class RideEngine {
     this.pit = { sprint: seg.n, object: row.object, options, left_s: this.settings.pit_s };
     this.phase = "pit";
     this.vx = 0;
+    this.move = null;
     out.push({ type: "pit", sprint: seg.n, object: row.object, options });
   }
 
@@ -391,6 +444,8 @@ export class RideEngine {
       narrow: this.rec.narrow.map((n) => ({ from_s: round(n.from_s), to_s: round(n.to_s) })),
       tokens_total: this.tokens,
       top_kph: this.rec.top,
+      ...(this.rec.line.x.length ? { line: this.rec.line } : {}),
+      interruptions: this.rec.interruptions,
       calm: this.calm,
     };
   }
@@ -401,12 +456,8 @@ export class RideEngine {
   }
 }
 
-/** On a narrow path, an obstacle moves towards the side it is on until the rider fits past it. */
-function wayPast(o: Obstacle): number {
-  const side = o.x < 0 ? -1 : 1;
-  const free = NARROW_HALF_WIDTH - 0.4; // where the rider can be
-  return side * Math.max(Math.min(Math.abs(o.x), NARROW_HALF_WIDTH - 0.4), REACH[o.type] - free + 0.9);
-}
+/** A stretch with things to count. */
+export const isCounting = (s: Segment) => s.kind === "sprint" || s.kind === "extra";
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const round = (v: number) => Math.round(v * 100) / 100;

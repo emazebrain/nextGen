@@ -25,8 +25,8 @@ function drawnCamera() {
   navigator.mediaDevices.getUserMedia = async () => (paint(), canvas.captureStream(30));
 }
 
-/** A 30-second ride with one counting sprint. */
-const SHORT = { game_s: 30, free_ride_s: 5, sprint_s: 15, pit_s: 5, extra_sprint: false, sprints: [{ object: "rocket.red", distractors: ["satellite.gold"], objects: [1, 1, 1, 0], decoys: [1, 0, 0, 1] }] };
+/** A 30-second ride: a line to follow, a short ride without counting and one counting sprint. */
+const SHORT = { game_s: 30, line_s: 5, obstacles_n: 4, free_ride_s: 5, sprint_s: 15, pit_s: 5, extra_sprint: false, sprints: [{ object: "rocket.red", distractors: ["satellite.gold"], objects: [1, 1, 1, 0], decoys: [1, 0, 0, 1] }] };
 
 test("settings, a ride with the camera, and its results", async ({ page }) => {
   await page.addInitScript({ content: `${readFileSync(new URL("./fixtures/drawn-face.js", import.meta.url), "utf8")}\nwindow.drawFace = drawFace;` });

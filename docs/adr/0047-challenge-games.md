@@ -18,7 +18,7 @@ Challenge Games are a second kind of game: a fixed set, played in one sitting, t
 
 **Billing.** `billing_settings.challenge_price_cents` is the price of one game in a finished set ($2). A statement counts a clinic's sets finished in the month, in the clinic's time zone, grouped by the price they started at, on a line of its own (`challenge`). No minutes are charged, a discount on minutes does not touch it, and a discount on the whole statement does. Drafts, unfinished sets and platform admins' runs are never counted.
 
-**Results are compared only like for like:** same invented patient, same settings (whatever the version number) and the same amount of background movement. The screen shows results and changes. It gives no reasons and says nothing about the brain; left and right are sides of the path.
+**Results are compared only like for like:** same invented patient, same settings (whatever the version number), the same amount of background movement and, since ADR 0049, the same way of steering. The screen shows results and changes. It gives no reasons and says nothing about the brain; left and right are sides of the path.
 
 **Exceptions this game has.** It keeps one look for both turn directions and draws its own timer (top left) beside the speed, so it sets `ownHud` in its manifest; the platform's timer (ADR 0008) and hemisphere palettes (ADR 0040) do not apply. Session Rules still own the time. It has no lives.
 

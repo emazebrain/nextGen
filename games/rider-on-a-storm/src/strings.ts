@@ -2,9 +2,12 @@
 export const strings = {
   en: {
     "instructions.title": "Rider on a Storm",
-    "instructions.text": "Slide your finger, or use the arrow keys, to steer. Collect tokens and stay clear of meteors, road blocks and aliens.",
+    "instructions.text": "Slide your finger, or use the arrow keys, to steer. First follow the line. Then collect tokens and stay clear of meteors, road blocks and aliens.",
     "instructions.dual": "Some parts ask you to count one kind of object in the sky. At the pit stop, choose how many you saw.",
     "practice": "Practice: slide left and right",
+    "practice.line": "Practice: stay on the line",
+    "line": "Stay on the line",
+    "line.over": "Now watch out for obstacles",
     "start": "Slide or press an arrow to start",
     "kph": "kph",
     "tokens": "Tokens: {n}",
@@ -33,9 +36,12 @@ export const strings = {
   },
   he: {
     "instructions.title": "רוכב בסערה",
-    "instructions.text": "החליקו אצבע, או השתמשו במקשי החצים, כדי לנווט. אספו אסימונים והתרחקו ממטאורים, ממחסומים ומחייזרים.",
+    "instructions.text": "החליקו אצבע, או השתמשו במקשי החצים, כדי לנווט. קודם עקבו אחרי הקו. אחר כך אספו אסימונים והתרחקו ממטאורים, ממחסומים ומחייזרים.",
     "instructions.dual": "בחלק מהמסלול צריך לספור סוג אחד של עצמים בשמיים. בתחנת העצירה בחרו כמה ראיתם.",
     "practice": "תרגול: החליקו שמאלה וימינה",
+    "practice.line": "תרגול: הישארו על הקו",
+    "line": "הישארו על הקו",
+    "line.over": "עכשיו היזהרו ממכשולים",
     "start": "החליקו או הקישו על חץ כדי להתחיל",
     "kph": "קמ״ש",
     "tokens": "אסימונים: {n}",
