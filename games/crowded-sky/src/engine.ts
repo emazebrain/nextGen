@@ -86,13 +86,3 @@ export class Run {
     if (now.type === "round" && this.rounds[now.at]!.answer === null) this.rounds[now.at]!.cut = true;
   }
 }
-
-/** The satellite nearest to a point, within reach. All in pixels of the sky. */
-export function hitOf(items: readonly Item[], x: number, y: number, w: number, h: number, reach: number): number | null {
-  let best: number | null = null, near = reach;
-  items.forEach(([, a, b], i) => {
-    const d = Math.hypot((a * w) / 1000 - x, (b * h) / 1000 - y);
-    if (d <= near) [best, near] = [i, d];
-  });
-  return best;
-}

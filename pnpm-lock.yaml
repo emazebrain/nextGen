@@ -144,6 +144,9 @@ importers:
       '@emb/game-signal-keeper':
         specifier: workspace:*
         version: link:../../games/signal-keeper
+      '@emb/game-star-route':
+        specifier: workspace:*
+        version: link:../../games/star-route
       '@emb/game-switch-station':
         specifier: workspace:*
         version: link:../../games/switch-station
@@ -534,6 +537,19 @@ importers:
         specifier: ^3.2.0
         version: 3.2.7(@types/node@22.20.5)(jsdom@26.1.0)(terser@5.51.2)(yaml@2.9.1)
 
+  games/star-route:
+    dependencies:
+      '@emb/game-sdk':
+        specifier: workspace:*
+        version: link:../../packages/game-sdk
+    devDependencies:
+      typescript:
+        specifier: ^5.8.0
+        version: 5.9.3
+      vitest:
+        specifier: ^3.2.0
+        version: 3.2.7(@types/node@22.20.5)(jsdom@26.1.0)(terser@5.51.2)(yaml@2.9.1)
+
   games/switch-station:
     dependencies:
       '@emb/game-sdk':
@@ -602,6 +618,9 @@ importers:
       '@emb/game-signal-keeper':
         specifier: workspace:*
         version: link:../../games/signal-keeper
+      '@emb/game-star-route':
+        specifier: workspace:*
+        version: link:../../games/star-route
       '@emb/game-switch-station':
         specifier: workspace:*
         version: link:../../games/switch-station
@@ -701,6 +720,9 @@ importers:
       '@emb/game-signal-keeper':
         specifier: workspace:*
         version: link:../../games/signal-keeper
+      '@emb/game-star-route':
+        specifier: workspace:*
+        version: link:../../games/star-route
       '@emb/game-switch-station':
         specifier: workspace:*
         version: link:../../games/switch-station

@@ -15,7 +15,7 @@ type Metrics = ChallengeResult["metrics"];
 type T = ReturnType<typeof useT>;
 type Format = ReturnType<typeof useFormat>;
 /** A result holds the record of one game. */
-export const playedOf = (m: Metrics | undefined): Played | undefined => m?.rock ?? m?.signal ?? m?.switch ?? m?.crowded ?? m?.ontime;
+export const playedOf = (m: Metrics | undefined): Played | undefined => m?.rock ?? m?.signal ?? m?.switch ?? m?.crowded ?? m?.ontime ?? m?.star;
 
 /** Why two games can't stand side by side; nothing when they can. */
 export type Difference = "settings" | "device" | "way" | "steering" | "hand" | "direction" | "calm" | "interrupted";

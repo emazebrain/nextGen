@@ -3,6 +3,7 @@
  * visit. A target needs two features together, striped and round, and every other satellite shares one of them.
  */
 import { seeded, shuffle } from "@emb/game-sdk/random";
+import type { Placed } from "@emb/game-sdk/places";
 import { mixedRules, sidesOf, type Side } from "@emb/game-sdk/rules";
 import type { Pattern, Shape } from "@emb/game-sdk/shapes";
 import { gameFacts, MARK_S, PRACTICE, ROUND_ITEMS, RULE_S, SIGN_S, START_S, type CrowdedSettings } from "./settings.ts";
@@ -22,8 +23,7 @@ export type Rule = "striped" | "star";
 /** The satellite each sign asks for: in every round there is one of each among plain round ones with dots. */
 export const WANTED: Record<Rule, number> = { striped: TARGET, star: STAR };
 
-/** A satellite: its look, and its place in thousandths of the sky's width and height. */
-export type Item = [kind: number, x: number, y: number];
+export type Item = Placed;
 export const sideOf = (i: Item): Side => (i[1] < 500 ? "left" : "right");
 
 /** Columns and rows of a sky with `n` satellites. A tall screen gets fewer columns. */

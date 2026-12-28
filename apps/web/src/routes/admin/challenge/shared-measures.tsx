@@ -1,4 +1,4 @@
-/** What more than one game of a set measures, side by side and never added up (ADR 0050 to 0054). */
+/** What more than one game of a set measures, side by side and never added up (ADR 0050 to 0055). */
 import { Alert, Card } from "@emb/ui";
 import type { ChallengeGameId } from "@emb/challenge";
 import { summarise as summariseCrowded } from "@emb/game-crowded-sky/report";
@@ -8,6 +8,10 @@ import { summarise as summariseOnTime } from "@emb/game-right-on-time/report";
 import { onTimeSettings } from "@emb/game-right-on-time/settings";
 import { summarise as summariseRock } from "@emb/game-rock-or-rocket/report";
 import { rockSettings } from "@emb/game-rock-or-rocket/settings";
+import { summarise as summariseSignal } from "@emb/game-signal-keeper/report";
+import { signalSettings } from "@emb/game-signal-keeper/settings";
+import { summarise as summariseStar } from "@emb/game-star-route/report";
+import { starSettings } from "@emb/game-star-route/settings";
 import { summarise as summariseSwitch } from "@emb/game-switch-station/report";
 import { switchSettings } from "@emb/game-switch-station/settings";
 import type { ChallengeSet } from "../../../api/challenge.ts";
@@ -17,7 +21,7 @@ import { usePrefs, useT, type MessageId } from "../../../i18n/index.tsx";
 import { useFormat } from "./figures.tsx";
 import { StackTable, doneOf } from "./shared.tsx";
 
-const SHARED = ["steering", "finding", "holding", "switching", "reaction", "steady", "left", "right"] as const;
+const SHARED = ["steering", "finding", "memory", "holding", "switching", "reaction", "steady", "left", "right"] as const;
 /** A measure as it is shown. Null = too few to tell; missing = not a measure of this game. */
 type Shared = Partial<Record<(typeof SHARED)[number], string | null>>;
 
@@ -47,6 +51,14 @@ function useShared() {
     if (m?.ontime) {
       const s = summariseOnTime(m.ontime, onTimeSettings(body));
       return { steering: s.off_line === null ? null : f.fine(s.off_line), holding: of(s.enough, s.all.pressed, s.all.closed) };
+    }
+    if (m?.signal) {
+      const s = summariseSignal(m.signal, signalSettings(body));
+      return { memory: s.span === null ? null : t("signal.shared", { n: f.num(s.span, 1) }) };
+    }
+    if (m?.star) {
+      const s = summariseStar(m.star, starSettings(body));
+      return { finding: of(s.enough.charts, s.signs.found, s.signs.targets), memory: s.enough.memory ? t("star.shared", { n: s.returns }) : null };
     }
     return {};
   };

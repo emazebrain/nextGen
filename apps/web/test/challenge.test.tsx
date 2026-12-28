@@ -10,6 +10,8 @@ import type { CrowdedRecord } from "@emb/game-crowded-sky/report";
 import { gamePlan as gamePlanCrowded, placesOf, WANTED } from "@emb/game-crowded-sky/sky";
 import { gamePlan as gamePlanOnTime } from "@emb/game-right-on-time/course";
 import type { OnTimeRecord } from "@emb/game-right-on-time/report";
+import { gamePlan as gamePlanStar, placesOf as placesOfStar } from "@emb/game-star-route/charts";
+import type { StarRecord } from "@emb/game-star-route/report";
 import { gamePlan } from "@emb/game-switch-station/order";
 import type { SwitchRecord } from "@emb/game-switch-station/report";
 import type { SignalRecord } from "@emb/game-signal-keeper/report";
@@ -22,11 +24,11 @@ import { deviceKind, type About } from "../src/challenge/about.ts";
 import type { EyeSummary } from "../src/challenge/eye/analysis.ts";
 import { PrefsProvider } from "../src/i18n/index.tsx";
 
-const RIDER = "rider-on-a-storm", ROCK = "rock-or-rocket", SIGNAL = "signal-keeper", SWITCH = "switch-station", CROWDED = "crowded-sky", ONTIME = "right-on-time";
+const RIDER = "rider-on-a-storm", ROCK = "rock-or-rocket", SIGNAL = "signal-keeper", SWITCH = "switch-station", CROWDED = "crowded-sky", ONTIME = "right-on-time", STAR = "star-route";
 const body = (s: keyof typeof STARTING_RULES) => STARTING_RULES[s] as unknown as Record<string, unknown>;
 const subject = (s: SubjectRules["subject"], over: Partial<SubjectRules> = {}): SubjectRules => ({ subject: s, current: { body: body(s), version: null }, draft: null, ...over });
 const rules = (over: Partial<ClinicalRules> = {}, rider: Partial<SubjectRules> = {}): ClinicalRules => ({
-  subjects: [subject("set"), subject("results"), subject(RIDER, rider), subject(ROCK), subject(SIGNAL), subject(SWITCH), subject(CROWDED), subject(ONTIME)], lead: null, can_approve: false,
+  subjects: [subject("set"), subject("results"), subject(RIDER, rider), subject(ROCK), subject(SIGNAL), subject(SWITCH), subject(CROWDED), subject(ONTIME), subject(STAR)], lead: null, can_approve: false,
   admins: [{ id: "u1", name: "Ada Admin", me: true }, { id: "u2", name: "Omri Lead", me: false }], price_cents: 200, ...over,
 });
 const obstacle = (part: "left" | "right" | "straight", outcome: "avoided" | "hit", sprint: number): RideRecord["obstacles"][number] => ({ type: "meteor", side: "left", part, sprint, outcome, reaction_ms: 500, in_the_way: true, kph: 20, at_s: 10 });
@@ -262,7 +264,7 @@ describe("Rock or Rocket", () => {
     await userEvent.click(box);
     expect(screen.getByText(/2 games × \$2.00 = \$4.00/)).toBeInTheDocument();
     await userEvent.click(screen.getAllByRole("button", { name: "Save draft" })[0]!);
-    await waitFor(() => expect(calls.find((c) => c.method === "PUT")?.body.body.games).toEqual([{ id: RIDER, included: true }, { id: ROCK, included: true }, { id: SIGNAL, included: false }, { id: SWITCH, included: false }, { id: CROWDED, included: false }, { id: ONTIME, included: false }]));
+    await waitFor(() => expect(calls.find((c) => c.method === "PUT")?.body.body.games).toEqual([{ id: RIDER, included: true }, { id: ROCK, included: true }, { id: SIGNAL, included: false }, { id: SWITCH, included: false }, { id: CROWDED, included: false }, { id: ONTIME, included: false }, { id: STAR, included: false }]));
     expect(withAllGames(older as SetRules).games).toHaveLength(CHALLENGE_GAMES.length);
   });
 
@@ -520,5 +522,58 @@ describe("Right on Time", () => {
       await userEvent.type(box, v);
     }
     expect(screen.getByText(/less than 0.4 seconds after one gate/)).toBeInTheDocument();
+  });
+});
+
+describe("Star Route", () => {
+  const shown = { practice: { tries: 1, passed: true }, input: "touch", interruptions: 0, calm: false, screen: { width: 1180, height: 820, direction: "landscape" }, frames: { drawn: 1000, slow: 0, longest_ms: 17 } } as const;
+  /** A made-up game: `found` fuel signs on every chart and one wrong mark, `back` returns in the last round, and `done` finished rounds. */
+  const route = (found: number, back: number, done = 4): StarRecord => {
+    const p = gamePlanStar(STARTING_RULES[STAR]);
+    return {
+      v: 1,
+      charts: p.charts.map((signs) => ({ signs, drawn: 1, taps: [...signs.flatMap(([k], i) => (k === 0 ? [i] : [])).slice(0, found), signs.findIndex((x) => x[0] === 2)].map((i, k): [number, number] => [500 * k + 400, i]) })),
+      rounds: p.rounds.map((r, i) => {
+        // Each return is in a search of its own, for the star that gave fuel first.
+        const opened = i < done ? r.hidden.flatMap((star, k) => (i === 3 && k > 0 && k <= back ? [r.hidden[0]!, star] : [star])) : [];
+        return { stars: placesOfStar(r, true), hidden: r.hidden, drawn: 1, opened: opened.map((s, k): [number, number] => [1000 * k, s]), strays: 0 };
+      }),
+      ...shown,
+    };
+  };
+  const show = (metrics: Record<string, object>) => {
+    const base = set("now", "2026-12-28T10:00:00Z"), ids = Object.keys(metrics) as Array<typeof STAR | typeof SIGNAL>;
+    const now: ChallengeSet = { ...base, games: ids, rules: { ...base.rules, ...Object.fromEntries(ids.map((id) => [id, { version: 1, body: { ...STARTING_RULES[id] } }])) }, results: ids.map((id) => ({ id, game_id: id, game_version: "1.0.0", status: "completed", recorded_at: base.started_at, metrics: { ...metrics[id], about: { hand: "right", experience: "often", device: "ipad" } }, eye: null })) };
+    serve({ "GET /sets/now": { set: now, current_results_rules: STARTING_RULES.results }, "GET /sets": { sets: [now] } });
+    at("/admin/challenge/sets/now");
+  };
+
+  it("shows marked signs beside wrong ones, and the returns of each round", async () => {
+    show({ [STAR]: { star: route(9, 3) } });
+    expect(await screen.findByRole("row", { name: "Fuel signs marked 45 of 50" })).toBeInTheDocument();
+    for (const name of ["Wrong signs marked 5", "Went back to used stars 3 times", "Opened twice in one search 0 times", "Rounds finished 4 of 4", "Round 1, 4 stars 0 times", "Round 4, 8 stars 3 times"]) expect(screen.getByRole("row", { name })).toBeInTheDocument();
+  });
+  it("shows no memory result with fewer than three finished rounds, and says over how many it is with three", async () => {
+    show({ [STAR]: { star: route(9, 0, 2) } });
+    expect(await screen.findByText(/Fewer than 3 rounds were finished/)).toBeInTheDocument();
+    expect(screen.getByRole("row", { name: "Went back to used stars Too few to tell" })).toBeInTheDocument();
+    cleanup();
+    show({ [STAR]: { star: route(9, 0, 3) } });
+    expect(await screen.findByRole("row", { name: "Went back to used stars 0 times in 3 rounds" })).toBeInTheDocument();
+    expect(screen.getByRole("row", { name: "Round 4, 8 stars Not finished" })).toBeInTheDocument();
+  });
+  it("stands beside Signal Keeper as the second memory game", async () => {
+    const tries = [3, 3, 4, 4, 5, 5, 4, 5, 4, 5, 4, 5, 4, 5].map((n, i) => ({ route: [2, 5, 8, 0, 6].slice(0, n), lit: [], asked: 1, taps: [], strays: 0, answer: i % 2 ? "wrong_order" : "right" }));
+    show({ [SIGNAL]: { signal: { v: 1, tries, ...shown } }, [STAR]: { star: route(9, 1) } });
+    expect(await screen.findByRole("row", { name: /^Memory for places [\d.]+ stars in order went back 1 time$/ })).toBeInTheDocument();
+  });
+  it("shows the time for the stars, and refuses more than fit", async () => {
+    serve({ "GET /rules": rules() });
+    at("/admin/challenge/rules/star-route");
+    expect(await screen.findByText("At most 4:00 minutes")).toBeInTheDocument();
+    const last = screen.getByRole("spinbutton", { name: /Stars in round 4/ });
+    await userEvent.clear(last);
+    await userEvent.type(last, "10");
+    expect(screen.getByText(/The stars need about 3 more seconds/)).toBeInTheDocument();
   });
 });

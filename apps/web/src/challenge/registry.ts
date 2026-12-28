@@ -12,6 +12,8 @@ import * as crowded from "@emb/game-crowded-sky/manifest";
 import { crowdedSettings, gameFacts as crowdedFacts } from "@emb/game-crowded-sky/settings";
 import * as ontime from "@emb/game-right-on-time/manifest";
 import { gameFacts as onTimeFacts, onTimeSettings } from "@emb/game-right-on-time/settings";
+import * as star from "@emb/game-star-route/manifest";
+import { MAX_GAME_S as STAR_S, starSettings } from "@emb/game-star-route/settings";
 import type { GameEntry } from "../games/registry.ts";
 
 export interface ChallengeEntry extends GameEntry {
@@ -81,5 +83,14 @@ export const CHALLENGE_ENTRIES: Record<ChallengeGameId, ChallengeEntry> = {
     eyes: false,
     about: true,
     words: "ontime",
+  },
+  "star-route": {
+    manifest: star.manifest,
+    loadFrame: () => import("@emb/game-runtime/frames/star-route.js?raw").then((m) => m.default),
+    seconds: () => STAR_S,
+    launch: (x, calm) => ({ duration_s: STAR_S, [star.SETTINGS_PARAM]: starSettings(x), [star.CALM_PARAM]: calm }),
+    eyes: false,
+    about: true,
+    words: "star",
   },
 };

@@ -11,8 +11,9 @@ import { DEFAULT_SETTINGS as SIGNAL, checkSettings as checkSignal } from "@emb/g
 import { DEFAULT_SETTINGS as SWITCH, checkSettings as checkSwitch } from "@emb/game-switch-station/settings";
 import { DEFAULT_SETTINGS as CROWDED, checkSettings as checkCrowded } from "@emb/game-crowded-sky/settings";
 import { DEFAULT_SETTINGS as ONTIME, checkSettings as checkOnTime } from "@emb/game-right-on-time/settings";
+import { DEFAULT_SETTINGS as STAR, checkSettings as checkStar } from "@emb/game-star-route/settings";
 
-export const CHALLENGE_GAMES = ["rider-on-a-storm", "rock-or-rocket", "signal-keeper", "switch-station", "crowded-sky", "right-on-time"] as const;
+export const CHALLENGE_GAMES = ["rider-on-a-storm", "rock-or-rocket", "signal-keeper", "switch-station", "crowded-sky", "right-on-time", "star-route"] as const;
 export type ChallengeGameId = (typeof CHALLENGE_GAMES)[number];
 export const isChallengeGame = (id: string): id is ChallengeGameId => (CHALLENGE_GAMES as readonly string[]).includes(id);
 
@@ -44,10 +45,11 @@ export const STARTING_RULES = {
   "switch-station": SWITCH,
   "crowded-sky": CROWDED,
   "right-on-time": ONTIME,
+  "star-route": STAR,
 } as const;
 
 /** Each game checks its own settings. */
-const GAME_CHECKS: Record<ChallengeGameId, (body: unknown) => RuleCheck> = { "rider-on-a-storm": checkRider, "rock-or-rocket": checkRock, "signal-keeper": checkSignal, "switch-station": checkSwitch, "crowded-sky": checkCrowded, "right-on-time": checkOnTime };
+const GAME_CHECKS: Record<ChallengeGameId, (body: unknown) => RuleCheck> = { "rider-on-a-storm": checkRider, "rock-or-rocket": checkRock, "signal-keeper": checkSignal, "switch-station": checkSwitch, "crowded-sky": checkCrowded, "right-on-time": checkOnTime, "star-route": checkStar };
 
 export interface RuleIssue {
   code: string;

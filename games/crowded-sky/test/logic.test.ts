@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { hitOf, Run } from "../src/engine.ts";
+import { hitOf } from "@emb/game-sdk/places";
+import { Run } from "../src/engine.ts";
 import { passed, summarise, type CrowdedRecord } from "../src/report.ts";
 import { checkSettings, crowdedSettings, DEFAULT_SETTINGS as S, gameFacts, LIMITS, type CrowdedSettings } from "../src/settings.ts";
 import { gamePlan, gridOf, placesOf, practicePlan, SAME_PATTERN, SAME_SHAPE, sideOf, SIZE, STAR, TARGET, WANTED, type Item, type Plan, type Rule } from "../src/sky.ts";

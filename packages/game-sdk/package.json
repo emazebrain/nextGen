@@ -13,6 +13,7 @@
     "./space": "./src/space.ts",
     "./random": "./src/random.ts",
     "./stats": "./src/stats.ts",
+    "./places": "./src/places.ts",
     "./rules": "./src/rules.ts",
     "./shapes": "./src/shapes.ts"
   },

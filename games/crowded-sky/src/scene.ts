@@ -15,6 +15,8 @@ export interface Look {
   tapped: ReadonlySet<number> | null;
 }
 const SENT_MS = 350;
+/** Room below for the hints of the practice, so that they cover nothing. */
+const HINT_PX = 88;
 
 export class CrowdedScene {
   private readonly canvas = document.createElement("canvas");
@@ -28,6 +30,7 @@ export class CrowdedScene {
   private now = 0;
   private sent: { x: number; y: number; from: number } | null = null;
   wide = true;
+  private practice = false;
   /** Where the satellites are, and how wide each one is. */
   private area = { x: 0, y: 0, w: 1, h: 1 };
   private size = 1;
@@ -45,6 +48,12 @@ export class CrowdedScene {
   }
   private readonly items_n: number;
 
+  /** The practice leaves room for its hints; the game uses the whole height. */
+  setPractice(on: boolean): void {
+    this.practice = on;
+    this.resize();
+  }
+
   private resize = () => {
     const w = (this.w = Math.max(1, this.mount.clientWidth)), h = (this.h = Math.max(1, this.mount.clientHeight)), low = h < 500;
     this.ratio = Math.min(2, window.devicePixelRatio || 1);
@@ -54,7 +63,7 @@ export class CrowdedScene {
     const sh = low ? 60 : 64, sw = Math.min(330, low ? w * 0.36 : w - 24);
     this.sign = { x: low ? w - sw - 10 : (w - sw) / 2, y: low ? 10 : 112, w: sw, h: sh };
     const top = low ? 94 : 112 + sh + 8;
-    this.area = { x: 8, y: top, w: w - 16, h: h - top - 8 };
+    this.area = { x: 8, y: top, w: w - 16, h: h - top - (this.practice ? HINT_PX : 8) };
     const { cols, rows } = gridOf(this.items_n, this.wide);
     this.size = Math.max(8, Math.min(this.area.w / cols, this.area.h / rows) * SIZE);
     this.looks = THINGS.map((thing) => {

@@ -18,6 +18,7 @@ import { GameChips, GamePart } from "./game-results.tsx";
 import { rockView } from "./rock-results.tsx";
 import { signalView } from "./signal-results.tsx";
 import { switchView } from "./switch-results.tsx";
+import { starView } from "./star-results.tsx";
 import { crowdedView } from "./crowded-results.tsx";
 import { ontimeView } from "./ontime-results.tsx";
 import { SharedMeasures } from "./shared-measures.tsx";
@@ -30,6 +31,7 @@ const PARTS: Record<Exclude<ChallengeGameId, "rider-on-a-storm">, (p: { set: Cha
   "switch-station": (p) => <GamePart view={switchView} {...p} />,
   "crowded-sky": (p) => <GamePart view={crowdedView} {...p} />,
   "right-on-time": (p) => <GamePart view={ontimeView} {...p} />,
+  "star-route": (p) => <GamePart view={starView} {...p} />,
 };
 
 export function ChallengeResultsPage() {

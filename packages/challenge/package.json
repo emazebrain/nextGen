@@ -15,7 +15,8 @@
     "@emb/game-signal-keeper": "workspace:*",
     "@emb/game-switch-station": "workspace:*",
     "@emb/game-crowded-sky": "workspace:*",
-    "@emb/game-right-on-time": "workspace:*"
+    "@emb/game-right-on-time": "workspace:*",
+    "@emb/game-star-route": "workspace:*"
   },
   "devDependencies": {
     "typescript": "^5.8.0",

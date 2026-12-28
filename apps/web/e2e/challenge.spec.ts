@@ -283,5 +283,27 @@ test("the short games, each alone in a draft: settings, a whole game, and their 
   await game.getByRole("button", { name: "Play" }).click();
   await expect(game.getByText("Stay on the light trail")).toBeVisible();
   await shot(page, "102-ontime-game");
+
+  // Star Route, the same way.
+  await page.goto("/admin/challenge/rules/star-route");
+  await expect(page.getByText("At most 4:00 minutes")).toBeVisible();
+  await axe(page, "star route settings");
+  await fits(page, "star route settings");
+  expect((await page.request.put("/v1/admin/challenge/rules/set", { data: { body: { games: [{ id: "star-route", included: true }], repeat_warning_months: 3 } }, headers })).status()).toBe(200);
+  await begin();
+  const charts = Array.from({ length: 5 }, () => ({ signs: Array.from({ length: 40 }, (_, i) => [i % 4, 25 * i, 125]), drawn: 1, taps: Array.from({ length: 9 }, (_, i) => [500 * i + 400, i < 8 ? 4 * i : 1]) }));
+  const starRounds = [4, 4, 6, 8].map((n) => ({ stars: Array.from({ length: n }, (_, i) => [0, 100 * i, 500]), hidden: Array.from({ length: n }, (_, i) => i), drawn: 1, strays: 0, opened: Array.from({ length: n }, (_, i) => i).flatMap((i) => (i === 5 ? [[5000, 0], [6000, 5]] : [[900 * i, i]])) }));
+  expect((await page.request.post("/v1/admin/challenge/results", { data: { session_id: uuidv7(), set_id: set, game_id: "star-route", game_version: "1.0.0", status: "completed", metrics: { star: { ...played, charts, rounds: starRounds }, about: { hand: "right", experience: "often", device: "ipad" } } }, headers })).ok()).toBe(true);
+  await page.goto(`/admin/challenge/sets/${set}`);
+  await expect(page.getByRole("row", { name: "Fuel signs marked 40 of 50" })).toBeVisible();
+  await expect(page.getByRole("row", { name: "Went back to used stars 2 times" })).toBeVisible();
+  await axe(page, "star route results");
+  await fits(page, "star route results");
+  await page.screenshot({ path: "test-results/screens/103-star-results.png", fullPage: true });
+  await begin();
+  await page.goto(`/admin/challenge/play/${set}?hand=right&games=often`);
+  await game.getByRole("button", { name: "Play" }).click();
+  await expect(game.getByText("Mark all the fuel signs you can find")).toBeVisible();
+  await shot(page, "103-star-game");
   for (const subject of ["rock-or-rocket", "set"]) await page.request.delete(`/v1/admin/challenge/rules/${subject}`, { headers });
 });

@@ -5,7 +5,8 @@
  */
 import type { GameDefinition } from "@emb/game-sdk";
 import { ChallengeGame, type Press } from "@emb/game-sdk/challenge";
-import { hitOf, Run } from "./engine.ts";
+import { hitOf } from "@emb/game-sdk/places";
+import { Run } from "./engine.ts";
 import { CALM_PARAM, manifest, SETTINGS_PARAM } from "./manifest.ts";
 import { kindOf, outcomeOf, passed, summarise, type CrowdedRecord, type CrowdedSummary } from "./report.ts";
 import { CrowdedScene, type Look } from "./scene.ts";
@@ -41,10 +42,12 @@ class CrowdedSky extends ChallengeGame {
   }
 
   protected beginPractice(round: number): void {
+    this.scene.setPractice(true);
     this.run = new Run(practicePlan(this.settings, round));
   }
   protected passedPractice = () => passed(this.run!, this.settings);
   protected beginMain(): void {
+    this.scene.setPractice(false);
     this.run = new Run(gamePlan(this.settings));
   }
 

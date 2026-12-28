@@ -25,6 +25,7 @@ A rebuild of eMazeBrain: a platform where pediatric therapists run multi-week pr
 | `games/switch-station` | A Challenge Game: sort boxes by a rule that keeps changing (ADR 0052). Outside the set until the clinical lead adds it |
 | `games/crowded-sky` | A Challenge Game: find targets among look-alikes, then follow a changing sign (ADR 0053). Outside the set until the clinical lead adds it |
 | `games/right-on-time` | A Challenge Game: stay on a moving line, then press at open gates and leave closed ones alone (ADR 0054). Outside the set until the clinical lead adds it |
+| `games/star-route` | A Challenge Game: mark fuel signs on charts, then find hidden fuel without going back to used stars (ADR 0055). Outside the set until the clinical lead adds it |
 | `spikes/*`, `games/tunnel-rush-spike` | Phase 0 technical tests (all passed) |
 | `docs/adr` | Architecture decision records 0001–0007 |
 

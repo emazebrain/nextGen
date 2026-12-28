@@ -1,0 +1,25 @@
+{
+  "name": "@emb/game-star-route",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Star Route (ADR 0055): a Challenge Game. Mark the fuel signs on star charts, then find hidden fuel without going back to used stars. Imports only @emb/game-sdk.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./manifest": "./src/manifest.ts",
+    "./settings": "./src/settings.ts",
+    "./report": "./src/report.ts",
+    "./charts": "./src/charts.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@emb/game-sdk": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.0",
+    "vitest": "^3.2.0"
+  }
+}

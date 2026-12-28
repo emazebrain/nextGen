@@ -35,6 +35,7 @@
     "@emb/game-switch-station": "workspace:*",
     "@emb/game-crowded-sky": "workspace:*",
     "@emb/game-right-on-time": "workspace:*",
+    "@emb/game-star-route": "workspace:*",
     "@emb/game-runtime": "workspace:*",
     "@emb/game-sdk": "workspace:*",
     "@emb/game-tunnel-rush": "workspace:*",
