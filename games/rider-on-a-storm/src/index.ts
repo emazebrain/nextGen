@@ -4,7 +4,8 @@
  * timer, speed, packs and tokens (`ownHud`), because their places are the same for everyone (exception to ADR 0008).
  */
 import type { GameDefinition, GameModule, InitContext, PauseReason, SessionStatus } from "@emb/game-sdk";
-import { HALF_WIDTH, partAt, type Item, type PathPart } from "./course.ts";
+import { LINE_LOG_MS } from "@emb/game-sdk/eyes";
+import { HALF_WIDTH, LINE_HALF_WIDTH, lineX, partAt, type Item, type PathPart } from "./course.ts";
 import { isCounting, RideEngine, type RideEvent } from "./engine.ts";
 import { CALM_PARAM, manifest, SETTINGS_PARAM } from "./manifest.ts";
 import { THING_NAMES } from "./names.ts";
@@ -203,6 +204,8 @@ class RiderOnAStorm implements GameModule {
       this.open.set(i, row);
       this.screen.items.push(row);
     }
+    if (e.phase === "ride" && e.segment.kind === "line" && now - (this.screen.line?.at(-1)?.[0] ?? -Infinity) >= LINE_LOG_MS)
+      (this.screen.line ??= []).push([Math.round(now), Math.round((0.5 + lineX(e.course.line!, e.at) / (2 * LINE_HALF_WIDTH)) * 1000) / 1000]);
     // Eyes that follow the line are not at rest, so the opening is left out.
     const part = e.phase === "ride" && e.segment.kind !== "line" ? partAt(e.course.turns, e.at) : null, counting = isCounting(e.segment);
     if (this.part && (this.part.part !== part || this.part.counting !== counting)) { this.part.to = now; this.part = null; }

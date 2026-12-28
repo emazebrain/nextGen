@@ -84,6 +84,8 @@ export interface RideRecord {
 export interface ScreenLog {
   items: Array<{ from: number; to: number; x: number; counts: boolean }>;
   parts: Array<{ from: number; to: number; part: PathPart; counting: boolean }>;
+  /** The line at the start: moments, and its place across the path from 0 to 1 (ADR 0056). */
+  line?: Array<[t: number, x: number]>;
 }
 
 export interface Share {

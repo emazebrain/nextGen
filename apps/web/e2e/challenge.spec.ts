@@ -74,7 +74,7 @@ test("settings, a ride with the camera, and its results", async ({ page }) => {
   await page.getByRole("button", { name: "Start the dot" }).click();
   const game = page.frameLocator("iframe.gameframe");
   // A slow machine reads too few pictures for the dot check. The app then says so and offers the ride without it.
-  const anyway = page.getByRole("button", { name: "Ride anyway" });
+  const anyway = page.getByRole("button", { name: "Play anyway" });
   await expect(page.locator("iframe.gameframe").or(anyway)).toBeVisible({ timeout: 60_000 });
   if (await anyway.isVisible()) {
     await expect(page.getByText(/too few camera pictures/)).toBeVisible();

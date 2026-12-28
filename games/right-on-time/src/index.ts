@@ -5,6 +5,7 @@
  */
 import type { GameDefinition } from "@emb/game-sdk";
 import { ChallengeGame, type InputWay, type Press } from "@emb/game-sdk/challenge";
+import type { EyeLog, Seen } from "@emb/game-sdk/eyes";
 import { gamePlan, practicePlan } from "./course.ts";
 import { Run, type Now } from "./engine.ts";
 import { CALM_PARAM, manifest, SETTINGS_PARAM } from "./manifest.ts";
@@ -18,6 +19,7 @@ export { manifest };
 export interface OnTimeMetrics extends Record<string, number | string | object> {
   ontime: OnTimeRecord;
   summary: OnTimeSummary;
+  screen: EyeLog;
 }
 const APPEAR_S = 1.4;
 /** A controller moves the ship this many track widths a second, with the stick all the way over. */
@@ -121,6 +123,11 @@ class RightOnTime extends ChallengeGame {
     this.scene.draw(ms, look);
   }
 
+  /** The gates stay in the middle, so only the line says anything. */
+  protected override seen(): Seen | null {
+    return this.now?.type === "line" ? { as: "line", x: this.scene.across(this.run!.lineAt(this.now.s)) } : null;
+  }
+
   protected press({ t }: Press): void {
     if (this.now?.type !== "gates") return;
     this.run!.press(t);
@@ -146,7 +153,7 @@ class RightOnTime extends ChallengeGame {
     this.ended = true;
     this.say("");
     const ontime = this.record();
-    return { ontime, summary: summarise(ontime, this.settings) };
+    return { ontime, summary: summarise(ontime, this.settings), screen: this.eyes.log };
   }
   private record(): OnTimeRecord {
     const run = this.mode === "main" || this.mode === "ending" ? this.run : null;

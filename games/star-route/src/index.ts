@@ -5,6 +5,7 @@
  */
 import type { GameDefinition } from "@emb/game-sdk";
 import { ChallengeGame, type Press } from "@emb/game-sdk/challenge";
+import type { EyeLog, Seen } from "@emb/game-sdk/eyes";
 import { hitOf } from "@emb/game-sdk/places";
 import { FUEL, gamePlan, practicePlan } from "./charts.ts";
 import { Run, type Now } from "./engine.ts";
@@ -19,6 +20,7 @@ export { manifest };
 export interface StarMetrics extends Record<string, number | string | object> {
   star: StarRecord;
   summary: StarSummary;
+  screen: EyeLog;
 }
 const DARK: Look = { sign: false, mark: false, chart: null, stars: null, tank: null };
 
@@ -84,6 +86,12 @@ class StarRoute extends ChallengeGame {
     this.scene.draw(look);
   }
 
+  /** The charts only: in the memory part the player looks where the next tap will be. */
+  protected override seen(): Seen | null {
+    const n = this.now;
+    return n?.type === "mark" ? { as: "mark", key: "" } : n?.type === "chart" ? { as: "search", key: String(n.at) } : null;
+  }
+
   protected press({ t, x, y }: Press): void {
     const run = this.run;
     if (!run || !this.now) return;
@@ -111,7 +119,7 @@ class StarRoute extends ChallengeGame {
     this.ended = true;
     this.say("");
     const star = this.record();
-    return { star, summary: summarise(star, this.settings) };
+    return { star, summary: summarise(star, this.settings), screen: this.eyes.log };
   }
   private record(): StarRecord {
     const run = this.mode === "main" || this.mode === "ending" ? this.run : null;

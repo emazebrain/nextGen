@@ -16,7 +16,7 @@ Right on Time is the set's second game for steering (after Rider on a Storm) and
 - **The ship goes where the finger or the mouse is.** A controller stick moves it at a steady speed. Games steered in different ways are not compared. Arrow keys do not steer, so a keyboard alone is not enough for this game.
 - **How early or late the presses came is shown as an extra number** with a note that it includes the device's own delay. Games on different devices are not compared anyway.
 - **The two halves stand side by side as a description**, because no study shows that a difference between them repeats for one person.
-- **No eye measuring yet.** The line's place and time are recorded, so it can be added.
+- **Eye measuring was added after the game itself** (ADR 0056). The line's place and time are recorded, so it can be added.
 
 ## Consequences
 

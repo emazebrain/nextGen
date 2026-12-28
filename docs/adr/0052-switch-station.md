@@ -19,7 +19,7 @@ Switch Station is the set's main game for changing between two rules: boxes arri
 - **Tap anywhere on a half of the screen, or press an arrow key or a controller button.** The way of answering is recorded, and games answered in different ways are not compared.
 - **A box that a pause or a stalled device touched is left out.**
 - **Its times join the table of shared measures** as a third source of reaction speed. They have no left and right there, because the sides are bins and not where something appeared.
-- **No eye measuring yet.**
+- **Eye measuring was added after the game itself** (ADR 0056).
 
 ## Consequences
 

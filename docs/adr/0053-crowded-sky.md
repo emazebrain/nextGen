@@ -20,7 +20,7 @@ Crowded Sky is the set's main game for finding things among look-alikes, and its
 - **No time is shown for the second part when fewer than 80% are right**, as in Switch Station. Its time is not in the table of shared reaction times, because it includes searching.
 - **The results say that chance is not known for the targets found.** For the second part they give the size of a chance difference.
 - **Finger, pen or mouse only.** Moving a pointer with keys takes too long.
-- **No eye measuring yet.** Every satellite's place is recorded, so it can be added.
+- **Eye measuring was added after the game itself** (ADR 0056). Every satellite's place is recorded, so it can be added.
 
 ## Consequences
 

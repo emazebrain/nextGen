@@ -26,7 +26,7 @@ Signal Keeper is the set's main memory game: stars light up one after the other,
 - **No new route starts when it would not fit** before the 4 minutes are over, at one second for each tap. The game ends sooner when all tries are done.
 - **Finger, pen or mouse only.** Moving a pointer with keys takes too long for a memory game.
 - The speed of tapping is recorded but not shown.
-- **No eye measuring yet.** The record says when each star was lit, so it can be added.
+- **Eye measuring was added after the game itself** (ADR 0056). The record says when each star was lit, so it can be added.
 
 ## Consequences
 

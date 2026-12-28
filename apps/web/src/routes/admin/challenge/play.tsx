@@ -8,10 +8,11 @@ import { useNavigate, useParams, useSearchParams } from "react-router";
 import { Alert, Button, Card, MazeLoader } from "@emb/ui";
 import { isChallengeGame } from "@emb/challenge";
 import type { ScreenLog } from "@emb/game-rider-on-a-storm/report";
+import type { EyeLog } from "@emb/game-sdk/eyes";
 import type { ResultEnvelope } from "@emb/game-runtime/protocol";
 import { useChallengeSet, useSendResult, type ChallengeSet, type NewResult } from "../../../api/challenge.ts";
 import { readAbout } from "../../../challenge/about.ts";
-import { ClockMatch, DOTS, DOT_MS, DOT_SETTLE_MS, calibrate, readRide, type Calibration, type EyeSample, type EyeSummary } from "../../../challenge/eye/analysis.ts";
+import { ClockMatch, DOTS, DOT_MS, DOT_SETTLE_MS, calibrate, readGame, readRide, type Calibration, type EyeSample, type EyeSummary } from "../../../challenge/eye/analysis.ts";
 import { CameraError, openEyeCamera, type CameraProblem, type EyeCamera } from "../../../challenge/eye/reader.ts";
 import { CHALLENGE_ENTRIES } from "../../../challenge/registry.ts";
 import { GameFrame } from "../../../games/GameFrame.tsx";
@@ -93,8 +94,8 @@ function PlayGame({ set, gameId }: { set: ChallengeSet; gameId: keyof typeof CHA
   const onEnded = (e: ResultEnvelope) => {
     ended.current = e;
     let eye: EyeSummary | null = null;
-    const log = e.metrics.screen as ScreenLog | undefined, shift = clock.current.shift;
-    if (wantsEyes && camera.current && log && shift !== null) eye = readRide(cal.current, camera.current.samples, log, shift);
+    const log = e.metrics.screen as ScreenLog | EyeLog | undefined, shift = clock.current.shift;
+    if (wantsEyes && camera.current && log && shift !== null) eye = "play" in log ? readGame(cal.current, camera.current.samples, log, shift) : readRide(cal.current, camera.current.samples, log, shift);
     stopCamera();
     const { screen: _screen, ...metrics } = e.metrics;
     pending.current = { session_id: sessionId, set_id: set.id, game_id: gameId, game_version: e.game_version, status: e.status === "abandoned" ? "aborted" : "completed", metrics: entry.about ? { ...metrics, about: readAbout(q) } : metrics, eye };

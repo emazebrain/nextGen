@@ -8,6 +8,7 @@ import { sameSettings, type ChallengeGameId } from "@emb/challenge";
 import type { Played } from "@emb/game-sdk/challenge";
 import type { ChallengeResult, ChallengeSet } from "../../../api/challenge.ts";
 import { useT, type MessageId } from "../../../i18n/index.tsx";
+import { EyesCard } from "./eyes.tsx";
 import { Figures, useFormat, type Row } from "./figures.tsx";
 import { doneOf, useWhen } from "./shared.tsx";
 
@@ -85,6 +86,7 @@ export function GamePart<S>({ view, set, all }: { view: GameView<S>; set: Challe
     .sort((a, b) => (a.started_at < b.started_at ? 1 : -1));
   const before = older.find((s) => differences(set, s, view.id).length === 0), then = summaryOf(before) ?? null;
   const why = !before && older[0] ? differences(set, older[0], view.id) : [];
+  const eye = doneOf(set, view.id)!.eye;
   const p = playedOf(doneOf(set, view.id)!.metrics)!, q = playedOf(doneOf(before, view.id)?.metrics);
 
   const tools: Tools<S> = { t, f, now, then, row: (label, pick) => [label, pick(now), then ? pick(then) : undefined] };
@@ -130,6 +132,7 @@ export function GamePart<S>({ view, set, all }: { view: GameView<S>; set: Challe
           </Card>
         ))}
       </div>
+      {eye && <EyesCard eye={eye} before={doneOf(before, view.id)?.eye ?? null} />}
     </div>
   );
 }

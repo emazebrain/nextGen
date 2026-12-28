@@ -5,6 +5,7 @@
  */
 import type { GameDefinition } from "@emb/game-sdk";
 import { ChallengeGame, type Press } from "@emb/game-sdk/challenge";
+import type { EyeLog, Seen } from "@emb/game-sdk/eyes";
 import { Try, type Phase } from "./engine.ts";
 import { CALM_PARAM, manifest, SETTINGS_PARAM } from "./manifest.ts";
 import { finished, nextLength, summarise, type SignalRecord, type SignalSummary, type TryRecord } from "./report.ts";
@@ -18,6 +19,7 @@ export { manifest };
 export interface SignalMetrics extends Record<string, number | string | object> {
   signal: SignalRecord;
   summary: SignalSummary;
+  screen: EyeLog;
 }
 const PASS_N = 2;
 
@@ -104,6 +106,13 @@ class SignalKeeper extends ChallengeGame {
     this.scene.draw(ms, { lit: this.lit, mark: !!r && this.phase === "dim", asked: r && this.phase === "repeat" ? { of: r.route.length, done: r.taps.length } : null, home: this.home });
   }
 
+  protected override seen(): Seen | null {
+    const r = this.current?.record;
+    if (this.phase === "dim") return { as: "mark", key: String(this.tries.length) };
+    // A star keeps its moment until the next one lights up: the eyes may arrive when it is already dim again.
+    return r && this.phase === "show" && r.lit.length ? { as: "item", key: `${this.tries.length}.${r.lit.length}`, x: this.scene.across(r.route[r.lit.length - 1]!) } : null;
+  }
+
   protected press({ t, x, y }: Press): void {
     const [a, b] = this.scene.toArea(x, y), star = starAt(a, b);
     if (this.current?.tap(t, star, a, b)) this.scene.tap(star!);
@@ -125,7 +134,7 @@ class SignalKeeper extends ChallengeGame {
     this.ended = true;
     this.say("");
     const signal = this.record();
-    return { signal, summary: summarise(signal, this.settings) };
+    return { signal, summary: summarise(signal, this.settings), screen: this.eyes.log };
   }
   private record(): SignalRecord {
     return { v: 1, tries: this.mode === "main" || this.mode === "ending" ? this.tries : [], ...this.played() };

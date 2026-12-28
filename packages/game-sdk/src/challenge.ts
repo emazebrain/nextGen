@@ -4,6 +4,7 @@
  * adds what is on its screen and what a press means. Session Rules owns the time: it starts with the press that
  * begins the game, stops in a pause and ends the game.
  */
+import { EyeLogger, type Seen } from "./eyes.ts";
 import type { EndReason, GameModule, InitContext, PauseReason, SessionStatus } from "./index.ts";
 
 export type InputWay = "touch" | "mouse" | "pen" | "keyboard" | "controller" | "mixed";
@@ -60,6 +61,7 @@ export abstract class ChallengeGame implements GameModule {
   private interruptions = 0;
   private frames = { drawn: 0, slow: 0, longest_ms: 0 };
   private direction: Played["screen"]["direction"] | null = null;
+  protected readonly eyes = new EyeLogger();
   private el!: Record<"time" | "say" | "live", HTMLElement>;
 
   constructor(private readonly calmParam: string) {}
@@ -76,6 +78,10 @@ export abstract class ChallengeGame implements GameModule {
   protected abstract update(t: number): void;
   protected abstract draw(ms: number): void;
   protected abstract press(p: Press): void;
+  /** What the newest picture shows, for the host to compare with the eyes (ADR 0056). */
+  protected seen(): Seen | null {
+    return null;
+  }
   /** A pause at play time `t`: take away what is on the screen. */
   protected abstract interrupt(t: number): void;
   protected abstract clear(): void;
@@ -145,6 +151,7 @@ export abstract class ChallengeGame implements GameModule {
     this.paused = true;
     const now = this.at(performance.now());
     this.interrupt(now);
+    this.eyes.cut();
     this.setClock(now);
   }
 
@@ -191,6 +198,7 @@ export abstract class ChallengeGame implements GameModule {
     this.update(this.at(now));
     this.showTime();
     this.draw(Math.min(ms, 100));
+    if (this.mode === "main") this.eyes.add(now, this.seen());
   };
 
   private onPress(way: Press["way"], browser: number, x: number, y: number) {

@@ -8,9 +8,10 @@ import { MEASURES, sameSettings, type Measure } from "@emb/challenge";
 import { THING_NAMES } from "@emb/game-rider-on-a-storm/names";
 import { STEADY_FROM, summarise, type ReactionSummary, type RideRecord, type RideSummary } from "@emb/game-rider-on-a-storm/report";
 import type { ChallengeSet } from "../../../api/challenge.ts";
-import type { EyeSummary, GazeSplit } from "../../../challenge/eye/analysis.ts";
+import type { EyeSummary } from "../../../challenge/eye/analysis.ts";
 import { localText } from "../../../games/registry.ts";
 import { usePrefs, useT, type MessageId } from "../../../i18n/index.tsx";
+import { Eyes } from "./eyes.tsx";
 import { Figures, useFormat, type Row } from "./figures.tsx";
 import { StackTable, doneOf, useWhen } from "./shared.tsx";
 
@@ -151,48 +152,6 @@ function Sprints({ ride }: { ride: RideRecord }) {
         key: x.n,
         cells: [f.num(x.n), localText(THING_NAMES[x.object]!, locale), f.num(x.correct), x.answer === null ? t("challenge.sprint.none") : f.num(x.answer), x.answer_ms === null ? "–" : t("challenge.seconds", { n: Math.round(x.answer_ms / 100) / 10 })],
       }))}
-    />
-  );
-}
-
-/** Eye movement: numbers with what they rest on, and a plain "could not measure" where they rest on too little. */
-function Eyes({ eye, before }: { eye: EyeSummary; before: EyeSummary | null }) {
-  const t = useT();
-  const f = useFormat();
-  const looks = (e: EyeSummary | null, side: "left" | "right", k: "looked" | "by_chance"): string => {
-    const s = e?.[side];
-    if (!s) return t("challenge.eyes.notMeasured");
-    const of = s.shown - s.not_measured;
-    return of ? t("challenge.of", { n: s[k], of }) : t("challenge.eyes.notMeasured");
-  };
-  const row = (label: string, pick: (e: EyeSummary) => string): Row => [label, pick(eye), before ? pick(before) : undefined];
-  const sides = (["left", "right"] as const).flatMap((side) => [
-    row(t(`challenge.eyes.row.looked`, { side }), (e) => looks(e, side, "looked")),
-    row(t(`challenge.eyes.row.chance`, { side }), (e) => looks(e, side, "by_chance")),
-    row(t(`challenge.eyes.row.time`, { side }), (e) => f.ms(e[side]?.time_ms)),
-    row(t(`challenge.eyes.row.missed`, { side }), (e) => f.num(e[side]?.not_measured)),
-  ]);
-  return (
-    <>
-      <p>{t("challenge.eyes.about")}</p>
-      {eye.reason && <Alert tone="warning">{t(`challenge.eyes.reason.${eye.reason}` as MessageId)}</Alert>}
-      <Figures caption={t("challenge.measure.eyes")} compared={!!before} rows={[row(t("challenge.eyes.row.facing"), (e) => (e.facing === null ? t("challenge.eyes.notMeasured") : f.pct(e.facing))), ...(eye.left && eye.right ? sides : []), row(t("challenge.eyes.row.face"), (e) => f.pct(e.face)), row(t("challenge.eyes.row.rate"), (e) => f.num(e.pictures_per_s)), row(t("challenge.eyes.row.error"), (e) => f.pct(e.dot_error))]} />
-      {eye.parts && <Gaze parts={eye.parts} />}
-      <p className="app-muted">{t("challenge.eyes.limits")}</p>
-    </>
-  );
-}
-
-function Gaze({ parts }: { parts: NonNullable<EyeSummary["parts"]> }) {
-  const t = useT();
-  const f = useFormat();
-  const cell = (g: GazeSplit | null, k: "left" | "middle" | "right") => (g ? f.pct(g[k]) : t("challenge.eyes.notMeasured"));
-  return (
-    <StackTable
-      caption={t("challenge.eyes.where")}
-      showCaption
-      head={[t("challenge.eyes.part"), t("challenge.eyes.left"), t("challenge.eyes.middle"), t("challenge.eyes.right")]}
-      rows={(["left", "right", "straight", "free", "counting"] as const).map((p) => ({ key: p, cells: [t(`challenge.eyes.part.${p}` as MessageId), cell(parts[p], "left"), cell(parts[p], "middle"), cell(parts[p], "right")] }))}
     />
   );
 }

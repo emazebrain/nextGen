@@ -221,7 +221,7 @@ describe("results", () => {
 
   it("says 'could not measure' when the camera lost the face, never that the patient did not look", async () => {
     show(set("now", "2026-12-26T10:00:00Z", { eye: { ...eyes, status: "not_measured", reason: "face_lost", facing: null, left: null, right: null, face: 0.1 } }), []);
-    expect(await screen.findByText("The camera did not see the face for most of the ride.")).toBeInTheDocument();
+    expect(await screen.findByText("The camera did not see the face for most of the game.")).toBeInTheDocument();
     expect(cell(/^Time facing the screen/)).toEqual(["Could not measure"]);
     expect(screen.queryByText(/Eyes went towards/)).not.toBeInTheDocument();
   });
@@ -541,9 +541,9 @@ describe("Star Route", () => {
       ...shown,
     };
   };
-  const show = (metrics: Record<string, object>) => {
+  const show = (metrics: Record<string, object>, eye: EyeSummary | null = null) => {
     const base = set("now", "2026-12-28T10:00:00Z"), ids = Object.keys(metrics) as Array<typeof STAR | typeof SIGNAL>;
-    const now: ChallengeSet = { ...base, games: ids, rules: { ...base.rules, ...Object.fromEntries(ids.map((id) => [id, { version: 1, body: { ...STARTING_RULES[id] } }])) }, results: ids.map((id) => ({ id, game_id: id, game_version: "1.0.0", status: "completed", recorded_at: base.started_at, metrics: { ...metrics[id], about: { hand: "right", experience: "often", device: "ipad" } }, eye: null })) };
+    const now: ChallengeSet = { ...base, games: ids, rules: { ...base.rules, ...Object.fromEntries(ids.map((id) => [id, { version: 1, body: { ...STARTING_RULES[id] } }])) }, results: ids.map((id) => ({ id, game_id: id, game_version: "1.0.0", status: "completed", recorded_at: base.started_at, metrics: { ...metrics[id], about: { hand: "right", experience: "often", device: "ipad" } }, eye })) };
     serve({ "GET /sets/now": { set: now, current_results_rules: STARTING_RULES.results }, "GET /sets": { sets: [now] } });
     at("/admin/challenge/sets/now");
   };
@@ -552,6 +552,17 @@ describe("Star Route", () => {
     show({ [STAR]: { star: route(9, 3) } });
     expect(await screen.findByRole("row", { name: "Fuel signs marked 45 of 50" })).toBeInTheDocument();
     for (const name of ["Wrong signs marked 5", "Went back to used stars 3 times", "Opened twice in one search 0 times", "Rounds finished 4 of 4", "Round 1, 4 stars 0 times", "Round 4, 8 stars 3 times"]) expect(screen.getByRole("row", { name })).toBeInTheDocument();
+  });
+  it("shows which third of the screen the eyes were on, in a box of its own", async () => {
+    const { left: _l, right: _r, parts: _p, ...seen } = eyes;
+    show({ [STAR]: { star: route(9, 3) } }, { ...seen, left: null, right: null, parts: null, search: { left: 0.41, middle: 0.35, right: 0.24, pictures: 900 } });
+    expect(await screen.findByRole("row", { name: "This game 41% 35% 24%" })).toBeInTheDocument();
+    expect(screen.getByText("Experimental")).toBeInTheDocument();
+    expect(screen.queryByText(/Eyes went towards|Eyes moved with the line/)).not.toBeInTheDocument();
+    cleanup();
+    show({ [STAR]: { star: route(9, 3) } }, { ...seen, status: "partly", reason: "rough_dots", left: null, right: null, parts: null, search: null });
+    expect(await screen.findByText(/The dot check missed by too much/)).toBeInTheDocument();
+    expect(screen.getByRole("row", { name: "This game Could not measure Could not measure Could not measure" })).toBeInTheDocument();
   });
   it("shows no memory result with fewer than three finished rounds, and says over how many it is with three", async () => {
     show({ [STAR]: { star: route(9, 0, 2) } });

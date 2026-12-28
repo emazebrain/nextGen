@@ -5,6 +5,7 @@
  */
 import type { GameDefinition } from "@emb/game-sdk";
 import { ChallengeGame, type Press } from "@emb/game-sdk/challenge";
+import type { EyeLog, Seen } from "@emb/game-sdk/eyes";
 import { hitOf } from "@emb/game-sdk/places";
 import { Run } from "./engine.ts";
 import { CALM_PARAM, manifest, SETTINGS_PARAM } from "./manifest.ts";
@@ -19,6 +20,7 @@ export { manifest };
 export interface CrowdedMetrics extends Record<string, number | string | object> {
   crowded: CrowdedRecord;
   summary: CrowdedSummary;
+  screen: EyeLog;
 }
 const DARK: Look = { sign: null, mark: false, items: null, tapped: null };
 
@@ -82,6 +84,12 @@ class CrowdedSky extends ChallengeGame {
     this.scene.draw(ms, this.look);
   }
 
+  /** Part 1 only: in part 2 the eyes go where the next tap will be. */
+  protected override seen(): Seen | null {
+    if (this.look.mark) return { as: "mark", key: this.said };
+    return this.look.sign === "both" && this.look.items ? { as: "search", key: this.said } : null;
+  }
+
   protected press({ t, x, y }: Press): void {
     const run = this.run;
     if (!run) return;
@@ -110,7 +118,7 @@ class CrowdedSky extends ChallengeGame {
     this.ended = true;
     this.say("");
     const crowded = this.record();
-    return { crowded, summary: summarise(crowded, this.settings) };
+    return { crowded, summary: summarise(crowded, this.settings), screen: this.eyes.log };
   }
   private record(): CrowdedRecord {
     const run = this.mode === "main" || this.mode === "ending" ? this.run : null;

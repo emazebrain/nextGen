@@ -52,6 +52,8 @@ export class OnTimeScene {
     this.track = { x: (w - tw) / 2, w: tw };
   };
 
+  /** From a place on the track to one across the screen, both from 0 to 1. */
+  across = (at: number) => (this.track.x + at * this.track.w) / this.w;
   /** A point of the game's area as a place across the track, from 0 to 1. */
   toTrack = (x: number) => Math.min(1, Math.max(0, (x - this.track.x) / this.track.w));
 

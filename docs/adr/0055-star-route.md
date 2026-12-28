@@ -21,7 +21,7 @@ Star Route is the set's second game for memory for places (after Signal Keeper) 
 - **No planning score**, because planning puzzles repeated poorly in the research.
 - **The results say that it is not known how large a change can be chance**, for charts and for memory.
 - **Finger, pen or mouse only.**
-- **No eye measuring yet.** Every sign's place is recorded, so it can be added.
+- **Eye measuring was added after the game itself** (ADR 0056). Every sign's place is recorded, so it can be added.
 
 ## Consequences
 

@@ -5,6 +5,7 @@
  */
 import type { GameDefinition } from "@emb/game-sdk";
 import { ChallengeGame, type Press } from "@emb/game-sdk/challenge";
+import type { EyeLog } from "@emb/game-sdk/eyes";
 import { Run, type Now } from "./engine.ts";
 import { CALM_PARAM, manifest, SETTINGS_PARAM } from "./manifest.ts";
 import { boxOf, gamePlan, practicePlan } from "./order.ts";
@@ -18,6 +19,7 @@ export { manifest };
 export interface SwitchMetrics extends Record<string, number | string | object> {
   switch: SwitchRecord;
   summary: SwitchSummary;
+  screen: EyeLog;
 }
 
 class SwitchStation extends ChallengeGame {
@@ -103,7 +105,7 @@ class SwitchStation extends ChallengeGame {
     this.ended = true;
     this.say("");
     const record = this.record();
-    return { switch: record, summary: summarise(record, this.settings) };
+    return { switch: record, summary: summarise(record, this.settings), screen: this.eyes.log };
   }
   private record(): SwitchRecord {
     return { v: 1, boxes: this.run && (this.mode === "main" || this.mode === "ending") ? this.run.records : [], ...this.played() };
