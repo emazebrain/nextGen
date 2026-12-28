@@ -22,6 +22,7 @@ A rebuild of eMazeBrain: a platform where pediatric therapists run multi-week pr
 | `games/rider-on-a-storm` | The first Challenge Game: a 3D ride in space. Not in the library; platform admins only for now. Eye movement during the ride is read by the app (`apps/web/src/challenge/eye`, ADR 0048) |
 | `games/rock-or-rocket` | The second Challenge Game: press for rocks, hold back for rescue rockets (ADR 0050). Outside the set until the clinical lead adds it |
 | `games/signal-keeper` | A Challenge Game: repeat the order in which stars light up (ADR 0051). Outside the set until the clinical lead adds it |
+| `games/switch-station` | A Challenge Game: sort boxes by a rule that keeps changing (ADR 0052). Outside the set until the clinical lead adds it |
 | `spikes/*`, `games/tunnel-rush-spike` | Phase 0 technical tests (all passed) |
 | `docs/adr` | Architecture decision records 0001–0007 |
 

@@ -221,5 +221,25 @@ test("the short games, each alone in a draft: settings, a whole game, and their 
   await expect(game.getByText("Watch", { exact: true })).toBeVisible();
   await expect(game.getByText("Your turn")).toBeVisible({ timeout: 20_000 });
   await shot(page, "99-signal-game");
+
+  // Switch Station, the same way.
+  await page.goto("/admin/challenge/rules/switch-station");
+  await expect(page.getByText("3:50 minutes in all")).toBeVisible();
+  await axe(page, "switch station settings");
+  await fits(page, "switch station settings");
+  expect((await page.request.put("/v1/admin/challenge/rules/set", { data: { body: { games: [{ id: "switch-station", included: true }], repeat_warning_months: 3 } }, headers })).status()).toBe(200);
+  await begin();
+  const boxes = Array.from({ length: 84 }, (_, i) => ({ part: i < 12 ? 1 : i < 24 ? 2 : 3, rule: i % 2 ? "shape" : "pattern", changed: i > 24 && i % 4 < 2, side: i % 2 ? "left" : "right", drawn: i * 2500, answer: i % 10 === 5 ? "right" : i % 2 ? "left" : "right", ms: 900 + i, extra: 0 }));
+  expect((await page.request.post("/v1/admin/challenge/results", { data: { session_id: uuidv7(), set_id: set, game_id: "switch-station", game_version: "1.0.0", status: "completed", metrics: { switch: { ...played, boxes }, about: { hand: "right", experience: "often", device: "ipad" } } }, headers })).ok()).toBe(true);
+  await page.goto(`/admin/challenge/sets/${set}`);
+  await expect(page.getByRole("row", { name: "Sorted right, mixed rules 54 of 60" })).toBeVisible();
+  await axe(page, "switch station results");
+  await fits(page, "switch station results");
+  await page.screenshot({ path: "test-results/screens/100-switch-results.png", fullPage: true });
+  await begin();
+  await page.goto(`/admin/challenge/play/${set}?hand=right&games=often`);
+  await game.getByRole("button", { name: "Play" }).click();
+  await expect(game.getByText("Sort by shape")).toBeVisible();
+  await shot(page, "100-switch-game");
   for (const subject of ["rock-or-rocket", "set"]) await page.request.delete(`/v1/admin/challenge/rules/${subject}`, { headers });
 });

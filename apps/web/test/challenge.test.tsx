@@ -6,6 +6,8 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider, createMemoryRouter } from "react-router";
 import { CHALLENGE_GAMES, STARTING_RULES, withAllGames, type SetRules } from "@emb/challenge";
 import { gameOrder } from "@emb/game-rock-or-rocket/order";
+import { gamePlan } from "@emb/game-switch-station/order";
+import type { SwitchRecord } from "@emb/game-switch-station/report";
 import type { SignalRecord } from "@emb/game-signal-keeper/report";
 import type { ObjectRecord, RockRecord } from "@emb/game-rock-or-rocket/report";
 import { DEFAULT_SETTINGS } from "@emb/game-rock-or-rocket/settings";
@@ -16,11 +18,11 @@ import { deviceKind, type About } from "../src/challenge/about.ts";
 import type { EyeSummary } from "../src/challenge/eye/analysis.ts";
 import { PrefsProvider } from "../src/i18n/index.tsx";
 
-const RIDER = "rider-on-a-storm", ROCK = "rock-or-rocket", SIGNAL = "signal-keeper";
+const RIDER = "rider-on-a-storm", ROCK = "rock-or-rocket", SIGNAL = "signal-keeper", SWITCH = "switch-station";
 const body = (s: keyof typeof STARTING_RULES) => STARTING_RULES[s] as unknown as Record<string, unknown>;
 const subject = (s: SubjectRules["subject"], over: Partial<SubjectRules> = {}): SubjectRules => ({ subject: s, current: { body: body(s), version: null }, draft: null, ...over });
 const rules = (over: Partial<ClinicalRules> = {}, rider: Partial<SubjectRules> = {}): ClinicalRules => ({
-  subjects: [subject("set"), subject("results"), subject(RIDER, rider), subject(ROCK), subject(SIGNAL)], lead: null, can_approve: false,
+  subjects: [subject("set"), subject("results"), subject(RIDER, rider), subject(ROCK), subject(SIGNAL), subject(SWITCH)], lead: null, can_approve: false,
   admins: [{ id: "u1", name: "Ada Admin", me: true }, { id: "u2", name: "Omri Lead", me: false }], price_cents: 200, ...over,
 });
 const obstacle = (part: "left" | "right" | "straight", outcome: "avoided" | "hit", sprint: number): RideRecord["obstacles"][number] => ({ type: "meteor", side: "left", part, sprint, outcome, reaction_ms: 500, in_the_way: true, kph: 20, at_s: 10 });
@@ -256,7 +258,7 @@ describe("Rock or Rocket", () => {
     await userEvent.click(box);
     expect(screen.getByText(/2 games × \$2.00 = \$4.00/)).toBeInTheDocument();
     await userEvent.click(screen.getAllByRole("button", { name: "Save draft" })[0]!);
-    await waitFor(() => expect(calls.find((c) => c.method === "PUT")?.body.body.games).toEqual([{ id: RIDER, included: true }, { id: ROCK, included: true }, { id: SIGNAL, included: false }]));
+    await waitFor(() => expect(calls.find((c) => c.method === "PUT")?.body.body.games).toEqual([{ id: RIDER, included: true }, { id: ROCK, included: true }, { id: SIGNAL, included: false }, { id: SWITCH, included: false }]));
     expect(withAllGames(older as SetRules).games).toHaveLength(CHALLENGE_GAMES.length);
   });
 
@@ -376,5 +378,48 @@ describe("Signal Keeper", () => {
     await userEvent.type(lit, "1.5");
     expect(screen.getByText(/With 6 stars in a route only 12 tries fit in 4 minutes/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Save draft" })).toBeDisabled();
+  });
+});
+
+describe("Switch Station", () => {
+  /** A made-up game: the first `wrong` mixed boxes in the wrong bin, the next `none` without an answer. */
+  const boxes = (ms: number, wrong: number, none: number): SwitchRecord => {
+    let k = 0;
+    return {
+      v: 1,
+      boxes: gamePlan(STARTING_RULES[SWITCH]).boxes.map((b) => {
+        const at = b.part === 3 ? k++ : 99, answer = at < wrong ? (b.side === "left" ? "right" : "left") : at < wrong + none ? null : b.side;
+        return { part: b.part, rule: b.rule, changed: b.changed, side: b.side, drawn: b.due, answer, ms: answer && ms, extra: 0 };
+      }),
+      practice: { tries: 1, passed: true }, input: "touch", interruptions: 0, calm: false, screen: { width: 1180, height: 820, direction: "landscape" }, frames: { drawn: 1000, slow: 0, longest_ms: 17 },
+    };
+  };
+  const show = (r: SwitchRecord) => {
+    const base = set("now", "2026-12-28T10:00:00Z");
+    const now: ChallengeSet = { ...base, games: [SWITCH], rules: { ...base.rules, [SWITCH]: { version: 1, body: { ...STARTING_RULES[SWITCH] } } }, results: [{ id: "k", game_id: SWITCH, game_version: "1.0.0", status: "completed", recorded_at: base.started_at, metrics: { switch: r, about: { hand: "right", experience: "often", device: "ipad" } }, eye: null }] };
+    serve({ "GET /sets/now": { set: now, current_results_rules: STARTING_RULES.results }, "GET /sets": { sets: [now] } });
+    at("/admin/challenge/sets/now");
+  };
+  const cell = (row: RegExp) => within(screen.getByRole("row", { name: row })).getAllByRole("cell").map((c) => c.textContent);
+
+  it("shows right answers first, with their time", async () => {
+    show(boxes(980, 6, 3));
+    expect(await screen.findByRole("row", { name: /^Sorted right, mixed rules 51 of 60/ })).toBeInTheDocument();
+    expect([cell(/^Typical time, mixed rules/), cell(/^Sorted right, one rule/), cell(/^Wrong bin/), cell(/^No answer in time/)]).toEqual([["980 ms"], ["24 of 24"], ["6"], ["3"]]);
+  });
+  it("shows no time when fewer than 80% are right", async () => {
+    show(boxes(500, 20, 0));
+    expect(await screen.findByText(/Quick guessing is not quick switching/)).toBeInTheDocument();
+    expect([cell(/^Typical time, mixed rules/), cell(/^Typical time, left bin/), cell(/^Typical time, one rule/)]).toEqual([["Not shown"], ["Not shown"], ["500 ms"]]);
+  });
+  it("shows the length of the game, and asks for numbers that can be shared out", async () => {
+    serve({ "GET /rules": rules() });
+    at("/admin/challenge/rules/switch-station");
+    expect(await screen.findByText("3:50 minutes in all")).toBeInTheDocument();
+    expect(screen.getByText(/The rule changes 30 times/)).toBeInTheDocument();
+    const mixed = screen.getByRole("spinbutton", { name: /Boxes with mixed rules/ });
+    await userEvent.clear(mixed);
+    await userEvent.type(mixed, "58");
+    expect(screen.getByText(/divided by 4, so that both rules/)).toBeInTheDocument();
   });
 });

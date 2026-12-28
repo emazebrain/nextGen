@@ -6,6 +6,8 @@ import * as rock from "@emb/game-rock-or-rocket/manifest";
 import { gameFacts, rockSettings } from "@emb/game-rock-or-rocket/settings";
 import * as signal from "@emb/game-signal-keeper/manifest";
 import { MAX_GAME_S as SIGNAL_S, signalSettings } from "@emb/game-signal-keeper/settings";
+import * as sort from "@emb/game-switch-station/manifest";
+import { gameFacts as switchFacts, switchSettings } from "@emb/game-switch-station/settings";
 import type { GameEntry } from "../games/registry.ts";
 
 export interface ChallengeEntry extends GameEntry {
@@ -48,5 +50,14 @@ export const CHALLENGE_ENTRIES: Record<ChallengeGameId, ChallengeEntry> = {
     eyes: false,
     about: true,
     words: "signal",
+  },
+  "switch-station": {
+    manifest: sort.manifest,
+    loadFrame: () => import("@emb/game-runtime/frames/switch-station.js?raw").then((m) => m.default),
+    seconds: (x) => switchFacts(switchSettings(x)).total_s,
+    launch: (x, calm) => ({ duration_s: switchFacts(switchSettings(x)).total_s, [sort.SETTINGS_PARAM]: switchSettings(x), [sort.CALM_PARAM]: calm }),
+    eyes: false,
+    about: true,
+    words: "switch",
   },
 };

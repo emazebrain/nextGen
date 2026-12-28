@@ -12,7 +12,8 @@
   "dependencies": {
     "@emb/game-rider-on-a-storm": "workspace:*",
     "@emb/game-rock-or-rocket": "workspace:*",
-    "@emb/game-signal-keeper": "workspace:*"
+    "@emb/game-signal-keeper": "workspace:*",
+    "@emb/game-switch-station": "workspace:*"
   },
   "devDependencies": {
     "typescript": "^5.8.0",

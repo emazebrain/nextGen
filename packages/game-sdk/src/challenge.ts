@@ -29,7 +29,7 @@ export interface Press {
   way: Exclude<InputWay, "mixed">;
   /** Play time, in milliseconds. */
   t: number;
-  /** Where on the game's area, in pixels; the middle for a key or a button. */
+  /** Where on the game's area, in pixels. A key or a button is the middle, or the left or right edge. */
   x: number;
   y: number;
 }
@@ -43,8 +43,8 @@ export abstract class ChallengeGame implements GameModule {
   protected ended = false;
   /** Counts the rounds of the practice from 0. */
   protected round = 0;
-  /** Keys and controller buttons work as presses. */
-  protected readonly keys: boolean = true;
+  /** What keys and controller buttons do: press ("one"), choose left or right ("sides"), or nothing. */
+  protected readonly controls: "one" | "sides" | "none" = "one";
   private raf = 0;
   private lastFrame = 0;
   /**
@@ -56,7 +56,7 @@ export abstract class ChallengeGame implements GameModule {
   private practiceDone: (() => void) | null = null;
   private readySince = 0;
   private ways = new Map<InputWay, number>();
-  private padWas = false;
+  private padWas: number | null = null;
   private interruptions = 0;
   private frames = { drawn: 0, slow: 0, longest_ms: 0 };
   private direction: Played["screen"]["direction"] | null = null;
@@ -179,7 +179,7 @@ export abstract class ChallengeGame implements GameModule {
     const ms = this.lastFrame ? now - this.lastFrame : 16;
     this.lastFrame = now;
     if (this.paused) return;
-    if (this.keys) this.gamepad(now);
+    if (this.controls !== "none") this.gamepad(now);
     if (this.mode === "main") {
       this.frames.drawn += 1;
       if (ms > SLOW_FRAME_MS) this.frames.slow += 1;
@@ -213,16 +213,23 @@ export abstract class ChallengeGame implements GameModule {
     const box = this.ctx.mount.getBoundingClientRect();
     this.onPress(e.pointerType === "mouse" || e.pointerType === "pen" ? e.pointerType : "touch", e.timeStamp, e.clientX - box.x, e.clientY - box.y);
   };
-  private middle = () => [this.ctx.mount.clientWidth / 2, this.ctx.mount.clientHeight / 2] as const;
+  /** 0 is the left edge, 1 the right one. */
+  private onButton(way: Press["way"], browser: number, across: number) {
+    // Between the games any button begins; in a game of two sides only a side is an answer.
+    if (this.controls === "sides" && across === 0.5 && this.mode !== "ready") return;
+    this.onPress(way, browser, this.ctx.mount.clientWidth * across, this.ctx.mount.clientHeight / 2);
+  }
   private onKeyDown = (e: KeyboardEvent) => {
-    if (!this.keys || (e.key !== " " && e.key !== "Enter") || this.paused || this.mode === "waiting" || this.ended) return;
+    const across = e.key === " " || e.key === "Enter" ? 0.5 : this.controls === "sides" ? { ArrowLeft: 0, ArrowRight: 1 }[e.key] : undefined;
+    if (across === undefined || this.controls === "none" || this.paused || this.mode === "waiting" || this.ended) return;
     e.preventDefault();
-    if (!e.repeat) this.onPress("keyboard", e.timeStamp, ...this.middle());
+    if (!e.repeat) this.onButton("keyboard", e.timeStamp, across);
   };
-  /** Any of the four round buttons of an Xbox-style controller. */
+  /** An Xbox-style controller: any round button, or for two sides the left and right ones, the cross and the shoulders. */
   private gamepad(now: number) {
-    const p = [...(navigator.getGamepads?.() ?? [])].find((x) => x?.connected), down = !!p && [0, 1, 2, 3].some((i) => p.buttons[i]?.pressed);
-    if (down && !this.padWas) this.onPress("controller", now, ...this.middle());
+    const p = [...(navigator.getGamepads?.() ?? [])].find((x) => x?.connected), any = (...list: number[]) => !!p && list.some((i) => p.buttons[i]?.pressed);
+    const down = this.controls === "sides" ? (any(2, 4, 14) ? 0 : any(1, 5, 15) ? 1 : any(0, 3) ? 0.5 : null) : any(0, 1, 2, 3) ? 0.5 : null;
+    if (down !== null && down !== this.padWas) this.onButton("controller", now, down);
     this.padWas = down;
   }
 

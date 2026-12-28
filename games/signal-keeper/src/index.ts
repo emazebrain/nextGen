@@ -22,7 +22,7 @@ export interface SignalMetrics extends Record<string, number | string | object> 
 const PASS_N = 2;
 
 class SignalKeeper extends ChallengeGame {
-  protected override readonly keys = false; // moving a pointer with keys takes too long
+  protected override readonly controls = "none"; // moving a pointer with keys takes too long
   private settings!: SignalSettings;
   private scene!: SignalScene;
   private tries: TryRecord[] = [];

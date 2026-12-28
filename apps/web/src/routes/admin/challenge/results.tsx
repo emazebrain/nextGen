@@ -9,6 +9,8 @@ import { isChallengeGame, type ChallengeGameId, type ResultRules } from "@emb/ch
 import { summarise as summariseRide } from "@emb/game-rider-on-a-storm/report";
 import { summarise as summariseRock } from "@emb/game-rock-or-rocket/report";
 import { rockSettings } from "@emb/game-rock-or-rocket/settings";
+import { summarise as summariseSwitch } from "@emb/game-switch-station/report";
+import { switchSettings } from "@emb/game-switch-station/settings";
 import { useChallengeSet, useChallengeSets, type ChallengeSet } from "../../../api/challenge.ts";
 import { CHALLENGE_ENTRIES } from "../../../challenge/registry.ts";
 import { localText } from "../../../games/registry.ts";
@@ -21,12 +23,14 @@ import { RiderChips, RiderPart } from "./rider-results.tsx";
 import { GameChips, GamePart } from "./game-results.tsx";
 import { rockView } from "./rock-results.tsx";
 import { signalView } from "./signal-results.tsx";
+import { switchView } from "./switch-results.tsx";
 import { StackTable, VersionChip, doneOf, useWhen } from "./shared.tsx";
 
 /** The short games, whose results are built from the same parts. */
 const PARTS: Record<Exclude<ChallengeGameId, "rider-on-a-storm">, (p: { set: ChallengeSet; all: ChallengeSet[] }) => ReactNode> = {
   "rock-or-rocket": (p) => <GamePart view={rockView} {...p} />,
   "signal-keeper": (p) => <GamePart view={signalView} {...p} />,
+  "switch-station": (p) => <GamePart view={switchView} {...p} />,
 };
 
 export function ChallengeResultsPage() {
@@ -78,6 +82,8 @@ function sharedOf(set: ChallengeSet, g: ChallengeGameId): Partial<Record<(typeof
     const s = summariseRock(m.rock, rockSettings(set.rules[g]?.body));
     return { reaction: s.median_ms, steady: s.spread_ms, left: s.left.median_ms, right: s.right.median_ms };
   }
+  // How long sorting takes with mixed rules. Its sides are the bins, not where something appeared.
+  if (m?.switch) return { reaction: summariseSwitch(m.switch, switchSettings(set.rules[g]?.body)).mixed.median_ms };
   return {};
 }
 function SharedMeasures({ set, games }: { set: ChallengeSet; games: ChallengeGameId[] }) {

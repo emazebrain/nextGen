@@ -9,8 +9,8 @@ import { describe, expect, it } from "vitest";
 
 const root = join(import.meta.dirname, "../../..");
 // "@emb/game-sdk/objects" is the SDK's shared pictures and category table (ADR 0040).
-// The other three are what the short Challenge Games share (ADR 0051).
-const ALLOWED = [/^@emb\/game-sdk(\/(objects|challenge|space|random))?$/, /^pixi\.js(\/.*)?$/, /^three(\/addons\/.*)?$/, /^\.\.?\//];
+// The others are what the short Challenge Games share (ADR 0051).
+const ALLOWED = [/^@emb\/game-sdk(\/(objects|challenge|space|random|stats))?$/, /^pixi\.js(\/.*)?$/, /^three(\/addons\/.*)?$/, /^\.\.?\//];
 
 function files(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {

@@ -4,7 +4,8 @@
  */
 import type { ReactNode } from "react";
 import { Alert } from "@emb/ui";
-import { CHANCE_SIDE_MS, chanceGap, summarise, type RockSummary } from "@emb/game-rock-or-rocket/report";
+import { chanceGap } from "@emb/game-sdk/stats";
+import { CHANCE_SIDE_MS, summarise, type RockSummary } from "@emb/game-rock-or-rocket/report";
 import { rockSettings } from "@emb/game-rock-or-rocket/settings";
 import type { MessageId } from "../../../i18n/index.tsx";
 import type { GameView, Tools } from "./game-results.tsx";
