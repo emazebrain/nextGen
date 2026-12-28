@@ -1,8 +1,41 @@
 /** The Challenge Games the app can play (ADR 0047). Apart from the library's: they are never in a protocol. */
 import type { ChallengeGameId } from "@emb/challenge";
-import { manifest as riderOnAStorm } from "@emb/game-rider-on-a-storm/manifest";
+import * as rider from "@emb/game-rider-on-a-storm/manifest";
+import { riderSettings, sessionSeconds } from "@emb/game-rider-on-a-storm/settings";
+import * as rock from "@emb/game-rock-or-rocket/manifest";
+import { gameFacts, rockSettings } from "@emb/game-rock-or-rocket/settings";
 import type { GameEntry } from "../games/registry.ts";
 
-export const CHALLENGE_ENTRIES: Record<ChallengeGameId, GameEntry> = {
-  "rider-on-a-storm": { manifest: riderOnAStorm, loadFrame: () => import("@emb/game-runtime/frames/rider-on-a-storm.js?raw").then((m) => m.default) },
+export interface ChallengeEntry extends GameEntry {
+  /** How long the game is, in seconds, as the pages show it. */
+  seconds: (settings: unknown) => number;
+  /** What the game is started with: how long Session Rules lets it run, its settings and the calm option. */
+  launch: (settings: unknown, calm: boolean) => { duration_s: number } & Record<string, unknown>;
+  /** Eye movement can be measured during this game. */
+  eyes: boolean;
+  /** What the staff member picks before the start goes with this game's result: results are compared only within it. */
+  about: boolean;
+  /** Where the names of its settings are in the message catalogue. */
+  words: string;
+}
+
+export const CHALLENGE_ENTRIES: Record<ChallengeGameId, ChallengeEntry> = {
+  "rider-on-a-storm": {
+    manifest: rider.manifest,
+    loadFrame: () => import("@emb/game-runtime/frames/rider-on-a-storm.js?raw").then((m) => m.default),
+    seconds: (x) => riderSettings(x).game_s,
+    launch: (x, calm) => ({ duration_s: sessionSeconds(riderSettings(x)), [rider.SETTINGS_PARAM]: riderSettings(x), [rider.CALM_PARAM]: calm }),
+    eyes: true,
+    about: false,
+    words: "rider",
+  },
+  "rock-or-rocket": {
+    manifest: rock.manifest,
+    loadFrame: () => import("@emb/game-runtime/frames/rock-or-rocket.js?raw").then((m) => m.default),
+    seconds: (x) => gameFacts(rockSettings(x)).total_s,
+    launch: (x, calm) => ({ duration_s: gameFacts(rockSettings(x)).total_s, [rock.SETTINGS_PARAM]: rockSettings(x), [rock.CALM_PARAM]: calm }),
+    eyes: false,
+    about: true,
+    words: "rock",
+  },
 };

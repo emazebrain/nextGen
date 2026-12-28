@@ -4,6 +4,9 @@
  */
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
+import { gameOrder } from "@emb/game-rock-or-rocket/order";
+import { DEFAULT_SETTINGS } from "@emb/game-rock-or-rocket/settings";
+import { uuidv7 } from "../src/lib/ids.ts";
 import { axe, enrol, fits, shot } from "./helpers.ts";
 
 test.describe.configure({ mode: "serial", timeout: 300_000 });
@@ -45,7 +48,7 @@ test("settings, a ride with the camera, and its results", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Who approves" })).toBeVisible();
   await axe(page, "clinical rules");
   await fits(page, "clinical rules");
-  await page.getByRole("link", { name: "Open settings" }).click();
+  await page.getByRole("link", { name: "Open settings" }).first().click();
   await expect(page.getByText("Everything fits")).toBeVisible();
   await axe(page, "ride settings");
   await fits(page, "ride settings");
@@ -64,7 +67,7 @@ test("settings, a ride with the camera, and its results", async ({ page }) => {
   await page.getByRole("checkbox", { name: "Try the draft settings" }).check();
   await expect(page.getByText("0:30 minutes")).toBeVisible();
   await page.getByRole("checkbox", { name: /Measure eye movement/ }).check();
-  await page.getByRole("button", { name: "Start the ride" }).click();
+  await page.getByRole("button", { name: "Start playing" }).click();
   await expect(page.getByText("Both eyes were found.")).toBeVisible({ timeout: 90_000 });
   await axe(page, "camera check");
   await shot(page, "91-camera-check");
@@ -92,8 +95,8 @@ test("settings, a ride with the camera, and its results", async ({ page }) => {
     if (await button.isVisible().catch(() => false)) await button.click({ timeout: 1000 }).catch(() => {});
   }
   await expect(done).toBeVisible();
-  await expect(page.getByText("The ride is finished and saved.")).toBeVisible();
-  await expect(page.getByText("Draft settings")).toBeVisible();
+  await expect(page.getByText("The set is finished and saved.")).toBeVisible();
+  await expect(page.getByText("Draft settings", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: /Eye movement/ })).toBeVisible();
   await expect(page.getByText(/Do not use these numbers for decisions/)).toBeVisible();
   await axe(page, "ride results");
@@ -120,4 +123,76 @@ test("settings, a ride with the camera, and its results", async ({ page }) => {
   await axe(page, "ride settings, in Hebrew");
   // Nothing about the ride or the camera goes anywhere but our own server.
   expect(outside).toEqual([]);
+});
+
+/** The shortest game the settings allow: 82 seconds, with a practice that anyone passes. */
+const SHORT_ROCK = { every_s: 1, shown_s: 0.7, rocks_q: 5, rockets_q: 3, blocks: 2, pass_rocks: 0, pass_rockets: 0, least_rocks: 40, least_rockets: 24 };
+
+/** What a whole game records when every rock but the first few gets a press after `ms`, and the first few rockets do too. */
+function madeUp(ms: number, rockets: number, missed: number) {
+  let k = 0, m = 0;
+  const objects = gameOrder(DEFAULT_SETTINGS).map((o) => {
+    const press = o.block === 0 || (o.kind === "rocket" ? k++ < rockets : m++ >= missed);
+    return { kind: o.kind, place: o.place, block: o.block, due: o.due, drawn: o.due + 8, hidden: o.due + 900, presses: press ? [ms + ((o.due / 10) % 7) * 10] : [] };
+  });
+  return { v: 1, objects, practice: { tries: 2, passed: true }, input: "touch", interruptions: 0, calm: false, screen: { width: 1180, height: 820, direction: "landscape" }, frames: { drawn: 14_000, slow: 20, longest_ms: 40 } };
+}
+
+test("Rock or Rocket alone in a draft: settings, a whole game, and its results", async ({ page }) => {
+  await enrol(page, "liat@synthetic.test");
+  await page.goto("/admin/challenge/rules/rock-or-rocket");
+  await expect(page.getByText("4:00 minutes in all")).toBeVisible();
+  await axe(page, "rock or rocket settings");
+  await fits(page, "rock or rocket settings");
+  await shot(page, "94-rock-settings");
+  const headers = { origin: new URL(page.url()).origin };
+  for (const [subject, body] of [["rock-or-rocket", SHORT_ROCK], ["set", { games: [{ id: "rock-or-rocket", included: true }, { id: "rider-on-a-storm", included: false }], repeat_warning_months: 3 }]] as const)
+    expect((await page.request.put(`/v1/admin/challenge/rules/${subject}`, { data: { body }, headers })).status()).toBe(200);
+
+  await page.goto("/admin/challenge");
+  await page.getByRole("checkbox", { name: "Try the draft settings" }).check();
+  await expect(page.getByText("1:22 minutes")).toBeVisible();
+  await page.getByRole("combobox", { name: "Hand used" }).selectOption("right");
+  await page.getByRole("combobox", { name: "Video game experience" }).selectOption("sometimes");
+  await axe(page, "start of a set");
+  await fits(page, "start of a set");
+  await page.getByRole("button", { name: "Start playing" }).click();
+  const game = page.frameLocator("iframe.gameframe");
+  await expect(game.locator("canvas").first()).toBeVisible({ timeout: 60_000 });
+  await shot(page, "95-rock-instructions");
+  await game.getByRole("button", { name: "Play" }).click();
+  const done = page.getByRole("heading", { name: "Results: invented patient 1" }), close = game.getByRole("button", { name: "Done" });
+  // The practice, the press that begins, and the game: a press now and then, whatever is on the screen.
+  for (let i = 0; i < 400 && !(await done.isVisible()); i++) {
+    if (await close.isVisible().catch(() => false)) await close.click({ timeout: 1000 }).catch(() => {});
+    else await page.keyboard.press("Space");
+    await page.waitForTimeout(450);
+    if (i === 100) await shot(page, "96-rock-game");
+  }
+  await expect(done).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Rock or Rocket" })).toBeVisible();
+  await expect(page.getByText("Pressed by keyboard")).toBeVisible();
+  // A slow machine draws some objects late. Those are left out, which can leave too few to tell.
+  await expect(page.getByRole("row", { name: /^Rocks missed (\d|Too few)/ })).toBeVisible();
+
+  // Two whole games with made-up presses, to see the results full of numbers beside an earlier game.
+  expect((await page.request.put("/v1/admin/challenge/rules/rock-or-rocket", { data: { body: DEFAULT_SETTINGS }, headers })).status()).toBe(200);
+  let set = "";
+  for (const [ms, rockets, missed] of [[450, 9, 9], [420, 11, 6]] as const) {
+    set = uuidv7();
+    expect((await page.request.post("/v1/admin/challenge/sets", { data: { id: set, demo_patient: 2, use_draft: true }, headers })).ok()).toBe(true);
+    const rock = madeUp(ms, rockets, missed), about = { hand: "right", experience: "often", device: "ipad" };
+    expect((await page.request.post("/v1/admin/challenge/results", { data: { session_id: uuidv7(), set_id: set, game_id: "rock-or-rocket", game_version: "1.0.0", status: "completed", metrics: { rock, about } }, headers })).ok()).toBe(true);
+  }
+  await page.goto(`/admin/challenge/sets/${set}`);
+  await expect(page.getByRole("row", { name: "Rockets pressed 11 of 32 9 of 32" })).toBeVisible();
+  await axe(page, "rock or rocket results");
+  await fits(page, "rock or rocket results");
+  await page.screenshot({ path: "test-results/screens/97-rock-results.png", fullPage: true });
+  await page.evaluate(() => localStorage.setItem("emb.locale", "he"));
+  await page.reload();
+  await expect(page.locator("html[dir=rtl] .chal-figures").first()).toBeVisible();
+  await fits(page, "rock or rocket results, in Hebrew");
+  await page.screenshot({ path: "test-results/screens/98-rock-results-he.png", fullPage: true });
+  for (const subject of ["rock-or-rocket", "set"]) await page.request.delete(`/v1/admin/challenge/rules/${subject}`, { headers });
 });

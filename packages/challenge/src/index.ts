@@ -5,9 +5,10 @@
  * Rules are kept by subject: "set" (which games, in what order, when to warn about a repeat), "results" (what the
  * results screen shows first), and one subject per game with that game's own settings.
  */
-import { DEFAULT_SETTINGS, checkSettings } from "@emb/game-rider-on-a-storm/settings";
+import { DEFAULT_SETTINGS as RIDER, checkSettings as checkRider } from "@emb/game-rider-on-a-storm/settings";
+import { DEFAULT_SETTINGS as ROCK, checkSettings as checkRock } from "@emb/game-rock-or-rocket/settings";
 
-export const CHALLENGE_GAMES = ["rider-on-a-storm"] as const;
+export const CHALLENGE_GAMES = ["rider-on-a-storm", "rock-or-rocket"] as const;
 export type ChallengeGameId = (typeof CHALLENGE_GAMES)[number];
 export const isChallengeGame = (id: string): id is ChallengeGameId => (CHALLENGE_GAMES as readonly string[]).includes(id);
 
@@ -17,13 +18,13 @@ export const isSubject = (s: string): s is Subject => (SUBJECTS as readonly stri
 
 /** The clinical rules of the set as a whole. */
 export interface SetRules {
-  /** Every game there is, in playing order; only the included ones are played. */
+  /** The games in playing order; only the included ones are played. A game that is missing here is not in the set. */
   games: Array<{ id: ChallengeGameId; included: boolean }>;
   /** Repeating the set sooner than this many months after the last one gives a warning; 0 = never. */
   repeat_warning_months: number;
 }
 
-/** Parts of the results screen. The rest stays one step away, under "All measures". */
+/** Parts of Rider on a Storm's results. The rest stays one step away, under "All measures". */
 export const MEASURES = ["line", "reaction", "obstacles", "counting", "tokens", "sides", "load", "sprints", "object_kinds", "first_last", "speed", "eyes"] as const;
 export type Measure = (typeof MEASURES)[number];
 export interface ResultRules {
@@ -31,10 +32,14 @@ export interface ResultRules {
 }
 
 export const STARTING_RULES = {
-  set: { games: CHALLENGE_GAMES.map((id) => ({ id, included: true })), repeat_warning_months: 3 } satisfies SetRules,
+  set: { games: CHALLENGE_GAMES.map((id) => ({ id, included: id === "rider-on-a-storm" })), repeat_warning_months: 3 } satisfies SetRules,
   results: { first: ["line", "reaction", "obstacles", "counting", "tokens", "sides", "load", "sprints"] } satisfies ResultRules,
-  "rider-on-a-storm": DEFAULT_SETTINGS,
+  "rider-on-a-storm": RIDER,
+  "rock-or-rocket": ROCK,
 } as const;
+
+/** Each game checks its own settings. */
+const GAME_CHECKS: Record<ChallengeGameId, (body: unknown) => RuleCheck> = { "rider-on-a-storm": checkRider, "rock-or-rocket": checkRock };
 
 export interface RuleIssue {
   code: string;
@@ -57,7 +62,7 @@ export function checkRules(subject: Subject, body: unknown): RuleCheck {
   if (subject === "set") {
     if (!onlyKeys(body, ["games", "repeat_warning_months"])) return fail("not_a_choice", "set");
     const { games, repeat_warning_months: months } = body as unknown as SetRules;
-    if (!Array.isArray(games) || games.length !== CHALLENGE_GAMES.length || new Set(games.map((g) => g?.id)).size !== games.length || !games.every((g) => isObject(g) && onlyKeys(g, ["id", "included"]) && isChallengeGame(String(g.id)) && typeof g.included === "boolean")) return fail("not_a_choice", "games");
+    if (!Array.isArray(games) || new Set(games.map((g) => g?.id)).size !== games.length || !games.every((g) => isObject(g) && onlyKeys(g, ["id", "included"]) && isChallengeGame(String(g.id)) && typeof g.included === "boolean")) return fail("not_a_choice", "games");
     if (!games.some((g) => g.included)) return fail("no_games", "games");
     if (!Number.isInteger(months) || months < 0 || months > 24) return fail("out_of_range", "repeat_warning_months");
     return { errors: [], warnings: [] };
@@ -69,11 +74,16 @@ export function checkRules(subject: Subject, body: unknown): RuleCheck {
     if (!first.length) return fail("no_measures", "first");
     return { errors: [], warnings: [] };
   }
-  return checkSettings(body);
+  return GAME_CHECKS[subject](body);
 }
 
 /** What a set was played with, kept with the set: each rule and its approved version (null = not approved yet). */
 export type PlayedRules = Record<string, { version: number | null; body: Record<string, unknown> }>;
+
+/** The same list with every newer game added at the end, not included: approved rules stay as they were approved. */
+export function withAllGames(set: SetRules): SetRules {
+  return { ...set, games: [...set.games, ...CHALLENGE_GAMES.filter((id) => !set.games.some((g) => g.id === id)).map((id) => ({ id, included: false }))] };
+}
 
 export const gamesOf = (set: SetRules): ChallengeGameId[] => set.games.filter((g) => g.included).map((g) => g.id);
 

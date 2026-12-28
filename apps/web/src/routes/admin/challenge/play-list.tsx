@@ -3,12 +3,12 @@ import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
 import { Play } from "lucide-react";
 import { Alert, Button, Card, CheckboxField, Chip, DataList, EmptyState, MazeLoader, PageHeader, SelectField, type Column } from "@emb/ui";
-import { gamesOf, isChallengeGame, type SetRules } from "@emb/challenge";
-import { riderSettings } from "@emb/game-rider-on-a-storm/settings";
+import { gamesOf, type SetRules } from "@emb/challenge";
 import { DEMO_PATIENTS, useChallengeSets, useClinicalRules, useStartSet, type ChallengeSet } from "../../../api/challenge.ts";
+import { EXPERIENCES, HANDS, type Experience, type Hand } from "../../../challenge/about.ts";
 import { CHALLENGE_ENTRIES } from "../../../challenge/registry.ts";
 import { localText } from "../../../games/registry.ts";
-import { usePrefs, useT } from "../../../i18n/index.tsx";
+import { usePrefs, useT, type MessageId } from "../../../i18n/index.tsx";
 import { uuidv7 } from "../../../lib/ids.ts";
 import { useTitle } from "../../../lib/title.ts";
 import { enterFullscreen } from "../../../session/fullscreen.ts";
@@ -26,7 +26,8 @@ export function ChallengePage() {
   const sets = useChallengeSets();
   const start = useStartSet();
   const [notice, setNotice] = useFlash();
-  const [form, setForm] = useState({ patient: 1, draft: false, calm: motion === "reduce", eyes: false });
+  const [form, setForm] = useState({ patient: 1, draft: false, calm: motion === "reduce", eyes: false, hand: "" as Hand | "", experience: "" as Experience | "" });
+  const [tried, setTried] = useState(false);
   useTitle(t("challenge.title"));
   if (rules.isPending || sets.isPending) return <MazeLoader label={t("common.loading")} />;
   if (rules.isError) return <LoadError error={rules.error} retry={() => void rules.refetch()} />;
@@ -40,15 +41,39 @@ export function ChallengePage() {
   };
   const games = gamesOf(bodyOf("set").body as unknown as SetRules);
 
+  const eyes = games.some((id) => CHALLENGE_ENTRIES[id].eyes), about = games.some((id) => CHALLENGE_ENTRIES[id].about);
+  const pick = (k: "hand" | "experience", options: readonly string[]) => {
+    const missing = tried && !form[k];
+    return (
+      <div>
+        <SelectField label={t(`challenge.about.${k}` as MessageId)} value={form[k]} onChange={(e) => setForm({ ...form, [k]: e.target.value })} aria-invalid={missing || undefined} aria-describedby={missing ? `about-${k}` : undefined}>
+          <option value="">{t("challenge.about.pick")}</option>
+          {options.map((o) => (
+            <option key={o} value={o}>
+              {t(`challenge.about.${k}.${o}` as MessageId)}
+            </option>
+          ))}
+        </SelectField>
+        {missing && (
+          <p id={`about-${k}`} className="emb-field__error" role="alert">
+            {t("challenge.about.missing")}
+          </p>
+        )}
+      </div>
+    );
+  };
+
   const begin = (e: FormEvent) => {
     e.preventDefault();
+    setTried(true);
+    if (about && (!form.hand || !form.experience)) return;
     // Full screen is only given in answer to a press, so it is asked for now.
     void enterFullscreen();
     const id = uuidv7();
     start.mutate(
       { id, demo_patient: form.patient, use_draft },
       {
-        onSuccess: () => navigate(`/admin/challenge/play/${id}?${new URLSearchParams({ ...(form.eyes ? { eyes: "1" } : {}), ...(form.calm ? { calm: "1" } : {}) }).toString()}`),
+        onSuccess: () => navigate(`/admin/challenge/play/${id}?${new URLSearchParams({ ...(eyes && form.eyes ? { eyes: "1" } : {}), ...(form.calm ? { calm: "1" } : {}), ...(about ? { hand: form.hand, games: form.experience } : {}) }).toString()}`),
         onError: () => setNotice({ tone: "danger", text: t("challenge.err.start") }),
       },
     );
@@ -89,7 +114,7 @@ export function ChallengePage() {
                     <p className="app-muted">{localText(m.summary, locale)}</p>
                   </div>
                   <span className="chal-chips">
-                    {isChallengeGame(id) && <Chip>{t("challenge.length", { time: clock(riderSettings(rule.body).game_s) })}</Chip>}
+                    <Chip>{t("challenge.length", { time: clock(CHALLENGE_ENTRIES[id].seconds(rule.body)) })}</Chip>
                     <VersionChip version={rule.version} />
                   </span>
                 </li>
@@ -104,7 +129,9 @@ export function ChallengePage() {
                 </option>
               ))}
             </SelectField>
-            <CheckboxField label={t("challenge.start.eyes")} hint={t("challenge.start.eyesHint")} tag={t("challenge.experimental")} checked={form.eyes} onChange={(e) => setForm({ ...form, eyes: e.target.checked })} />
+            {about && pick("hand", HANDS)}
+            {about && pick("experience", EXPERIENCES)}
+            {eyes && <CheckboxField label={t("challenge.start.eyes")} hint={t("challenge.start.eyesHint")} tag={t("challenge.experimental")} checked={form.eyes} onChange={(e) => setForm({ ...form, eyes: e.target.checked })} />}
             <CheckboxField label={t("challenge.start.calm")} hint={t("challenge.start.calmHint")} checked={form.calm} onChange={(e) => setForm({ ...form, calm: e.target.checked })} />
             {hasDraft && <CheckboxField label={t("challenge.start.draft")} hint={t("challenge.start.draftHint")} checked={form.draft} onChange={(e) => setForm({ ...form, draft: e.target.checked })} />}
             <Alert tone="info">{t("challenge.start.invented")}</Alert>

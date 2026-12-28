@@ -12,7 +12,7 @@ const v7 = () => {
   const h = randomUUID();
   return `${Date.now().toString(16).padStart(12, "0").replace(/^(.{8})(.{4})$/, "$1-$2")}-7${h.slice(15)}`;
 };
-const RIDER = "rider-on-a-storm";
+const RIDER = "rider-on-a-storm", ROCK = "rock-or-rocket";
 
 describe.skipIf(!ADMIN_URL)("challenge games API", () => {
   let env: TestEnv;
@@ -79,6 +79,29 @@ describe.skipIf(!ADMIN_URL)("challenge games API", () => {
     expect(now.draft).toBeNull();
     expect(now.current).toMatchObject({ version: 1, why: "Slower top speed", approved_by: "Omri Lead", body: { speed_max: 45 } });
     expect((await doctor(`${at}/rules/history`)).body.versions).toHaveLength(1);
+  });
+
+  it("plays two games in one set when a draft includes both, and finishes it with the last one", async () => {
+    // A list approved before the second game existed still holds: that game is not in the set.
+    const older = await save(doctor, "set", { games: [{ id: RIDER, included: true }], repeat_warning_months: 6 });
+    expect(older.status).toBe(200);
+    expect((await doctor(`${at}/rules/set/approve`, { method: "POST", body: { why: "First list", draft_updated_at: older.body.updated_at } })).status).toBe(201);
+    expect((await rule(baker, "set")).current).toMatchObject({ version: 1, body: { repeat_warning_months: 6 } });
+    expect((await start(baker)).body.set.games).toEqual([RIDER]);
+
+    expect((await save(baker, ROCK, { ...STARTING_RULES[ROCK], blocks: 2 })).body.problems).toEqual([{ code: "too_few_rockets", field: "rockets_q", n: 16 }]);
+    expect((await save(baker, ROCK, { ...STARTING_RULES[ROCK], rocks_q: 8, rockets_q: 3 })).status).toBe(200);
+    expect((await save(baker, "set", { games: [{ id: ROCK, included: true }, { id: RIDER, included: true }], repeat_warning_months: 6 })).status).toBe(200);
+    const set = (await start(baker, { use_draft: true })).body.set;
+    expect(set).toMatchObject({ games: [ROCK, RIDER], is_draft: true, price_cents: 400 });
+    expect(set.rules[ROCK]).toEqual({ version: null, body: { ...STARTING_RULES[ROCK], rocks_q: 8, rockets_q: 3 } });
+    const about = { hand: "left", experience: "never", device: "ipad" };
+    expect((await send(baker, set.id, { game_id: ROCK, metrics: { rock: { v: 1 }, about } })).body).toEqual({ duplicate: false, set_finished: false });
+    expect((await send(baker, set.id)).body).toEqual({ duplicate: false, set_finished: true });
+    const saved = (await baker(`${at}/sets/${set.id}`)).body.set;
+    expect(saved.results.map((x: { game_id: string }) => x.game_id)).toEqual([ROCK, RIDER]);
+    expect(saved.results[0].metrics.about).toEqual(about);
+    for (const s of ["set", ROCK]) await baker(`${at}/rules/${s}`, { method: "DELETE" });
   });
 
   it("plays a set with the approved rules, fixed at the start, and stores a result once", async () => {

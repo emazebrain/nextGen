@@ -222,6 +222,8 @@ export type PauseReason = "app_hidden" | "manual" | "instructions" | "therapist_
 export interface GameModule {
   init(ctx: InitContext): Promise<void>;
   showInstructions?(): { demoAssetId: string; textKey: string };
+  /** Pictures for the first card, shown there instead of the text `instructions.text` (which stays under "How to play"). */
+  instructionsView?(): HTMLElement;
   startPractice?(): Promise<{ trials: number }>;
   start(): void;
   pause(reason: PauseReason): void;

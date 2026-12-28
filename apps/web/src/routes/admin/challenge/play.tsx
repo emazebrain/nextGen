@@ -7,11 +7,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { Alert, Button, Card, MazeLoader } from "@emb/ui";
 import { isChallengeGame } from "@emb/challenge";
-import { CALM_PARAM, SETTINGS_PARAM } from "@emb/game-rider-on-a-storm/manifest";
 import type { ScreenLog } from "@emb/game-rider-on-a-storm/report";
-import { riderSettings, sessionSeconds } from "@emb/game-rider-on-a-storm/settings";
 import type { ResultEnvelope } from "@emb/game-runtime/protocol";
 import { useChallengeSet, useSendResult, type ChallengeSet, type NewResult } from "../../../api/challenge.ts";
+import { readAbout } from "../../../challenge/about.ts";
 import { ClockMatch, DOTS, DOT_MS, DOT_SETTLE_MS, calibrate, readRide, type Calibration, type EyeSample, type EyeSummary } from "../../../challenge/eye/analysis.ts";
 import { CameraError, openEyeCamera, type CameraProblem, type EyeCamera } from "../../../challenge/eye/reader.ts";
 import { CHALLENGE_ENTRIES } from "../../../challenge/registry.ts";
@@ -52,8 +51,8 @@ function PlayGame({ set, gameId }: { set: ChallengeSet; gameId: keyof typeof CHA
   const { locale } = usePrefs();
   const navigate = useNavigate();
   const [q] = useSearchParams();
-  const wantsEyes = q.get("eyes") === "1", calm = q.get("calm") === "1";
-  const entry = CHALLENGE_ENTRIES[gameId], name = localText(entry.manifest.name, locale);
+  const entry = CHALLENGE_ENTRIES[gameId], wantsEyes = entry.eyes && q.get("eyes") === "1", calm = q.get("calm") === "1";
+  const name = localText(entry.manifest.name, locale);
   const [stage, setStage] = useState<Stage>(wantsEyes ? "camera" : "game");
   const [sessionId] = useState(uuidv7);
   const send = useSendResult();
@@ -69,13 +68,9 @@ function PlayGame({ set, gameId }: { set: ChallengeSet; gameId: keyof typeof CHA
   }, []);
   useEffect(() => stopCamera, [stopCamera]);
 
-  const [params] = useState(() => {
-    const settings = riderSettings(set.rules[gameId]?.body);
-    return launchParams({
-      session_mode: "timed", duration_s: sessionSeconds(settings), lives: 1, hemisphere: "left", timer_position: "left", practice: "on", lang: locale,
-      [SETTINGS_PARAM]: settings, [CALM_PARAM]: calm,
-    });
-  });
+  const [params] = useState(() =>
+    launchParams({ session_mode: "timed", lives: 1, hemisphere: "left", timer_position: "left", practice: "on", lang: locale, ...entry.launch(set.rules[gameId]?.body, calm) }),
+  );
 
   /** Leaving in the middle: the set stays unfinished and nothing is charged. */
   const leave = () => navigate("/admin/challenge", { state: { flash: { tone: "info", text: t("challenge.left") } } });
@@ -102,7 +97,7 @@ function PlayGame({ set, gameId }: { set: ChallengeSet; gameId: keyof typeof CHA
     if (wantsEyes && camera.current && log && shift !== null) eye = readRide(cal.current, camera.current.samples, log, shift);
     stopCamera();
     const { screen: _screen, ...metrics } = e.metrics;
-    pending.current = { session_id: sessionId, set_id: set.id, game_id: gameId, game_version: e.game_version, status: e.status === "abandoned" ? "aborted" : "completed", metrics, eye };
+    pending.current = { session_id: sessionId, set_id: set.id, game_id: gameId, game_version: e.game_version, status: e.status === "abandoned" ? "aborted" : "completed", metrics: entry.about ? { ...metrics, about: readAbout(q) } : metrics, eye };
   };
 
   // A result that has not reached the server is not lost without a warning.

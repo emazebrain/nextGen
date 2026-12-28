@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { Button, Card, CheckboxField, EmptyState, MazeLoader, PageHeader, SelectField, TextField } from "@emb/ui";
-import { CHALLENGE_GAMES, MEASURES, canonical, checkRules, type ResultRules, type SetRules } from "@emb/challenge";
+import { CHALLENGE_GAMES, MEASURES, canonical, checkRules, isChallengeGame, withAllGames, type ResultRules, type SetRules } from "@emb/challenge";
 import { useClinicalRules, useNameApprover, useRuleHistory, type ClinicalRules, type RuleVersion, type SubjectRules } from "../../../api/challenge.ts";
 import { CHALLENGE_ENTRIES } from "../../../challenge/registry.ts";
 import { localText } from "../../../games/registry.ts";
@@ -46,7 +46,8 @@ export function ClinicalRulesPage() {
         <Card>
           <h2 className="app-cardtitle">{t("challenge.gameSettings")}</h2>
           <ul className="chal-games">
-            {CHALLENGE_GAMES.map((id) => (
+            {/* While a new version goes out, the server may not know the newest game yet. */}
+            {CHALLENGE_GAMES.filter(rule).map((id) => (
               <li key={id}>
                 <div>
                   <strong>{routerLink({ href: `/admin/challenge/rules/${id}`, className: "app-textlink", children: localText(CHALLENGE_ENTRIES[id].manifest.name, locale) })}</strong>
@@ -118,7 +119,9 @@ function SetCard({ rule, rules, onNotice }: { rule: SubjectRules; rules: Clinica
   const t = useT();
   const { locale } = usePrefs();
   const money = useMoney();
-  const { form, setForm, dirty, reset } = useRuleForm<SetRules>(rule);
+  // A list from before a game existed does not name it: it is shown at the end, as not in the set.
+  const all = <T extends { body: Record<string, unknown> }>(r: T): T => ({ ...r, body: withAllGames(r.body as unknown as SetRules) as unknown as Record<string, unknown> });
+  const { form, setForm, dirty, reset } = useRuleForm<SetRules>({ ...rule, current: all(rule.current), draft: rule.draft && all(rule.draft) });
   const problems = checkRules("set", form).errors;
   const included = form.games.filter((g) => g.included).length;
   const move = (i: number, by: number) => {
@@ -229,9 +232,10 @@ function HistoryCard() {
 /** The settings of a game that this version changed, by name. */
 function Changed({ version: v, all }: { version: RuleVersion; all: RuleVersion[] }) {
   const t = useT();
-  if (v.subject === "set" || v.subject === "results") return null;
+  if (!isChallengeGame(v.subject)) return null;
+  const words = CHALLENGE_ENTRIES[v.subject].words;
   const before = all.find((x) => x.subject === v.subject && x.version === v.version - 1);
   if (!before) return null;
-  const names = Object.keys(v.body).filter((k) => !sameBody(v.body[k], before.body[k])).map((k) => t(`rider.set.${k}` as MessageId));
+  const names = Object.keys(v.body).filter((k) => !sameBody(v.body[k], before.body[k])).map((k) => t(`${words}.set.${k}` as MessageId));
   return names.length ? <p className="app-muted">{t("challenge.history.changed", { names: names.join(", ") })}</p> : null;
 }
