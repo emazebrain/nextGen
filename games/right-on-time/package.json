@@ -1,0 +1,25 @@
+{
+  "name": "@emb/game-right-on-time",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Right on Time (ADR 0054): a Challenge Game. Stay on a moving line, then press as open gates arrive and leave closed ones alone. Imports only @emb/game-sdk.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./manifest": "./src/manifest.ts",
+    "./settings": "./src/settings.ts",
+    "./report": "./src/report.ts",
+    "./course": "./src/course.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@emb/game-sdk": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.0",
+    "vitest": "^3.2.0"
+  }
+}

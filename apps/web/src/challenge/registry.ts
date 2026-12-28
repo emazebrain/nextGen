@@ -10,6 +10,8 @@ import * as sort from "@emb/game-switch-station/manifest";
 import { gameFacts as switchFacts, switchSettings } from "@emb/game-switch-station/settings";
 import * as crowded from "@emb/game-crowded-sky/manifest";
 import { crowdedSettings, gameFacts as crowdedFacts } from "@emb/game-crowded-sky/settings";
+import * as ontime from "@emb/game-right-on-time/manifest";
+import { gameFacts as onTimeFacts, onTimeSettings } from "@emb/game-right-on-time/settings";
 import type { GameEntry } from "../games/registry.ts";
 
 export interface ChallengeEntry extends GameEntry {
@@ -70,5 +72,14 @@ export const CHALLENGE_ENTRIES: Record<ChallengeGameId, ChallengeEntry> = {
     eyes: false,
     about: true,
     words: "crowded",
+  },
+  "right-on-time": {
+    manifest: ontime.manifest,
+    loadFrame: () => import("@emb/game-runtime/frames/right-on-time.js?raw").then((m) => m.default),
+    seconds: (x) => onTimeFacts(onTimeSettings(x)).total_s,
+    launch: (x, calm) => ({ duration_s: onTimeFacts(onTimeSettings(x)).total_s, [ontime.SETTINGS_PARAM]: onTimeSettings(x), [ontime.CALM_PARAM]: calm }),
+    eyes: false,
+    about: true,
+    words: "ontime",
   },
 };

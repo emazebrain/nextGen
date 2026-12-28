@@ -3,6 +3,7 @@
  * order is the same for every player and every visit, so two visits differ because of the player.
  */
 import { seeded, shuffle } from "@emb/game-sdk/random";
+import { spaced } from "@emb/game-sdk/rules";
 import { EVERY_SPREAD_S, LEAD_S, WARM_UP_N, type RockSettings } from "./settings.ts";
 
 export type Kind = "rock" | "rocket";
@@ -30,15 +31,7 @@ export function rocksBetween(s: Pick<RockSettings, "rocks_q" | "rockets_q">): [n
 }
 
 /** The kinds of one block. `since` is how many rocks came after the last rocket before it. */
-function kindsOf(rocks: number, rockets: number, [least, most]: [number, number], since: number, rnd: () => number): Kind[] {
-  const gaps = Array.from({ length: rockets + 1 }, (_, i) => (i === 0 ? Math.max(0, least - since) : i === rockets ? 0 : least));
-  const room = (i: number) => (i === 0 ? most - since : most) - gaps[i]!;
-  for (let left = rocks - gaps.reduce((a, b) => a + b, 0); left > 0; left--) {
-    const open = gaps.map((_, i) => i).filter((i) => room(i) > 0);
-    gaps[open[Math.floor(rnd() * open.length)]!]! += 1;
-  }
-  return gaps.flatMap((n, i) => [...Array<Kind>(n).fill("rock"), ...(i < rockets ? (["rocket"] as const) : [])]);
-}
+const kindsOf = (rocks: number, rockets: number, between: [number, number], since: number, rnd: () => number) => spaced(rocks, rockets, between, since, rnd).map((rare): Kind => (rare ? "rocket" : "rock"));
 
 /** Every quarter gets the same number of each kind, and no place is used twice in a row. */
 function placesOf(kinds: Kind[], block: number, before: Place, rnd: () => number): Place[] {

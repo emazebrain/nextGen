@@ -30,6 +30,7 @@
     "@emb/game-signal-keeper": "workspace:*",
     "@emb/game-switch-station": "workspace:*",
     "@emb/game-crowded-sky": "workspace:*",
+    "@emb/game-right-on-time": "workspace:*",
     "@emb/game-sdk": "workspace:*",
     "@emb/game-tunnel-rush": "workspace:*",
     "@emb/session-rules": "workspace:*"

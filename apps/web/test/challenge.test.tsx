@@ -8,6 +8,8 @@ import { CHALLENGE_GAMES, STARTING_RULES, withAllGames, type SetRules } from "@e
 import { gameOrder } from "@emb/game-rock-or-rocket/order";
 import type { CrowdedRecord } from "@emb/game-crowded-sky/report";
 import { gamePlan as gamePlanCrowded, placesOf, WANTED } from "@emb/game-crowded-sky/sky";
+import { gamePlan as gamePlanOnTime } from "@emb/game-right-on-time/course";
+import type { OnTimeRecord } from "@emb/game-right-on-time/report";
 import { gamePlan } from "@emb/game-switch-station/order";
 import type { SwitchRecord } from "@emb/game-switch-station/report";
 import type { SignalRecord } from "@emb/game-signal-keeper/report";
@@ -20,11 +22,11 @@ import { deviceKind, type About } from "../src/challenge/about.ts";
 import type { EyeSummary } from "../src/challenge/eye/analysis.ts";
 import { PrefsProvider } from "../src/i18n/index.tsx";
 
-const RIDER = "rider-on-a-storm", ROCK = "rock-or-rocket", SIGNAL = "signal-keeper", SWITCH = "switch-station", CROWDED = "crowded-sky";
+const RIDER = "rider-on-a-storm", ROCK = "rock-or-rocket", SIGNAL = "signal-keeper", SWITCH = "switch-station", CROWDED = "crowded-sky", ONTIME = "right-on-time";
 const body = (s: keyof typeof STARTING_RULES) => STARTING_RULES[s] as unknown as Record<string, unknown>;
 const subject = (s: SubjectRules["subject"], over: Partial<SubjectRules> = {}): SubjectRules => ({ subject: s, current: { body: body(s), version: null }, draft: null, ...over });
 const rules = (over: Partial<ClinicalRules> = {}, rider: Partial<SubjectRules> = {}): ClinicalRules => ({
-  subjects: [subject("set"), subject("results"), subject(RIDER, rider), subject(ROCK), subject(SIGNAL), subject(SWITCH), subject(CROWDED)], lead: null, can_approve: false,
+  subjects: [subject("set"), subject("results"), subject(RIDER, rider), subject(ROCK), subject(SIGNAL), subject(SWITCH), subject(CROWDED), subject(ONTIME)], lead: null, can_approve: false,
   admins: [{ id: "u1", name: "Ada Admin", me: true }, { id: "u2", name: "Omri Lead", me: false }], price_cents: 200, ...over,
 });
 const obstacle = (part: "left" | "right" | "straight", outcome: "avoided" | "hit", sprint: number): RideRecord["obstacles"][number] => ({ type: "meteor", side: "left", part, sprint, outcome, reaction_ms: 500, in_the_way: true, kph: 20, at_s: 10 });
@@ -260,7 +262,7 @@ describe("Rock or Rocket", () => {
     await userEvent.click(box);
     expect(screen.getByText(/2 games × \$2.00 = \$4.00/)).toBeInTheDocument();
     await userEvent.click(screen.getAllByRole("button", { name: "Save draft" })[0]!);
-    await waitFor(() => expect(calls.find((c) => c.method === "PUT")?.body.body.games).toEqual([{ id: RIDER, included: true }, { id: ROCK, included: true }, { id: SIGNAL, included: false }, { id: SWITCH, included: false }, { id: CROWDED, included: false }]));
+    await waitFor(() => expect(calls.find((c) => c.method === "PUT")?.body.body.games).toEqual([{ id: RIDER, included: true }, { id: ROCK, included: true }, { id: SIGNAL, included: false }, { id: SWITCH, included: false }, { id: CROWDED, included: false }, { id: ONTIME, included: false }]));
     expect(withAllGames(older as SetRules).games).toHaveLength(CHALLENGE_GAMES.length);
   });
 
@@ -474,5 +476,49 @@ describe("Crowded Sky", () => {
       await userEvent.type(box, v);
     }
     expect(screen.getByText("At most half of the satellites can be targets.")).toBeInTheDocument();
+  });
+});
+
+describe("Right on Time", () => {
+  const shown = { practice: { tries: 1, passed: true }, input: "keyboard", interruptions: 0, calm: false, screen: { width: 1180, height: 820, direction: "landscape" }, frames: { drawn: 1000, slow: 0, longest_ms: 17 } } as const;
+  /** A made-up game: the ship 40 thousandths beside the line, the first `pressed` closed gates pressed, and every open one `late` ms late. */
+  const flight = (pressed: number, late: number, steer: "touch" | "mouse" = "touch"): OnTimeRecord => {
+    let k = 0;
+    return {
+      v: 1, steer, line: { ship: Array(420).fill(540), line: Array(420).fill(500) },
+      gates: gamePlanOnTime(STARTING_RULES[ONTIME]).gates.map((g, i) => ({ ...g, drawn: g.tell, presses: g.closed ? (k++ < pressed ? [-200] : []) : [late + (i % 3)] })),
+      ...shown,
+    };
+  };
+  const one = (id: string, at: string, r: OnTimeRecord): ChallengeSet => {
+    const base = set(id, at);
+    return { ...base, games: [ONTIME], rules: { ...base.rules, [ONTIME]: { version: 1, body: { ...STARTING_RULES[ONTIME] } } }, results: [{ id: `k-${id}`, game_id: ONTIME, game_version: "1.0.0", status: "completed", recorded_at: at, metrics: { ontime: r, about: { hand: "right", experience: "often", device: "ipad" } }, eye: null }] };
+  };
+  const show = (now: ChallengeSet, ...before: ChallengeSet[]) => {
+    serve({ "GET /sets/now": { set: now, current_results_rules: STARTING_RULES.results }, "GET /sets": { sets: [now, ...before] } });
+    at("/admin/challenge/sets/now");
+  };
+
+  it("shows the line, the gates and both halves, beside the game before", async () => {
+    show(one("now", "2026-12-28T10:00:00Z", flight(16, 40)), one("before", "2026-09-28T10:00:00Z", flight(4, -30)));
+    expect(await screen.findByRole("row", { name: "Closed gates pressed 16 of 30 4 of 30" })).toBeInTheDocument();
+    for (const name of ["Distance from the line 4% 4%", "Open gates missed 0 of 90 0 of 90", /^Presses at open gates 41 ms late 29 ms early$/, "Closed gates pressed, second half 1 of 15 0 of 15"]) expect(screen.getByRole("row", { name })).toBeInTheDocument();
+    expect(screen.getByText(/a difference of up to \d+ closed gates pressed/)).toBeInTheDocument();
+  });
+  it("does not compare games that were steered in different ways", async () => {
+    show(one("now", "2026-12-28T10:00:00Z", flight(5, 40)), one("before", "2026-09-28T10:00:00Z", flight(4, 40, "mouse")));
+    expect(await screen.findByText("The way of steering was not the same.")).toBeInTheDocument();
+  });
+  it("shows the length of the game, and refuses gates that change too soon after each other", async () => {
+    serve({ "GET /rules": rules() });
+    at("/admin/challenge/rules/right-on-time");
+    expect(await screen.findByText("4:00 minutes in all")).toBeInTheDocument();
+    expect(screen.getByText(/90 open gates and 30 closed ones/)).toBeInTheDocument();
+    for (const [name, v] of [[/Time from one gate/, "1.3"], [/The gate changes this long/, "1"]] as const) {
+      const box = screen.getByRole("spinbutton", { name });
+      await userEvent.clear(box);
+      await userEvent.type(box, v);
+    }
+    expect(screen.getByText(/less than 0.4 seconds after one gate/)).toBeInTheDocument();
   });
 });

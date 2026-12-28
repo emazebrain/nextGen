@@ -263,5 +263,25 @@ test("the short games, each alone in a draft: settings, a whole game, and their 
   await game.getByRole("button", { name: "Play" }).click();
   await expect(game.getByText("Find as many as you can")).toBeVisible();
   await shot(page, "101-crowded-game");
+
+  // Right on Time, the same way.
+  await page.goto("/admin/challenge/rules/right-on-time");
+  await expect(page.getByText("90 open gates and 30 closed ones")).toBeVisible();
+  await axe(page, "right on time settings");
+  await fits(page, "right on time settings");
+  expect((await page.request.put("/v1/admin/challenge/rules/set", { data: { body: { games: [{ id: "right-on-time", included: true }], repeat_warning_months: 3 } }, headers })).status()).toBe(200);
+  await begin();
+  const gates = Array.from({ length: 120 }, (_, i) => ({ closed: i % 4 === 3, half: i < 60 ? 1 : 2, tell: 1500 * i, drawn: 1500 * i, due: 1500 * i + 700, presses: i % 4 === 3 ? (i % 5 ? [] : [-100]) : [30 + (i % 7) * 10] }));
+  expect((await page.request.post("/v1/admin/challenge/results", { data: { session_id: uuidv7(), set_id: set, game_id: "right-on-time", game_version: "1.0.0", status: "completed", metrics: { ontime: { ...played, steer: "touch", gates, line: { ship: Array(420).fill(550), line: Array(420).fill(500) } }, about: { hand: "right", experience: "often", device: "ipad" } } }, headers })).ok()).toBe(true);
+  await page.goto(`/admin/challenge/sets/${set}`);
+  await expect(page.getByRole("row", { name: "Closed gates pressed 6 of 30" })).toBeVisible();
+  await axe(page, "right on time results");
+  await fits(page, "right on time results");
+  await page.screenshot({ path: "test-results/screens/102-ontime-results.png", fullPage: true });
+  await begin();
+  await page.goto(`/admin/challenge/play/${set}?hand=right&games=often`);
+  await game.getByRole("button", { name: "Play" }).click();
+  await expect(game.getByText("Stay on the light trail")).toBeVisible();
+  await shot(page, "102-ontime-game");
   for (const subject of ["rock-or-rocket", "set"]) await page.request.delete(`/v1/admin/challenge/rules/${subject}`, { headers });
 });

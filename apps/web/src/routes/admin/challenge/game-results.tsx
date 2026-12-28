@@ -15,15 +15,16 @@ type Metrics = ChallengeResult["metrics"];
 type T = ReturnType<typeof useT>;
 type Format = ReturnType<typeof useFormat>;
 /** A result holds the record of one game. */
-export const playedOf = (m: Metrics | undefined): Played | undefined => m?.rock ?? m?.signal ?? m?.switch ?? m?.crowded;
+export const playedOf = (m: Metrics | undefined): Played | undefined => m?.rock ?? m?.signal ?? m?.switch ?? m?.crowded ?? m?.ontime;
 
 /** Why two games can't stand side by side; nothing when they can. */
-export type Difference = "settings" | "device" | "way" | "hand" | "direction" | "calm" | "interrupted";
+export type Difference = "settings" | "device" | "way" | "steering" | "hand" | "direction" | "calm" | "interrupted";
 export function differences(a: ChallengeSet, b: ChallengeSet, game: ChallengeGameId): Difference[] {
   const x = doneOf(a, game)!.metrics, y = doneOf(b, game)!.metrics, p = playedOf(x)!, q = playedOf(y)!, out: Difference[] = [];
   if (!sameSettings(a.rules, b.rules, game)) out.push("settings");
   if (x.about?.device !== y.about?.device) out.push("device");
   if (p.input !== q.input || p.input === "mixed" || p.input === null) out.push("way");
+  if (x.ontime?.steer !== y.ontime?.steer || x.ontime?.steer === "mixed") out.push("steering");
   if (x.about?.hand !== y.about?.hand) out.push("hand");
   if (p.screen.direction !== q.screen.direction || p.screen.direction === "changed") out.push("direction");
   if (p.calm !== q.calm) out.push("calm");

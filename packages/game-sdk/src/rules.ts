@@ -1,4 +1,4 @@
-/** The order of rounds in which a sign keeps changing between two rules (ADR 0052, 0053). Pure. */
+/** Orders the Challenge Games share: rounds in which a sign keeps changing (ADR 0052, 0053), and rare things among common ones. Pure. */
 import { shuffle } from "./random.ts";
 
 export type Side = "left" | "right";
@@ -33,4 +33,18 @@ export function mixedRules<R>(n: number, changes: number, rules: readonly [R, R]
     return flags.map((changed, i) => ({ rule: rules[which[i]!]!, changed, side: sides[i]! }));
   }
   throw new Error("no order found");
+}
+
+/**
+ * `rare` things (true) among `common` ones, with at least `least` and at most `most` common ones between two of them.
+ * `since` is how many common ones came after the last rare one before this part.
+ */
+export function spaced(common: number, rare: number, [least, most]: readonly [number, number], since: number, rnd: () => number): boolean[] {
+  const gaps = Array.from({ length: rare + 1 }, (_, i) => (i === 0 ? Math.max(0, least - since) : i === rare ? 0 : least));
+  const room = (i: number) => (i === 0 ? most - since : most) - gaps[i]!;
+  for (let left = common - gaps.reduce((a, b) => a + b, 0); left > 0; left--) {
+    const open = gaps.map((_, i) => i).filter((i) => room(i) > 0);
+    gaps[open[Math.floor(rnd() * open.length)]!]! += 1;
+  }
+  return gaps.flatMap((n, i) => [...Array<boolean>(n).fill(false), ...(i < rare ? [true] : [])]);
 }
