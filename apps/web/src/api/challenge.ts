@@ -1,6 +1,6 @@
 /** Challenge Games (ADR 0047): the clinical rules, and the platform admins' own runs with invented patients. */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { PlayedRules, RuleIssue, Subject } from "@emb/challenge";
+import type { ChallengeGameId, PlayedRules, RuleIssue, Subject } from "@emb/challenge";
 import type { RideRecord } from "@emb/game-rider-on-a-storm/report";
 import type { RockRecord } from "@emb/game-rock-or-rocket/report";
 import type { SignalRecord } from "@emb/game-signal-keeper/report";
@@ -74,7 +74,7 @@ export const useSaveDraft = (subject: Subject) => useChallengeMutation((body: un
 export const useDiscardDraft = (subject: Subject) => useChallengeMutation((_: void) => apiSend<{ ok: true }>("DELETE", `${at}/rules/${subject}`));
 export const useApproveDraft = (subject: Subject) => useChallengeMutation((body: { why: string; draft_updated_at: string }) => apiSend<{ version: number }>("POST", `${at}/rules/${subject}/approve`, body));
 export const useNameApprover = () => useChallengeMutation((user_id: string) => apiSend<{ ok: true }>("PUT", `${at}/approver`, { user_id }));
-export const useStartSet = () => useChallengeMutation((body: { id: string; demo_patient: number; use_draft: boolean }) => apiSend<{ set: ChallengeSet }>("POST", `${at}/sets`, body));
+export const useStartSet = () => useChallengeMutation((body: { id: string; demo_patient: number; use_draft: boolean; only_game?: ChallengeGameId }) => apiSend<{ set: ChallengeSet }>("POST", `${at}/sets`, body));
 export interface NewResult {
   session_id: string;
   set_id: string;

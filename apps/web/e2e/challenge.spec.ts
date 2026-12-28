@@ -65,7 +65,7 @@ test("settings, a ride with the camera, and its results", async ({ page }) => {
 
   await page.goto("/admin/challenge");
   await page.getByRole("checkbox", { name: "Try the draft settings" }).check();
-  await expect(page.getByText("0:30 minutes")).toBeVisible();
+  await expect(page.getByText("0:30 minutes").first()).toBeVisible();
   await page.getByRole("checkbox", { name: /Measure eye movement/ }).check();
   await page.getByRole("button", { name: "Start playing" }).click();
   await expect(page.getByText("Both eyes were found.")).toBeVisible({ timeout: 90_000 });
@@ -96,7 +96,7 @@ test("settings, a ride with the camera, and its results", async ({ page }) => {
   }
   await expect(done).toBeVisible();
   await expect(page.getByText("The set is finished and saved.")).toBeVisible();
-  await expect(page.getByText("Draft settings", { exact: true })).toBeVisible();
+  await expect(page.getByText("Trial", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: /Eye movement/ })).toBeVisible();
   await expect(page.getByText(/Do not use these numbers for decisions/)).toBeVisible();
   await axe(page, "ride results");
@@ -138,7 +138,7 @@ function madeUp(ms: number, rockets: number, missed: number) {
   return { v: 1, objects, practice: { tries: 2, passed: true }, input: "touch", interruptions: 0, calm: false, screen: { width: 1180, height: 820, direction: "landscape" }, frames: { drawn: 14_000, slow: 20, longest_ms: 40 } };
 }
 
-test("Rock or Rocket alone in a draft: settings, a whole game, and its results", async ({ page }) => {
+test("Rock or Rocket tried alone: settings, a whole game, and its results", async ({ page }) => {
   await enrol(page, "liat@synthetic.test");
   await page.goto("/admin/challenge/rules/rock-or-rocket");
   await expect(page.getByText("4:00 minutes in all")).toBeVisible();
@@ -146,7 +146,7 @@ test("Rock or Rocket alone in a draft: settings, a whole game, and its results",
   await fits(page, "rock or rocket settings");
   await shot(page, "94-rock-settings");
   const headers = { origin: new URL(page.url()).origin };
-  for (const [subject, body] of [["rock-or-rocket", SHORT_ROCK], ["set", { games: [{ id: "rock-or-rocket", included: true }, { id: "rider-on-a-storm", included: false }], repeat_warning_months: 3 }]] as const)
+  for (const [subject, body] of [["rock-or-rocket", SHORT_ROCK]] as const)
     expect((await page.request.put(`/v1/admin/challenge/rules/${subject}`, { data: { body }, headers })).status()).toBe(200);
 
   await page.goto("/admin/challenge");
@@ -156,7 +156,9 @@ test("Rock or Rocket alone in a draft: settings, a whole game, and its results",
   await page.getByRole("combobox", { name: "Video game experience" }).selectOption("sometimes");
   await axe(page, "start of a set");
   await fits(page, "start of a set");
-  await page.getByRole("button", { name: "Start playing" }).click();
+  await shot(page, "94-start");
+  // The game is not in the set: its own button starts it alone.
+  await page.getByRole("button", { name: "Try this game: Rock or Rocket" }).click();
   const game = page.frameLocator("iframe.gameframe");
   await expect(game.locator("canvas").first()).toBeVisible({ timeout: 60_000 });
   await shot(page, "95-rock-instructions");
@@ -180,7 +182,7 @@ test("Rock or Rocket alone in a draft: settings, a whole game, and its results",
   let set = "";
   for (const [ms, rockets, missed] of [[450, 9, 9], [420, 11, 6]] as const) {
     set = uuidv7();
-    expect((await page.request.post("/v1/admin/challenge/sets", { data: { id: set, demo_patient: 2, use_draft: true }, headers })).ok()).toBe(true);
+    expect((await page.request.post("/v1/admin/challenge/sets", { data: { id: set, demo_patient: 2, use_draft: true, only_game: "rock-or-rocket" }, headers })).ok()).toBe(true);
     const rock = madeUp(ms, rockets, missed), about = { hand: "right", experience: "often", device: "ipad" };
     expect((await page.request.post("/v1/admin/challenge/results", { data: { session_id: uuidv7(), set_id: set, game_id: "rock-or-rocket", game_version: "1.0.0", status: "completed", metrics: { rock, about } }, headers })).ok()).toBe(true);
   }

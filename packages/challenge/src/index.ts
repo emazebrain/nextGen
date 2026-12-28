@@ -97,6 +97,12 @@ export function withAllGames(set: SetRules): SetRules {
 
 export const gamesOf = (set: SetRules): ChallengeGameId[] => set.games.filter((g) => g.included).map((g) => g.id);
 
+/** The same list with one game in it, to try that game alone (ADR 0057). */
+export function onlyGame(set: SetRules, id: ChallengeGameId): SetRules {
+  const all = withAllGames(set);
+  return { ...all, games: all.games.map((g) => ({ ...g, included: g.id === id })) };
+}
+
 /** Two results of one game are compared only when they were played with the same settings. */
 export function sameSettings(a: PlayedRules, b: PlayedRules, game: string): boolean {
   return a[game] !== undefined && b[game] !== undefined && canonical(a[game].body) === canonical(b[game].body);

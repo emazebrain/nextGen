@@ -6,7 +6,7 @@
 import { Hono, type Context } from "hono";
 import type pg from "pg";
 import { z } from "zod";
-import { CHALLENGE_GAMES, STARTING_RULES, SUBJECTS, checkRules, gamesOf, isSubject, type PlayedRules, type SetRules, type Subject } from "@emb/challenge";
+import { CHALLENGE_GAMES, STARTING_RULES, SUBJECTS, checkRules, gamesOf, isSubject, onlyGame, type PlayedRules, type SetRules, type Subject } from "@emb/challenge";
 import { withUser, type Env } from "../../context.ts";
 import { parseBody } from "../../validate.ts";
 
@@ -26,7 +26,7 @@ function hasLongText(v: unknown): boolean {
 const draftBody = z.object({ body: json }).strict();
 const approveBody = z.object({ why: z.string().trim().min(1).max(1000), draft_updated_at: z.string().max(40) }).strict();
 const leadBody = z.object({ user_id: uuid }).strict();
-const newSet = z.object({ id: uuidv7, demo_patient: z.number().int().min(1).max(6), use_draft: z.boolean().default(false) }).strict();
+const newSet = z.object({ id: uuidv7, demo_patient: z.number().int().min(1).max(6), use_draft: z.boolean().default(false), only_game: z.enum(CHALLENGE_GAMES).optional() }).strict();
 const newResult = z
   .object({
     session_id: uuidv7,
@@ -194,17 +194,19 @@ export function challengeRoutes(pool: pg.Pool) {
   r.post("/sets", async (c) => {
     const parsed = await parseBody(c, newSet);
     if (!parsed.ok) return parsed.response;
-    const { id, demo_patient, use_draft } = parsed.data;
+    const { id, demo_patient, use_draft, only_game } = parsed.data;
     const set = await run(c, async (db) => {
       const rules = await currentRules(db);
       const drafts = use_draft ? (await db.query<DraftRow>(DRAFTS)).rows.filter((d) => isSubject(d.subject) && checkRules(d.subject, d.body).errors.length === 0) : [];
       for (const d of drafts) rules[d.subject as Subject] = { body: d.body, version: null };
+      // One game tried alone is not the approved set, so it is kept as a trial (ADR 0057).
+      if (only_game) rules.set = { body: { ...onlyGame(rules.set.body as unknown as SetRules, only_game) }, version: null };
       const games = gamesOf(rules.set.body as unknown as SetRules);
       // The rules are copied into the set: a version approved while it is being played does not reach it.
       const played: PlayedRules = Object.fromEntries((["set", ...games] as Subject[]).map((s) => [s, { version: rules[s].version, body: rules[s].body }]));
       await db.query(
         `INSERT INTO app.challenge_set (id, demo_patient, started_by, games, rules, is_draft) VALUES ($1, $2, app.current_user_id(), $3, $4::jsonb, $5) ON CONFLICT (id) DO NOTHING`,
-        [id, demo_patient, games, JSON.stringify(played), drafts.length > 0],
+        [id, demo_patient, games, JSON.stringify(played), drafts.length > 0 || only_game !== undefined],
       );
       return (await withResults(db, `WHERE s.id = $1`, [id]))[0] ?? null;
     });

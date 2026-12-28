@@ -89,7 +89,8 @@ describe("starting a ride", () => {
     serve({ "GET /rules": rules(), "GET /sets": { sets: [] } });
     const router = at("/admin/challenge");
     expect(await screen.findByText("Not approved yet")).toBeInTheDocument();
-    expect(screen.getByText("4:45 minutes")).toBeInTheDocument();
+    // Once in the set, and once among the games that can be tried alone.
+    expect(screen.getAllByText("4:45 minutes")).toHaveLength(2);
     expect(screen.getByRole("checkbox", { name: /Measure eye movement/ })).not.toBeChecked();
     // No draft was saved, so there is nothing to try.
     expect(screen.queryByRole("checkbox", { name: /draft/ })).not.toBeInTheDocument();
@@ -99,6 +100,30 @@ describe("starting a ride", () => {
     expect(router.state.location.search).toBe("");
     const sent = calls.find((c) => c.method === "POST")!;
     expect(sent.body).toEqual({ id: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-7/), demo_patient: 3, use_draft: false });
+  });
+
+  it("tries any game alone, with no draft, and asks for the hand and the experience only when that game needs them", async () => {
+    serve({ "GET /rules": rules(), "GET /sets": { sets: [] } });
+    const router = at("/admin/challenge");
+    expect(await screen.findAllByRole("button", { name: /^Try this game: / })).toHaveLength(CHALLENGE_GAMES.length);
+    await userEvent.click(screen.getByRole("checkbox", { name: /Measure eye movement/ }));
+    expect(screen.getAllByText("No eye measuring")).toHaveLength(1); // Rock or Rocket
+    await userEvent.click(screen.getByRole("button", { name: "Try this game: Star Route" }));
+    expect(screen.getAllByText("Choose one before the start.")).toHaveLength(2);
+    expect(screen.getByRole("combobox", { name: /Hand used/ })).toHaveFocus();
+    expect(calls.some((c) => c.method === "POST")).toBe(false);
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: /Hand used/ }), "left");
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: /Video game experience/ }), "never");
+    await userEvent.click(screen.getByRole("button", { name: "Try this game: Star Route" }));
+    await waitFor(() => expect(router.state.location.search).toBe("?eyes=1&hand=left&games=never"));
+    expect(calls.find((c) => c.method === "POST")!.body).toEqual({ id: expect.any(String), demo_patient: 1, use_draft: false, only_game: STAR });
+  });
+  it("starts Rider on a Storm alone without asking about the player", async () => {
+    serve({ "GET /rules": rules(), "GET /sets": { sets: [] } });
+    const router = at("/admin/challenge");
+    await userEvent.click(await screen.findByRole("button", { name: "Try this game: Rider on a Storm" }));
+    await waitFor(() => expect(router.state.location.pathname).toMatch(/\/play\//));
+    expect(calls.find((c) => c.method === "POST")!.body.only_game).toBe(RIDER);
   });
 });
 
@@ -273,8 +298,8 @@ describe("Rock or Rocket", () => {
     r.subjects[0] = subject("set", { current: { body: { games: [{ id: ROCK, included: true }], repeat_warning_months: 3 }, version: 1 } });
     serve({ "GET /rules": r, "GET /sets": { sets: [] } });
     const router = at("/admin/challenge");
-    expect(await screen.findByText("4:00 minutes")).toBeInTheDocument();
-    expect(screen.queryByRole("checkbox", { name: /Measure eye movement/ })).not.toBeInTheDocument();
+    // The camera choice does nothing for this game: it is never sent along.
+    await userEvent.click(await screen.findByRole("checkbox", { name: /Measure eye movement/ }));
     await userEvent.click(screen.getByRole("button", { name: "Start playing" }));
     expect(screen.getAllByText("Choose one before the start.")).toHaveLength(2);
     expect(calls.some((c) => c.method === "POST")).toBe(false);
