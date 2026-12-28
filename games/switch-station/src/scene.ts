@@ -3,6 +3,7 @@
  * anything. Boxes differ in shape and pattern only, never in colour, and both rules look equally important.
  */
 import { paintSky } from "@emb/game-sdk/space";
+import { drawShape, drawThing, swatch } from "@emb/game-sdk/shapes";
 import type { Box, Rule, Side } from "./order.ts";
 
 const SEND_MS = 260;
@@ -109,11 +110,15 @@ export class SwitchScene {
     g.drawImage(this.still, 0, 0);
     g.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
     this.drawSign(g, x, sign.y, sign.h, look.rule);
-    if (look.box) drawBox(g, x, box.y, box.r, look.box);
+    if (look.box) drawThing(g, x, box.y, box.r, look.box);
     if (this.sent) {
       const k = (this.now - this.sent.from) / SEND_MS;
       if (k >= 1) this.sent = null;
-      else drawBox(g, x + (this.binAt(this.sent.side) - x) * k, box.y + (bin.y - box.y) * k * k, box.r * (1 - k * 0.45), this.sent.box, 1 - k * k * 0.7);
+      else {
+        g.globalAlpha = 1 - k * k * 0.7;
+        drawThing(g, x + (this.binAt(this.sent.side) - x) * k, box.y + (bin.y - box.y) * k * k, box.r * (1 - k * 0.45), this.sent.box);
+        g.globalAlpha = 1;
+      }
     }
   }
 
@@ -175,71 +180,4 @@ export class SwitchScene {
     window.removeEventListener("resize", this.resize);
     this.canvas.remove();
   }
-}
-
-function outline(g: G, x: number, y: number, r: number, shape: Box["shape"]) {
-  g.beginPath();
-  if (shape === "square") g.roundRect(x - r * 0.9, y - r * 0.9, r * 1.8, r * 1.8, r * 0.1);
-  else g.arc(x, y, r, 0, 7);
-}
-function drawShape(g: G, x: number, y: number, r: number, shape: Box["shape"], color = "#dfe6fa") {
-  outline(g, x, y, r, shape);
-  g.fillStyle = color;
-  g.fill();
-}
-/** Dark marks on what is clipped now; both patterns cover about a third of it. */
-function marks(g: G, x: number, y: number, r: number, across: number, pattern: Box["pattern"]) {
-  const step = r * 0.52;
-  g.fillStyle = g.strokeStyle = "#23305c";
-  if (pattern === "stripes") {
-    g.lineWidth = step * 0.36;
-    g.beginPath();
-    for (let i = -Math.ceil((across + r) / step); i * step <= across + r; i++) {
-      g.moveTo(x + i * step - r * 1.1, y + r * 1.1);
-      g.lineTo(x + i * step + r * 1.1, y - r * 1.1);
-    }
-    g.stroke();
-  } else
-    for (let row = -2; row <= 2; row++)
-      for (let i = -Math.ceil(across / step) - 1; i * step <= across + step; i++) {
-        g.beginPath();
-        g.arc(x + (i + (row % 2 ? 0.5 : 0)) * step, y + row * step * 0.82, step * 0.27, 0, 7);
-        g.fill();
-      }
-}
-/** A strip of one pattern, wide and torn at the ends, so that it is no box. */
-function swatch(g: G, x: number, y: number, half: number, r: number, pattern: Box["pattern"]) {
-  g.save();
-  g.beginPath();
-  const n = 5;
-  g.moveTo(x - half, y - r);
-  g.lineTo(x + half, y - r);
-  for (let i = 1; i <= 2 * n; i++) g.lineTo(x + half - (i % 2 ? r * 0.22 : 0), y - r + (i * r) / n);
-  g.lineTo(x - half, y + r);
-  for (let i = 1; i <= 2 * n; i++) g.lineTo(x - half + (i % 2 ? r * 0.22 : 0), y + r - (i * r) / n);
-  g.closePath();
-  g.fillStyle = "#dfe6fa";
-  g.fill();
-  g.clip();
-  marks(g, x, y, r, half, pattern);
-  g.restore();
-}
-function drawBox(g: G, x: number, y: number, r: number, box: Box, alpha = 1) {
-  g.save();
-  g.globalAlpha = alpha;
-  outline(g, x, y, r, box.shape);
-  const f = g.createLinearGradient(x - r, y - r, x + r, y + r);
-  f.addColorStop(0, "#f7f9ff");
-  f.addColorStop(1, "#c3cdea");
-  g.fillStyle = f;
-  g.fill();
-  g.save();
-  g.clip();
-  marks(g, x, y, r, r, box.pattern);
-  g.restore();
-  outline(g, x, y, r, box.shape);
-  g.strokeStyle = "#8fa2d8";
-  g.lineWidth = Math.max(3, r * 0.07);
-  g.stroke();
-  g.restore();
 }

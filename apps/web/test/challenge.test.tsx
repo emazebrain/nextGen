@@ -6,6 +6,8 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider, createMemoryRouter } from "react-router";
 import { CHALLENGE_GAMES, STARTING_RULES, withAllGames, type SetRules } from "@emb/challenge";
 import { gameOrder } from "@emb/game-rock-or-rocket/order";
+import type { CrowdedRecord } from "@emb/game-crowded-sky/report";
+import { gamePlan as gamePlanCrowded, placesOf, WANTED } from "@emb/game-crowded-sky/sky";
 import { gamePlan } from "@emb/game-switch-station/order";
 import type { SwitchRecord } from "@emb/game-switch-station/report";
 import type { SignalRecord } from "@emb/game-signal-keeper/report";
@@ -18,11 +20,11 @@ import { deviceKind, type About } from "../src/challenge/about.ts";
 import type { EyeSummary } from "../src/challenge/eye/analysis.ts";
 import { PrefsProvider } from "../src/i18n/index.tsx";
 
-const RIDER = "rider-on-a-storm", ROCK = "rock-or-rocket", SIGNAL = "signal-keeper", SWITCH = "switch-station";
+const RIDER = "rider-on-a-storm", ROCK = "rock-or-rocket", SIGNAL = "signal-keeper", SWITCH = "switch-station", CROWDED = "crowded-sky";
 const body = (s: keyof typeof STARTING_RULES) => STARTING_RULES[s] as unknown as Record<string, unknown>;
 const subject = (s: SubjectRules["subject"], over: Partial<SubjectRules> = {}): SubjectRules => ({ subject: s, current: { body: body(s), version: null }, draft: null, ...over });
 const rules = (over: Partial<ClinicalRules> = {}, rider: Partial<SubjectRules> = {}): ClinicalRules => ({
-  subjects: [subject("set"), subject("results"), subject(RIDER, rider), subject(ROCK), subject(SIGNAL), subject(SWITCH)], lead: null, can_approve: false,
+  subjects: [subject("set"), subject("results"), subject(RIDER, rider), subject(ROCK), subject(SIGNAL), subject(SWITCH), subject(CROWDED)], lead: null, can_approve: false,
   admins: [{ id: "u1", name: "Ada Admin", me: true }, { id: "u2", name: "Omri Lead", me: false }], price_cents: 200, ...over,
 });
 const obstacle = (part: "left" | "right" | "straight", outcome: "avoided" | "hit", sprint: number): RideRecord["obstacles"][number] => ({ type: "meteor", side: "left", part, sprint, outcome, reaction_ms: 500, in_the_way: true, kph: 20, at_s: 10 });
@@ -258,7 +260,7 @@ describe("Rock or Rocket", () => {
     await userEvent.click(box);
     expect(screen.getByText(/2 games × \$2.00 = \$4.00/)).toBeInTheDocument();
     await userEvent.click(screen.getAllByRole("button", { name: "Save draft" })[0]!);
-    await waitFor(() => expect(calls.find((c) => c.method === "PUT")?.body.body.games).toEqual([{ id: RIDER, included: true }, { id: ROCK, included: true }, { id: SIGNAL, included: false }, { id: SWITCH, included: false }]));
+    await waitFor(() => expect(calls.find((c) => c.method === "PUT")?.body.body.games).toEqual([{ id: RIDER, included: true }, { id: ROCK, included: true }, { id: SIGNAL, included: false }, { id: SWITCH, included: false }, { id: CROWDED, included: false }]));
     expect(withAllGames(older as SetRules).games).toHaveLength(CHALLENGE_GAMES.length);
   });
 
@@ -421,5 +423,56 @@ describe("Switch Station", () => {
     await userEvent.clear(mixed);
     await userEvent.type(mixed, "58");
     expect(screen.getByText(/divided by 4, so that both rules/)).toBeInTheDocument();
+  });
+});
+
+describe("Crowded Sky", () => {
+  const shown = { practice: { tries: 1, passed: true }, input: "touch", interruptions: 0, calm: false, screen: { width: 1180, height: 820, direction: "landscape" }, frames: { drawn: 1000, slow: 0, longest_ms: 17 } } as const;
+  /** A made-up game: `left` and `right` targets found in every sky, one wrong tap in each, and `good` right rounds. */
+  const sky = (left: number, right: number, good: number): CrowdedRecord => {
+    const p = gamePlanCrowded(STARTING_RULES[CROWDED]), counts = { left, right };
+    return {
+      v: 1,
+      skies: p.skies.map((l) => {
+        const items = placesOf(l, true), seen = { left: 0, right: 0 };
+        const taps = items.flatMap(([kind, x], i) => (kind === 0 && seen[x < 500 ? "left" : "right"]++ < counts[x < 500 ? "left" : "right"] ? [i] : []));
+        return { items, drawn: 1, taps: [...taps, items.findIndex((i) => i[0] === 2)].map((i, k): [number, number] => [500 * k + 500, i]) };
+      }),
+      rounds: p.rounds.map((r, i) => {
+        const items = placesOf(r, true);
+        return { rule: r.rule, changed: r.changed, side: r.side, items, drawn: 1, answer: items.findIndex((x) => (i < good ? x[0] === WANTED[r.rule] : x[0] === 2)), ms: 1400, extra: 0 };
+      }),
+      ...shown,
+    };
+  };
+  const show = (metrics: Record<string, object>) => {
+    const base = set("now", "2026-12-28T10:00:00Z"), ids = Object.keys(metrics) as Array<typeof CROWDED | typeof SWITCH>;
+    const now: ChallengeSet = { ...base, games: ids, rules: { ...base.rules, ...Object.fromEntries(ids.map((id) => [id, { version: 1, body: { ...STARTING_RULES[id] } }])) }, results: ids.map((id) => ({ id, game_id: id, game_version: "1.0.0", status: "completed", recorded_at: base.started_at, metrics: { ...metrics[id], about: { hand: "right", experience: "often", device: "ipad" } }, eye: null })) };
+    serve({ "GET /sets/now": { set: now, current_results_rules: STARTING_RULES.results }, "GET /sets": { sets: [now] } });
+    at("/admin/challenge/sets/now");
+  };
+
+  it("shows found targets beside wrong taps, and both sides", async () => {
+    show({ [CROWDED]: { crowded: sky(6, 4, 27) } });
+    expect(await screen.findByRole("row", { name: "Targets found 60 of 96" })).toBeInTheDocument();
+    for (const name of ["Wrong taps 6", "Targets found, left side 36 of 48", "Targets found, right side 24 of 48", "Right, changing sign 27 of 30", /^Typical time, changing sign 1,?400.ms/, "Tapped a plain satellite 3"]) expect(screen.getByRole("row", { name })).toBeInTheDocument();
+  });
+  it("stands beside Switch Station where both measure changing rules", async () => {
+    const boxes = gamePlan(STARTING_RULES[SWITCH]).boxes.map((b) => ({ part: b.part, rule: b.rule, changed: b.changed, side: b.side, drawn: 1, answer: b.side, ms: 900, extra: 0 }));
+    show({ [CROWDED]: { crowded: sky(8, 8, 25) }, [SWITCH]: { switch: { v: 1, boxes, ...shown } } });
+    expect(await screen.findByRole("row", { name: "Right when the rule keeps changing 25 of 30 60 of 60" })).toBeInTheDocument();
+    expect(screen.queryByRole("row", { name: /^Typical reaction time/ })).not.toBeInTheDocument();
+  });
+  it("shows the length of the game, and refuses more targets than half", async () => {
+    serve({ "GET /rules": rules() });
+    at("/admin/challenge/rules/crowded-sky");
+    expect(await screen.findByText("3:25 minutes in all")).toBeInTheDocument();
+    expect(screen.getByText(/96 targets, 48 on each side/)).toBeInTheDocument();
+    for (const [name, v] of [[/Satellites in a sky/, "32"], [/Targets in a sky/, "20"]] as const) {
+      const box = screen.getByRole("spinbutton", { name });
+      await userEvent.clear(box);
+      await userEvent.type(box, v);
+    }
+    expect(screen.getByText("At most half of the satellites can be targets.")).toBeInTheDocument();
   });
 });

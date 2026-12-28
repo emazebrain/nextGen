@@ -241,5 +241,27 @@ test("the short games, each alone in a draft: settings, a whole game, and their 
   await game.getByRole("button", { name: "Play" }).click();
   await expect(game.getByText("Sort by shape")).toBeVisible();
   await shot(page, "100-switch-game");
+
+  // Crowded Sky, the same way.
+  await page.goto("/admin/challenge/rules/crowded-sky");
+  await expect(page.getByText("3:25 minutes in all")).toBeVisible();
+  await axe(page, "crowded sky settings");
+  await fits(page, "crowded sky settings");
+  expect((await page.request.put("/v1/admin/challenge/rules/set", { data: { body: { games: [{ id: "crowded-sky", included: true }], repeat_warning_months: 3 } }, headers })).status()).toBe(200);
+  await begin();
+  const skies = Array.from({ length: 6 }, () => ({ items: Array.from({ length: 48 }, (_, i) => [i % 3, i < 24 ? 250 : 750, 20 * i]), drawn: 1, taps: Array.from({ length: 11 }, (_, i) => [500 * i + 400, i < 10 ? 3 * i : 1]) }));
+  const rounds = Array.from({ length: 30 }, (_, i) => ({ rule: i % 2 ? "star" : "striped", changed: i % 2 === 0, side: i % 4 < 2 ? "left" : "right", items: [[0, 100, 100], [3, 700, 100], [2, 400, 500]], drawn: 1, answer: i % 5 ? i % 2 : 2, ms: 1500 + i, extra: 0 }));
+  expect((await page.request.post("/v1/admin/challenge/results", { data: { session_id: uuidv7(), set_id: set, game_id: "crowded-sky", game_version: "1.0.0", status: "completed", metrics: { crowded: { ...played, skies, rounds }, about: { hand: "right", experience: "often", device: "ipad" } } }, headers })).ok()).toBe(true);
+  await page.goto(`/admin/challenge/sets/${set}`);
+  await expect(page.getByRole("row", { name: "Targets found 60 of 96" })).toBeVisible();
+  await expect(page.getByRole("row", { name: "Right, changing sign 24 of 30" })).toBeVisible();
+  await axe(page, "crowded sky results");
+  await fits(page, "crowded sky results");
+  await page.screenshot({ path: "test-results/screens/101-crowded-results.png", fullPage: true });
+  await begin();
+  await page.goto(`/admin/challenge/play/${set}?hand=right&games=often`);
+  await game.getByRole("button", { name: "Play" }).click();
+  await expect(game.getByText("Find as many as you can")).toBeVisible();
+  await shot(page, "101-crowded-game");
   for (const subject of ["rock-or-rocket", "set"]) await page.request.delete(`/v1/admin/challenge/rules/${subject}`, { headers });
 });

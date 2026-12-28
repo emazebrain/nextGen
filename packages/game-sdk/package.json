@@ -12,7 +12,9 @@
     "./challenge": "./src/challenge.ts",
     "./space": "./src/space.ts",
     "./random": "./src/random.ts",
-    "./stats": "./src/stats.ts"
+    "./stats": "./src/stats.ts",
+    "./rules": "./src/rules.ts",
+    "./shapes": "./src/shapes.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit"

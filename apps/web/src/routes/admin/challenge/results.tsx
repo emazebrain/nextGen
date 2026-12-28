@@ -9,6 +9,9 @@ import { isChallengeGame, type ChallengeGameId, type ResultRules } from "@emb/ch
 import { summarise as summariseRide } from "@emb/game-rider-on-a-storm/report";
 import { summarise as summariseRock } from "@emb/game-rock-or-rocket/report";
 import { rockSettings } from "@emb/game-rock-or-rocket/settings";
+import type { Group } from "@emb/game-sdk/stats";
+import { summarise as summariseCrowded, type Found } from "@emb/game-crowded-sky/report";
+import { crowdedSettings } from "@emb/game-crowded-sky/settings";
 import { summarise as summariseSwitch } from "@emb/game-switch-station/report";
 import { switchSettings } from "@emb/game-switch-station/settings";
 import { useChallengeSet, useChallengeSets, type ChallengeSet } from "../../../api/challenge.ts";
@@ -24,6 +27,7 @@ import { GameChips, GamePart } from "./game-results.tsx";
 import { rockView } from "./rock-results.tsx";
 import { signalView } from "./signal-results.tsx";
 import { switchView } from "./switch-results.tsx";
+import { crowdedView } from "./crowded-results.tsx";
 import { StackTable, VersionChip, doneOf, useWhen } from "./shared.tsx";
 
 /** The short games, whose results are built from the same parts. */
@@ -31,6 +35,7 @@ const PARTS: Record<Exclude<ChallengeGameId, "rider-on-a-storm">, (p: { set: Cha
   "rock-or-rocket": (p) => <GamePart view={rockView} {...p} />,
   "signal-keeper": (p) => <GamePart view={signalView} {...p} />,
   "switch-station": (p) => <GamePart view={switchView} {...p} />,
+  "crowded-sky": (p) => <GamePart view={crowdedView} {...p} />,
 };
 
 export function ChallengeResultsPage() {
@@ -70,9 +75,10 @@ export function ChallengeResultsPage() {
   );
 }
 
-const SHARED = ["reaction", "steady", "left", "right"] as const;
-/** What a game has of the measures that several games share, in milliseconds. */
-function sharedOf(set: ChallengeSet, g: ChallengeGameId): Partial<Record<(typeof SHARED)[number], number | null>> {
+const SHARED = ["finding", "switching", "reaction", "steady", "left", "right"] as const;
+type Counted = Found | Group;
+/** What a game has of the measures that several games share: a time in milliseconds, or how many of how many. */
+function sharedOf(set: ChallengeSet, g: ChallengeGameId): Partial<Record<(typeof SHARED)[number], number | Counted | null>> {
   const m = doneOf(set, g)?.metrics;
   if (m?.ride) {
     const s = summariseRide(m.ride);
@@ -83,7 +89,14 @@ function sharedOf(set: ChallengeSet, g: ChallengeGameId): Partial<Record<(typeof
     return { reaction: s.median_ms, steady: s.spread_ms, left: s.left.median_ms, right: s.right.median_ms };
   }
   // How long sorting takes with mixed rules. Its sides are the bins, not where something appeared.
-  if (m?.switch) return { reaction: summariseSwitch(m.switch, switchSettings(set.rules[g]?.body)).mixed.median_ms };
+  if (m?.switch) {
+    const s = summariseSwitch(m.switch, switchSettings(set.rules[g]?.body));
+    return { reaction: s.mixed.median_ms, switching: s.enough ? s.mixed : null };
+  }
+  if (m?.crowded) {
+    const s = summariseCrowded(m.crowded, crowdedSettings(set.rules[g]?.body));
+    return { finding: s.enough.skies ? s.skies : null, switching: s.enough.rounds ? s.rounds : null };
+  }
   return {};
 }
 function SharedMeasures({ set, games }: { set: ChallengeSet; games: ChallengeGameId[] }) {
@@ -94,7 +107,12 @@ function SharedMeasures({ set, games }: { set: ChallengeSet; games: ChallengeGam
   // Only what at least two of the games in this set measure, and only the games that measure any of it.
   const rows = SHARED.filter((k) => all.filter(({ values }) => k in values).length > 1), parts = all.filter(({ values }) => rows.some((k) => k in values));
   if (!rows.length) return null;
-  const show = (k: (typeof SHARED)[number], v: number | null | undefined) => (v === undefined ? "–" : v === null ? t("challenge.tooFew") : k === "steady" ? `±${f.ms(v)}` : f.ms(v));
+  const show = (k: (typeof SHARED)[number], v: number | Counted | null | undefined) => {
+    if (v === undefined) return "–";
+    if (v === null) return t("challenge.tooFew");
+    if (typeof v === "object") return "found" in v ? t("challenge.of", { n: v.found, of: v.targets }) : t("challenge.of", { n: v.right, of: v.judged });
+    return k === "steady" ? `±${f.ms(v)}` : f.ms(v);
+  };
   return (
     <section aria-labelledby="shared-measures">
       <Card>

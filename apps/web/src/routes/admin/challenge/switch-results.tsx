@@ -4,8 +4,8 @@
  * person.
  */
 import { Alert } from "@emb/ui";
-import { chanceGap } from "@emb/game-sdk/stats";
-import { summarise, type Group, type SwitchSummary } from "@emb/game-switch-station/report";
+import { chanceGap, type Group } from "@emb/game-sdk/stats";
+import { summarise, type SwitchSummary } from "@emb/game-switch-station/report";
 import { switchSettings } from "@emb/game-switch-station/settings";
 import type { MessageId } from "../../../i18n/index.tsx";
 import type { GameView, Tools } from "./game-results.tsx";

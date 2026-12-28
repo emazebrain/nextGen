@@ -3,14 +3,12 @@
  * record; the results screen shows the summary.
  */
 import type { Played } from "@emb/game-sdk/challenge";
-import { median, spread } from "@emb/game-sdk/stats";
+import { groupOf, type Group, type Outcome } from "@emb/game-sdk/stats";
 import type { Part, Planned, Rule, Side } from "./order.ts";
 import type { SwitchSettings } from "./settings.ts";
 
 /** A press sooner than this after a box appeared was not an answer to it. */
 export const EARLY_MS = 150;
-/** The time is shown only when at least this share of the answers is right: quick guessing is not quick switching. */
-export const RIGHT_ENOUGH = 0.8;
 
 export interface BoxRecord {
   part: Part;
@@ -33,16 +31,8 @@ export interface SwitchRecord extends Played {
 }
 export const recordOf = (p: Planned): BoxRecord => ({ part: p.part, rule: p.rule, changed: p.changed, side: p.side, drawn: null, answer: null, ms: null, extra: 0 });
 
-export type Outcome = "right" | "wrong" | "none" | "not_counted";
 export const outcomeOf = (b: BoxRecord): Outcome => (b.cut || b.drawn === null ? "not_counted" : b.answer === null ? "none" : b.answer === b.side ? "right" : "wrong");
 
-export interface Group {
-  judged: number;
-  right: number;
-  /** Of the right answers. Null when fewer than 80% were right. */
-  median_ms: number | null;
-  spread_ms: number | null;
-}
 export interface SwitchSummary {
   /** Nearly all mixed boxes have to count. */
   enough: boolean;
@@ -61,16 +51,10 @@ const LEAST_SHARE = 0.8;
 
 export function summarise(r: SwitchRecord, s: Pick<SwitchSettings, "mixed_n">): SwitchSummary {
   const mixed = r.boxes.filter((b) => b.part === 3), n = (o: Outcome) => mixed.filter((b) => outcomeOf(b) === o).length;
-  const group = (list: BoxRecord[]): Group => {
-    const judged = list.filter((b) => outcomeOf(b) !== "not_counted"), ms = judged.filter((b) => outcomeOf(b) === "right").map((b) => b.ms!), ok = ms.length >= 2 && ms.length >= RIGHT_ENOUGH * judged.length;
-    return { judged: judged.length, right: ms.length, median_ms: ok ? median(ms) : null, spread_ms: ok ? spread(ms) : null };
-  };
+  const group = (list: BoxRecord[], times = true) => groupOf(list.map((b) => ({ is: outcomeOf(b), ms: b.ms })), times);
   const all = group(mixed);
   // Whether a time is shown at all is decided by the mixed part as a whole.
-  const part = (test: (b: BoxRecord) => boolean): Group => {
-    const g = group(mixed.filter(test));
-    return all.median_ms === null ? { ...g, median_ms: null, spread_ms: null } : g;
-  };
+  const part = (test: (b: BoxRecord) => boolean) => group(mixed.filter(test), all.median_ms !== null);
   return {
     enough: all.judged >= LEAST_SHARE * s.mixed_n,
     mixed: all,

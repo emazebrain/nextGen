@@ -1,0 +1,25 @@
+{
+  "name": "@emb/game-crowded-sky",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Crowded Sky (ADR 0053): a Challenge Game. Find the right satellites among look-alikes, then follow a sign that keeps changing. Imports only @emb/game-sdk.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./manifest": "./src/manifest.ts",
+    "./settings": "./src/settings.ts",
+    "./report": "./src/report.ts",
+    "./sky": "./src/sky.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@emb/game-sdk": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.0",
+    "vitest": "^3.2.0"
+  }
+}

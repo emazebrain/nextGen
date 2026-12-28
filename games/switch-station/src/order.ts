@@ -2,11 +2,12 @@
  * Which box comes when, and by which rule (ADR 0052). Pure and drawn from a fixed seed: the same for every player and
  * every visit. The two rules always send a box to different sides, so whoever ignores the sign is wrong.
  */
-import { seeded, shuffle } from "@emb/game-sdk/random";
+import { seeded } from "@emb/game-sdk/random";
+import { mixedRules, sidesOf, type Side } from "@emb/game-sdk/rules";
 import { gameFacts, PRACTICE_N, RULE_S, SIGN_S, type SwitchSettings } from "./settings.ts";
 
+export type { Side };
 export type Rule = "shape" | "pattern";
-export type Side = "left" | "right";
 /** By shape: square goes left, round goes right. By pattern: stripes go left, dots go right. */
 export interface Box {
   shape: "square" | "round";
@@ -34,32 +35,6 @@ export interface Plan {
   ends: number;
 }
 
-const longestRun = (a: readonly unknown[]) => a.reduce<[number, number]>(([best, now], x, i) => ((now = i && a[i - 1] === x ? now + 1 : 1), [Math.max(best, now), now]), [0, 0])[0];
-const sidesOf = (n: number, rnd: () => number): Side[] => {
-  for (;;) {
-    const s = shuffle(Array.from({ length: n }, (_, i): Side => (i % 2 ? "left" : "right")), rnd);
-    if (longestRun(s) <= 4) return s;
-  }
-};
-const other = (r: Rule): Rule => (r === "shape" ? "pattern" : "shape");
-
-/** Mixed rules: exactly `changes` changes, both rules and both sides equally often, also among the changes. */
-function mixed(n: number, changes: number, before: Rule, rnd: () => number): Array<Pick<Planned, "rule" | "changed" | "side">> {
-  // The rarer kind of round decides how long the other one may go on: 5 in a row at half and half.
-  const run = Math.round(3 / (Math.min(changes, n - changes) / n)) - 1;
-  for (let round = 0; round < 200_000; round++) {
-    const flags = shuffle(Array.from({ length: n }, (_, i) => i < changes), rnd);
-    if (longestRun(flags) > run) continue;
-    let rule = before;
-    const rules = flags.map((c) => (rule = c ? other(rule) : rule));
-    if (rules.filter((r) => r === "shape").length !== n / 2) continue;
-    const sides = sidesOf(n, rnd), left = (test: (i: number) => boolean) => sides.filter((s, i) => s === "left" && test(i)).length;
-    if (left((i) => flags[i]!) !== changes / 2 || Math.abs(left((i) => rules[i] === "shape") - n / 4) > 1) continue;
-    return flags.map((changed, i) => ({ rule: rules[i]!, changed, side: sides[i]! }));
-  }
-  throw new Error("no order found");
-}
-
 const SEED = 5209;
 function planOf(parts: Array<{ part: Part; boxes: Array<Pick<Planned, "rule" | "changed" | "side">> }>, every_s: number, rule_s: number): Plan {
   const boxes: Planned[] = [], intros: Plan["intros"] = [];
@@ -82,7 +57,7 @@ export function gamePlan(s: SwitchSettings): Plan {
     [
       { part: 1, boxes: one("shape", s.one_n, rnd) },
       { part: 2, boxes: one("pattern", s.one_n, rnd) },
-      { part: 3, boxes: mixed(s.mixed_n, gameFacts(s).changes, "pattern", rnd) },
+      { part: 3, boxes: mixedRules(s.mixed_n, gameFacts(s).changes, ["pattern", "shape"], rnd) },
     ],
     s.every_s,
     RULE_S,
@@ -91,5 +66,5 @@ export function gamePlan(s: SwitchSettings): Plan {
 /** Eight boxes with one rule, then eight with mixed rules. */
 export function practicePlan(s: SwitchSettings, round: number): Plan {
   const rnd = seeded(SEED + 1 + round);
-  return planOf([{ part: 1, boxes: one(round % 2 ? "pattern" : "shape", PRACTICE_N, rnd) }, { part: 3, boxes: mixed(PRACTICE_N, 4, round % 2 ? "pattern" : "shape", rnd) }], s.every_s, 3);
+  return planOf([{ part: 1, boxes: one(round % 2 ? "pattern" : "shape", PRACTICE_N, rnd) }, { part: 3, boxes: mixedRules(PRACTICE_N, 4, round % 2 ? ["pattern", "shape"] : ["shape", "pattern"], rnd) }], s.every_s, 3);
 }
