@@ -2,6 +2,7 @@
  * The results of one set (ADR 0047, 0050): one part for each game, then the measures that more than one of them has,
  * side by side and never added up. Results and changes only; nothing here says why, or anything about the brain.
  */
+import type { ReactNode } from "react";
 import { useParams } from "react-router";
 import { Alert, Card, Chip, MazeLoader, PageHeader } from "@emb/ui";
 import { isChallengeGame, type ChallengeGameId, type ResultRules } from "@emb/challenge";
@@ -17,8 +18,16 @@ import { LoadError } from "../../shared.tsx";
 import { BackLink, NoticeBar, useFlash } from "../common.tsx";
 import { useFormat } from "./figures.tsx";
 import { RiderChips, RiderPart } from "./rider-results.tsx";
-import { RockChips, RockPart } from "./rock-results.tsx";
+import { GameChips, GamePart } from "./game-results.tsx";
+import { rockView } from "./rock-results.tsx";
+import { signalView } from "./signal-results.tsx";
 import { StackTable, VersionChip, doneOf, useWhen } from "./shared.tsx";
+
+/** The short games, whose results are built from the same parts. */
+const PARTS: Record<Exclude<ChallengeGameId, "rider-on-a-storm">, (p: { set: ChallengeSet; all: ChallengeSet[] }) => ReactNode> = {
+  "rock-or-rocket": (p) => <GamePart view={rockView} {...p} />,
+  "signal-keeper": (p) => <GamePart view={signalView} {...p} />,
+};
 
 export function ChallengeResultsPage() {
   const t = useT();
@@ -46,9 +55,9 @@ export function ChallengeResultsPage() {
             <div className="chal-chips chal-results__chips">
               <VersionChip version={set.rules[g]?.version ?? null} />
               {set.is_draft && <Chip tone="warning">{t("challenge.draftRun")}</Chip>}
-              {g === "rider-on-a-storm" ? <RiderChips ride={doneOf(set, g)?.metrics.ride} /> : <RockChips metrics={doneOf(set, g)?.metrics} />}
+              {g === "rider-on-a-storm" ? <RiderChips ride={doneOf(set, g)?.metrics.ride} /> : <GameChips metrics={doneOf(set, g)?.metrics} />}
             </div>
-            {g === "rider-on-a-storm" ? <RiderPart set={set} all={all} first={first} /> : <RockPart set={set} all={all} />}
+            {g === "rider-on-a-storm" ? <RiderPart set={set} all={all} first={first} /> : PARTS[g]({ set, all })}
           </section>
         ))}
         <SharedMeasures set={set} games={games} />
@@ -59,7 +68,7 @@ export function ChallengeResultsPage() {
 
 const SHARED = ["reaction", "steady", "left", "right"] as const;
 /** What a game has of the measures that several games share, in milliseconds. */
-function sharedOf(set: ChallengeSet, g: ChallengeGameId): Record<(typeof SHARED)[number], number | null> | null {
+function sharedOf(set: ChallengeSet, g: ChallengeGameId): Partial<Record<(typeof SHARED)[number], number | null>> {
   const m = doneOf(set, g)?.metrics;
   if (m?.ride) {
     const s = summariseRide(m.ride);
@@ -69,18 +78,17 @@ function sharedOf(set: ChallengeSet, g: ChallengeGameId): Record<(typeof SHARED)
     const s = summariseRock(m.rock, rockSettings(set.rules[g]?.body));
     return { reaction: s.median_ms, steady: s.spread_ms, left: s.left.median_ms, right: s.right.median_ms };
   }
-  return null;
+  return {};
 }
 function SharedMeasures({ set, games }: { set: ChallengeSet; games: ChallengeGameId[] }) {
   const t = useT();
   const f = useFormat();
   const { locale } = usePrefs();
-  const parts = games.flatMap((g) => {
-    const values = sharedOf(set, g);
-    return values ? [{ g, values }] : [];
-  });
-  if (parts.length < 2) return null;
-  const show = (k: (typeof SHARED)[number], v: number | null) => (v === null ? t("challenge.tooFew") : k === "steady" ? `±${f.ms(v)}` : f.ms(v));
+  const all = games.map((g) => ({ g, values: sharedOf(set, g) }));
+  // Only what at least two of the games in this set measure, and only the games that measure any of it.
+  const rows = SHARED.filter((k) => all.filter(({ values }) => k in values).length > 1), parts = all.filter(({ values }) => rows.some((k) => k in values));
+  if (!rows.length) return null;
+  const show = (k: (typeof SHARED)[number], v: number | null | undefined) => (v === undefined ? "–" : v === null ? t("challenge.tooFew") : k === "steady" ? `±${f.ms(v)}` : f.ms(v));
   return (
     <section aria-labelledby="shared-measures">
       <Card>
@@ -90,7 +98,7 @@ function SharedMeasures({ set, games }: { set: ChallengeSet; games: ChallengeGam
         <StackTable
           caption={t("challenge.shared")}
           head={[t("challenge.measure"), ...parts.map(({ g }) => localText(CHALLENGE_ENTRIES[g].manifest.name, locale))]}
-          rows={SHARED.map((k) => ({ key: k, cells: [t(`challenge.shared.${k}` as MessageId), ...parts.map(({ values }) => show(k, values[k]))] }))}
+          rows={rows.map((k) => ({ key: k, cells: [t(`challenge.shared.${k}` as MessageId), ...parts.map(({ values }) => show(k, values[k]))] }))}
         />
         <Alert tone="info">{t("challenge.shared.hint")}</Alert>
       </Card>

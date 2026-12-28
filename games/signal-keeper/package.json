@@ -1,0 +1,25 @@
+{
+  "name": "@emb/game-signal-keeper",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Signal Keeper (ADR 0051): a Challenge Game. Stars light up one after the other; tap them in the same order. Imports only @emb/game-sdk.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./manifest": "./src/manifest.ts",
+    "./settings": "./src/settings.ts",
+    "./report": "./src/report.ts",
+    "./routes": "./src/routes.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@emb/game-sdk": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.0",
+    "vitest": "^3.2.0"
+  }
+}

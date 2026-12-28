@@ -31,6 +31,7 @@
     "@emb/game-picture-trail": "workspace:*",
     "@emb/game-rider-on-a-storm": "workspace:*",
     "@emb/game-rock-or-rocket": "workspace:*",
+    "@emb/game-signal-keeper": "workspace:*",
     "@emb/game-runtime": "workspace:*",
     "@emb/game-sdk": "workspace:*",
     "@emb/game-tunnel-rush": "workspace:*",

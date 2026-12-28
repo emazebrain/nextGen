@@ -8,7 +8,10 @@
     ".": {
       "types": "./src/index.ts"
     },
-    "./objects": "./objects/index.ts"
+    "./objects": "./objects/index.ts",
+    "./challenge": "./src/challenge.ts",
+    "./space": "./src/space.ts",
+    "./random": "./src/random.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit"

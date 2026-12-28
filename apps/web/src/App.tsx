@@ -45,6 +45,7 @@ import { ChallengeResultsPage } from "./routes/admin/challenge/results.tsx";
 import { ClinicalRulesPage } from "./routes/admin/challenge/rules.tsx";
 import { RiderSettingsPage } from "./routes/admin/challenge/rider-settings.tsx";
 import { RockSettingsPage } from "./routes/admin/challenge/rock-settings.tsx";
+import { SignalSettingsPage } from "./routes/admin/challenge/signal-settings.tsx";
 import { BillingSettingsPage, BillingStatementPage } from "./routes/admin/billing-statements.tsx";
 import { ClinicBillingPage, ClinicHomeAccountsPage, ClinicStatementPage } from "./routes/billing.tsx";
 import { AppBackground } from "./shell/AppBackground.tsx";
@@ -317,6 +318,7 @@ export const routes: RouteObject[] = [
           { path: "/admin/challenge/rules", element: <ClinicalRulesPage /> },
           { path: "/admin/challenge/rules/rider-on-a-storm", element: <RiderSettingsPage /> },
           { path: "/admin/challenge/rules/rock-or-rocket", element: <RockSettingsPage /> },
+          { path: "/admin/challenge/rules/signal-keeper", element: <SignalSettingsPage /> },
           { path: "/admin/challenge/sets/:id", element: <ChallengeResultsPage /> },
           { path: "/admin/billing", element: <BillingOverviewPage /> },
           { path: "/admin/billing/clinics/:id", element: <BillingClinicPage /> },

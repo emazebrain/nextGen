@@ -4,6 +4,8 @@ import * as rider from "@emb/game-rider-on-a-storm/manifest";
 import { riderSettings, sessionSeconds } from "@emb/game-rider-on-a-storm/settings";
 import * as rock from "@emb/game-rock-or-rocket/manifest";
 import { gameFacts, rockSettings } from "@emb/game-rock-or-rocket/settings";
+import * as signal from "@emb/game-signal-keeper/manifest";
+import { MAX_GAME_S as SIGNAL_S, signalSettings } from "@emb/game-signal-keeper/settings";
 import type { GameEntry } from "../games/registry.ts";
 
 export interface ChallengeEntry extends GameEntry {
@@ -37,5 +39,14 @@ export const CHALLENGE_ENTRIES: Record<ChallengeGameId, ChallengeEntry> = {
     eyes: false,
     about: true,
     words: "rock",
+  },
+  "signal-keeper": {
+    manifest: signal.manifest,
+    loadFrame: () => import("@emb/game-runtime/frames/signal-keeper.js?raw").then((m) => m.default),
+    seconds: () => SIGNAL_S,
+    launch: (x, calm) => ({ duration_s: SIGNAL_S, [signal.SETTINGS_PARAM]: signalSettings(x), [signal.CALM_PARAM]: calm }),
+    eyes: false,
+    about: true,
+    words: "signal",
   },
 };

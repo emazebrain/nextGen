@@ -2,6 +2,7 @@
  * Which object appears where and when (ADR 0050). Pure, and drawn from one fixed seed: with the same settings the
  * order is the same for every player and every visit, so two visits differ because of the player.
  */
+import { seeded, shuffle } from "@emb/game-sdk/random";
 import { EVERY_SPREAD_S, LEAD_S, WARM_UP_N, type RockSettings } from "./settings.ts";
 
 export type Kind = "rock" | "rocket";
@@ -20,24 +21,6 @@ export interface Planned {
   shown: number;
   /** 0 = warm-up (or practice), else the block's number. */
   block: number;
-}
-
-function seeded(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-function shuffle<T>(a: T[], rnd: () => number): T[] {
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(rnd() * (i + 1));
-    [a[i], a[j]] = [a[j]!, a[i]!];
-  }
-  return a;
 }
 
 /** Fewest and most rocks between two rockets: 2 to 8 in the plan's mix A, 1 to 6 in mix B. */

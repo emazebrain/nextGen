@@ -138,7 +138,7 @@ function madeUp(ms: number, rockets: number, missed: number) {
   return { v: 1, objects, practice: { tries: 2, passed: true }, input: "touch", interruptions: 0, calm: false, screen: { width: 1180, height: 820, direction: "landscape" }, frames: { drawn: 14_000, slow: 20, longest_ms: 40 } };
 }
 
-test("Rock or Rocket alone in a draft: settings, a whole game, and its results", async ({ page }) => {
+test("the short games, each alone in a draft: settings, a whole game, and their results", async ({ page }) => {
   await enrol(page, "liat@synthetic.test");
   await page.goto("/admin/challenge/rules/rock-or-rocket");
   await expect(page.getByText("4:00 minutes in all")).toBeVisible();
@@ -194,5 +194,32 @@ test("Rock or Rocket alone in a draft: settings, a whole game, and its results",
   await expect(page.locator("html[dir=rtl] .chal-figures").first()).toBeVisible();
   await fits(page, "rock or rocket results, in Hebrew");
   await page.screenshot({ path: "test-results/screens/98-rock-results-he.png", fullPage: true });
+
+  // Signal Keeper: its settings, the game up to the first tap, and results full of made-up numbers.
+  await page.evaluate(() => localStorage.setItem("emb.locale", "en"));
+  await page.goto("/admin/challenge/rules/signal-keeper");
+  await expect(page.getByText("14 tries, at most 4:00 minutes")).toBeVisible();
+  await axe(page, "signal keeper settings");
+  await fits(page, "signal keeper settings");
+  expect((await page.request.put("/v1/admin/challenge/rules/set", { data: { body: { games: [{ id: "signal-keeper", included: true }], repeat_warning_months: 3 } }, headers })).status()).toBe(200);
+  const begin = async () => {
+    set = uuidv7();
+    expect((await page.request.post("/v1/admin/challenge/sets", { data: { id: set, demo_patient: 3, use_draft: true }, headers })).ok()).toBe(true);
+  };
+  await begin();
+  const { objects: _none, ...played } = madeUp(400, 0, 0);
+  const tries = [3, 3, 4, 4, 5, 5, 4, 5, 4, 5, 4, 5, 4, 5].map((n, i) => ({ route: [2, 5, 8, 0, 6].slice(0, n), lit: [], asked: 1, taps: [], strays: 0, answer: i % 2 ? "wrong_order" : "right" }));
+  expect((await page.request.post("/v1/admin/challenge/results", { data: { session_id: uuidv7(), set_id: set, game_id: "signal-keeper", game_version: "1.0.0", status: "completed", metrics: { signal: { ...played, tries }, about: { hand: "right", experience: "often", device: "ipad" } } }, headers })).ok()).toBe(true);
+  await page.goto(`/admin/challenge/sets/${set}`);
+  await expect(page.getByRole("row", { name: "Tries right 7 of 14" })).toBeVisible();
+  await axe(page, "signal keeper results");
+  await fits(page, "signal keeper results");
+  await page.screenshot({ path: "test-results/screens/99-signal-results.png", fullPage: true });
+  await begin();
+  await page.goto(`/admin/challenge/play/${set}?hand=right&games=often`);
+  await game.getByRole("button", { name: "Play" }).click();
+  await expect(game.getByText("Watch", { exact: true })).toBeVisible();
+  await expect(game.getByText("Your turn")).toBeVisible({ timeout: 20_000 });
+  await shot(page, "99-signal-game");
   for (const subject of ["rock-or-rocket", "set"]) await page.request.delete(`/v1/admin/challenge/rules/${subject}`, { headers });
 });

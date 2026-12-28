@@ -2,6 +2,7 @@
  * What a game of Rock or Rocket leaves behind and the measures worked out from it (ADR 0050). Pure. The game sends the
  * record; the results screen shows the summary. Left and right are sides of the screen, never of the brain.
  */
+import type { Played } from "@emb/game-sdk/challenge";
 import { sideOf, type Kind, type Place } from "./order.ts";
 import type { RockSettings } from "./settings.ts";
 
@@ -26,18 +27,9 @@ export interface ObjectRecord {
   /** A pause interrupted it. */
   cut?: true;
 }
-export type InputWay = "touch" | "mouse" | "pen" | "keyboard" | "controller" | "mixed";
-export interface RockRecord {
+export interface RockRecord extends Played {
   v: 1;
   objects: ObjectRecord[];
-  practice: { tries: number; passed: boolean };
-  input: InputWay | null;
-  interruptions: number;
-  /** Less background movement. */
-  calm: boolean;
-  screen: { width: number; height: number; direction: "landscape" | "portrait" | "changed" };
-  /** Pictures drawn, how many came late (more than 25 ms after the one before), and the longest wait. */
-  frames: { drawn: number; slow: number; longest_ms: number };
 }
 
 /**

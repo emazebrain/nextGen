@@ -4,8 +4,9 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider, createMemoryRouter } from "react-router";
-import { STARTING_RULES, withAllGames, type SetRules } from "@emb/challenge";
+import { CHALLENGE_GAMES, STARTING_RULES, withAllGames, type SetRules } from "@emb/challenge";
 import { gameOrder } from "@emb/game-rock-or-rocket/order";
+import type { SignalRecord } from "@emb/game-signal-keeper/report";
 import type { ObjectRecord, RockRecord } from "@emb/game-rock-or-rocket/report";
 import { DEFAULT_SETTINGS } from "@emb/game-rock-or-rocket/settings";
 import type { RideRecord } from "@emb/game-rider-on-a-storm/report";
@@ -15,11 +16,11 @@ import { deviceKind, type About } from "../src/challenge/about.ts";
 import type { EyeSummary } from "../src/challenge/eye/analysis.ts";
 import { PrefsProvider } from "../src/i18n/index.tsx";
 
-const RIDER = "rider-on-a-storm", ROCK = "rock-or-rocket";
+const RIDER = "rider-on-a-storm", ROCK = "rock-or-rocket", SIGNAL = "signal-keeper";
 const body = (s: keyof typeof STARTING_RULES) => STARTING_RULES[s] as unknown as Record<string, unknown>;
 const subject = (s: SubjectRules["subject"], over: Partial<SubjectRules> = {}): SubjectRules => ({ subject: s, current: { body: body(s), version: null }, draft: null, ...over });
 const rules = (over: Partial<ClinicalRules> = {}, rider: Partial<SubjectRules> = {}): ClinicalRules => ({
-  subjects: [subject("set"), subject("results"), subject(RIDER, rider), subject(ROCK)], lead: null, can_approve: false,
+  subjects: [subject("set"), subject("results"), subject(RIDER, rider), subject(ROCK), subject(SIGNAL)], lead: null, can_approve: false,
   admins: [{ id: "u1", name: "Ada Admin", me: true }, { id: "u2", name: "Omri Lead", me: false }], price_cents: 200, ...over,
 });
 const obstacle = (part: "left" | "right" | "straight", outcome: "avoided" | "hit", sprint: number): RideRecord["obstacles"][number] => ({ type: "meteor", side: "left", part, sprint, outcome, reaction_ms: 500, in_the_way: true, kph: 20, at_s: 10 });
@@ -255,8 +256,8 @@ describe("Rock or Rocket", () => {
     await userEvent.click(box);
     expect(screen.getByText(/2 games × \$2.00 = \$4.00/)).toBeInTheDocument();
     await userEvent.click(screen.getAllByRole("button", { name: "Save draft" })[0]!);
-    await waitFor(() => expect(calls.find((c) => c.method === "PUT")?.body.body.games).toEqual([{ id: RIDER, included: true }, { id: ROCK, included: true }]));
-    expect(withAllGames(older as SetRules).games).toHaveLength(2);
+    await waitFor(() => expect(calls.find((c) => c.method === "PUT")?.body.body.games).toEqual([{ id: RIDER, included: true }, { id: ROCK, included: true }, { id: SIGNAL, included: false }]));
+    expect(withAllGames(older as SetRules).games).toHaveLength(CHALLENGE_GAMES.length);
   });
 
   it("asks for the hand and the experience before the start", async () => {
@@ -331,5 +332,49 @@ describe("Rock or Rocket", () => {
     expect(deviceKind({ userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", maxTouchPoints: 5 })).toBe("ipad");
     expect(deviceKind({ userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", maxTouchPoints: 0 })).toBe("mac");
     expect(deviceKind({ userAgent: "Mozilla/5.0 (Linux; Android 14; SM-X710)", maxTouchPoints: 5 })).toBe("android_tablet");
+  });
+});
+
+describe("Signal Keeper", () => {
+  /** A made-up game from a line such as "3+ 4+ 5- 5-": the length of each route and whether it was right. */
+  const signal = (line: string, over: Partial<SignalRecord> = {}): SignalRecord => ({
+    v: 1,
+    tries: line.split(" ").map((x) => ({ route: Array.from({ length: Number(x[0]) }, (_, i) => i), lit: [], asked: 0, taps: [], strays: 0, answer: x[1] === "+" ? "right" : x[1] === "*" ? "wrong_star" : "wrong_order" })),
+    practice: { tries: 1, passed: true }, input: "touch", interruptions: 0, calm: false, screen: { width: 1180, height: 820, direction: "landscape" }, frames: { drawn: 1000, slow: 0, longest_ms: 17 }, ...over,
+  });
+  const game = (id: string, at: string, r: SignalRecord): ChallengeSet => {
+    const base = set(id, at);
+    return { ...base, games: [SIGNAL], rules: { ...base.rules, [SIGNAL]: { version: 1, body: { ...STARTING_RULES[SIGNAL] } } }, results: [{ id: `k-${id}`, game_id: SIGNAL, game_version: "1.0.0", status: "completed", recorded_at: at, metrics: { signal: r, about: { hand: "right", experience: "often", device: "ipad" } }, eye: null }] };
+  };
+  const show = (now: ChallengeSet, all: ChallengeSet[] = []) => {
+    serve({ [`GET /sets/${now.id}`]: { set: now, current_results_rules: STARTING_RULES.results }, "GET /sets": { sets: [now, ...all] } });
+    at(`/admin/challenge/sets/${now.id}`);
+  };
+  const cell = (row: RegExp) => within(screen.getByRole("row", { name: row })).getAllByRole("cell").map((c) => c.textContent);
+  const LAST = "3+ 4+ 5+ 6- 6- 5- 5+ 6- 6* 5+ 6- 6- 5- 5+";
+
+  it("shows the length that is right half of the time beside the earlier game, with every length played", async () => {
+    show(game("now", "2026-12-28T10:00:00Z", signal(LAST)), [game("old", "2026-09-01T10:00:00Z", signal("3+ 4+ 5- 5- 4+ 5- 5- 4+ 5- 5* 4+ 5- 5- 4+"))]);
+    expect(await screen.findByText(/A change of 1 star between visits can be normal/)).toBeInTheDocument();
+    expect(cell(/^Length right half of the time/)).toEqual(["5.2 stars", "4.5 stars"]);
+    expect(cell(/^Longest route right/)).toEqual(["5 stars", "4 stars"]);
+    expect(cell(/^Tries right/)).toEqual(["6 of 14", "6 of 14"]);
+    expect(cell(/^A star that was not/)).toEqual(["1", "1"]);
+    expect(cell(/^6 stars/)).toEqual(["0 of 6", "–"]);
+  });
+  it("shows no length with too few tries", async () => {
+    show(game("now", "2026-12-28T10:00:00Z", signal("3+ 4+ 5-")));
+    expect(await screen.findByText(/Only 3 tries were finished/)).toBeInTheDocument();
+    expect(cell(/^Length right half/)).toEqual(["Too few to tell"]);
+  });
+  it("says how many tries fit, and refuses more than fit", async () => {
+    serve({ "GET /rules": rules() });
+    at("/admin/challenge/rules/signal-keeper");
+    expect(await screen.findByText("14 tries, at most 4:00 minutes")).toBeInTheDocument();
+    const lit = screen.getByRole("spinbutton", { name: /Each star is lit/ });
+    await userEvent.clear(lit);
+    await userEvent.type(lit, "1.5");
+    expect(screen.getByText(/With 6 stars in a route only 12 tries fit in 4 minutes/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save draft" })).toBeDisabled();
   });
 });
