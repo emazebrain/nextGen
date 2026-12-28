@@ -438,7 +438,7 @@ describe("Crowded Sky", () => {
     return {
       v: 1,
       skies: p.skies.map((l) => {
-        const items = placesOf(l, true), seen = { left: 0, right: 0 };
+        const items = placesOf(l, true), seen = { left: 0, right: 0 }; // physical-ok: counts of places on each side, not CSS
         const taps = items.flatMap(([kind, x], i) => (kind === 0 && seen[x < 500 ? "left" : "right"]++ < counts[x < 500 ? "left" : "right"] ? [i] : []));
         return { items, drawn: 1, taps: [...taps, items.findIndex((i) => i[0] === 2)].map((i, k): [number, number] => [500 * k + 500, i]) };
       }),
@@ -555,7 +555,7 @@ describe("Star Route", () => {
   });
   it("shows which third of the screen the eyes were on, in a box of its own", async () => {
     const { left: _l, right: _r, parts: _p, ...seen } = eyes;
-    show({ [STAR]: { star: route(9, 3) } }, { ...seen, left: null, right: null, parts: null, search: { left: 0.41, middle: 0.35, right: 0.24, pictures: 900 } });
+    show({ [STAR]: { star: route(9, 3) } }, { ...seen, left: null, right: null, parts: null, search: { left: 0.41, middle: 0.35, right: 0.24, pictures: 900 } }); // physical-ok: shares of looks on each side, not CSS
     expect(await screen.findByRole("row", { name: "This game 41% 35% 24%" })).toBeInTheDocument();
     expect(screen.getByText("Experimental")).toBeInTheDocument();
     expect(screen.queryByText(/Eyes went towards|Eyes moved with the line/)).not.toBeInTheDocument();
