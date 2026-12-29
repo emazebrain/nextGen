@@ -3,7 +3,7 @@
  * drawn face in front of the camera, and reads the results. No person is filmed; the patient is invented.
  */
 import { readFileSync } from "node:fs";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { gameOrder } from "@emb/game-rock-or-rocket/order";
 import { DEFAULT_SETTINGS } from "@emb/game-rock-or-rocket/settings";
 import { uuidv7 } from "../src/lib/ids.ts";
@@ -31,9 +31,23 @@ function drawnCamera() {
 /** A 30-second ride: a line to follow, a short ride without counting and one counting sprint. */
 const SHORT = { game_s: 30, line_s: 5, obstacles_n: 4, free_ride_s: 5, sprint_s: 15, pit_s: 5, extra_sprint: false, sprints: [{ object: "rocket.red", distractors: ["satellite.gold"], objects: [1, 1, 1, 0], decoys: [1, 0, 0, 1] }] };
 
-test("settings, a ride with the camera, and its results", async ({ page }) => {
+async function useDrawnCamera(page: Page) {
   await page.addInitScript({ content: `${readFileSync(new URL("./fixtures/drawn-face.js", import.meta.url), "utf8")}\nwindow.drawFace = drawFace;` });
   await page.addInitScript(drawnCamera);
+}
+/** From "Start the dot" to the game. A slow machine reads too few pictures for the dot check. The app then says so and offers the game without it. */
+async function followTheDot(page: Page) {
+  await page.getByRole("button", { name: "Start the dot" }).click();
+  const anyway = page.getByRole("button", { name: "Play anyway" });
+  await expect(page.locator("iframe.gameframe").or(anyway)).toBeVisible({ timeout: 60_000 });
+  if (await anyway.isVisible()) {
+    await expect(page.getByText(/too few camera pictures/)).toBeVisible();
+    await anyway.click();
+  }
+}
+
+test("settings, a ride with the camera, and its results", async ({ page }) => {
+  await useDrawnCamera(page);
   const outside: string[] = [];
   page.on("request", (r) => {
     if (/^https?:/.test(r.url()) && new URL(r.url()).hostname !== "localhost") outside.push(r.url());
@@ -88,15 +102,8 @@ test("settings, a ride with the camera, and its results", async ({ page }) => {
   await expect(page.getByText("Both eyes were found.")).toBeVisible({ timeout: 90_000 });
   await axe(page, "camera check");
   await shot(page, "91-camera-check");
-  await page.getByRole("button", { name: "Start the dot" }).click();
+  await followTheDot(page);
   const game = page.frameLocator("iframe.gameframe");
-  // A slow machine reads too few pictures for the dot check. The app then says so and offers the ride without it.
-  const anyway = page.getByRole("button", { name: "Play anyway" });
-  await expect(page.locator("iframe.gameframe").or(anyway)).toBeVisible({ timeout: 60_000 });
-  if (await anyway.isVisible()) {
-    await expect(page.getByText(/too few camera pictures/)).toBeVisible();
-    await anyway.click();
-  }
   await expect(game.locator("canvas")).toBeVisible({ timeout: 60_000 });
   await game.getByRole("button", { name: "Play" }).click();
   // Steering starts the clock. After practice the ride waits for the first steer again.
@@ -155,7 +162,8 @@ function madeUp(ms: number, rockets: number, missed: number) {
   return { v: 1, objects, practice: { tries: 2, passed: true }, input: "touch", interruptions: 0, calm: false, screen: { width: 1180, height: 820, direction: "landscape" }, frames: { drawn: 14_000, slow: 20, longest_ms: 40 } };
 }
 
-test("Rock or Rocket tried alone: settings, a whole game, and its results", async ({ page }) => {
+test("Rock or Rocket tried alone: settings, a whole game with the camera, and its results", async ({ page }) => {
+  await useDrawnCamera(page);
   await enrol(page, "liat@synthetic.test");
   await page.goto("/admin/challenge/rules/rock-or-rocket");
   await expect(page.getByText("3:52 minutes in all")).toBeVisible();
@@ -171,11 +179,14 @@ test("Rock or Rocket tried alone: settings, a whole game, and its results", asyn
   await expect(page.getByText("1:14 minutes")).toBeVisible();
   await page.getByRole("combobox", { name: "Hand used" }).selectOption("right");
   await page.getByRole("combobox", { name: "Video game experience" }).selectOption("sometimes");
+  await page.getByRole("checkbox", { name: /Measure eye movement/ }).check();
   await axe(page, "start of a set");
   await fits(page, "start of a set");
   await shot(page, "94-start");
   // The game is not in the set: its own button starts it alone.
   await page.getByRole("button", { name: "Try this game: Rock or Rocket" }).click();
+  await expect(page.getByText("Both eyes were found.")).toBeVisible({ timeout: 90_000 });
+  await followTheDot(page);
   const game = page.frameLocator("iframe.gameframe");
   await expect(game.locator("canvas").first()).toBeVisible({ timeout: 60_000 });
   await shot(page, "95-rock-instructions");
@@ -193,6 +204,15 @@ test("Rock or Rocket tried alone: settings, a whole game, and its results", asyn
   await expect(page.getByText("Pressed by keyboard")).toBeVisible();
   // A slow machine draws some objects late. Those are left out, which can leave too few to tell.
   await expect(page.getByRole("row", { name: /^Rocks missed (\d|Too few)/ })).toBeVisible();
+
+  // The eyes: only facing the screen, and what was on the screen when is not saved.
+  await expect(page.getByRole("heading", { name: /Eye movement/ })).toBeVisible();
+  await expect(page.getByText(/only how much of the time the player faced the screen/)).toBeVisible();
+  const { sets } = await (await page.request.get("/v1/admin/challenge/sets")).json();
+  const played = sets.flatMap((x: { results: Array<{ game_id: string }> }) => x.results).find((x: { game_id: string }) => x.game_id === "rock-or-rocket");
+  expect(played.eye).toMatchObject({ left: null, right: null, parts: null });
+  expect(played.metrics).not.toHaveProperty("screen");
+  await page.screenshot({ path: "test-results/screens/97-rock-eyes.png", fullPage: true });
 
   // Two whole games with made-up presses, to see the results full of numbers beside an earlier game.
   expect((await page.request.put("/v1/admin/challenge/rules/rock-or-rocket", { data: { body: DEFAULT_SETTINGS }, headers })).status()).toBe(200);

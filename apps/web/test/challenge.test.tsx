@@ -114,7 +114,8 @@ describe("starting a ride", () => {
     const router = at("/admin/challenge");
     expect(await screen.findAllByRole("button", { name: /^Try this game: / })).toHaveLength(CHALLENGE_GAMES.length);
     await userEvent.click(screen.getByRole("checkbox", { name: /Measure eye movement/ }));
-    expect(screen.getAllByText("No eye measuring")).toHaveLength(1); // Rock or Rocket
+    // Rock or Rocket and Switch Station: all that matters is near the middle.
+    expect(screen.getAllByText("Camera: only facing the screen")).toHaveLength(2);
     await userEvent.click(screen.getByRole("button", { name: "Try this game: Star Route" }));
     expect(screen.getAllByText("Choose one before the start.")).toHaveLength(2);
     expect(screen.getByRole("combobox", { name: /Hand used/ })).toHaveFocus();
@@ -305,7 +306,6 @@ describe("Rock or Rocket", () => {
     r.subjects[0] = subject("set", { current: { body: { games: [{ id: ROCK, included: true }], repeat_warning_months: 3 }, version: 1 } });
     serve({ "GET /rules": r, "GET /sets": { sets: [] } });
     const router = at("/admin/challenge");
-    // The camera choice does nothing for this game: it is never sent along.
     await userEvent.click(await screen.findByRole("checkbox", { name: /Measure eye movement/ }));
     await userEvent.click(screen.getByRole("button", { name: "Start playing" }));
     expect(screen.getAllByText("Choose one before the start.")).toHaveLength(2);
@@ -313,7 +313,18 @@ describe("Rock or Rocket", () => {
     await userEvent.selectOptions(screen.getByRole("combobox", { name: /Hand used/ }), "left");
     await userEvent.selectOptions(screen.getByRole("combobox", { name: /Video game experience/ }), "never");
     await userEvent.click(screen.getByRole("button", { name: "Start playing" }));
-    await waitFor(() => expect(router.state.location.search).toBe("?hand=left&games=never"));
+    await waitFor(() => expect(router.state.location.search).toBe("?eyes=1&hand=left&games=never"));
+  });
+
+  it("shows how much of the time the player faced the screen, and says that nothing else is measured", async () => {
+    const now = game("now", "2026-12-28T10:00:00Z", rock(420, 11, 6));
+    now.results[0]!.eye = { ...eyes, left: null, right: null };
+    show(now);
+    expect(await screen.findByRole("heading", { name: /Eye movement/ })).toBeInTheDocument();
+    expect(cell(/^Time facing the screen/)).toEqual(["93%"]);
+    expect(screen.getByText(/only how much of the time the player faced the screen, not where the eyes went/)).toBeInTheDocument();
+    expect(screen.queryByText(/Eyes went towards/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Do not use these numbers for decisions/)).toBeInTheDocument();
   });
 
   it("shows how long the game gets while typing, and refuses more than 4 minutes or too few rockets", async () => {

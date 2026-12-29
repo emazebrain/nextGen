@@ -5,6 +5,7 @@
  */
 import type { GameDefinition } from "@emb/game-sdk";
 import { ChallengeGame, type Press } from "@emb/game-sdk/challenge";
+import type { EyeLog } from "@emb/game-sdk/eyes";
 import { Run, type RunEvent } from "./engine.ts";
 import { CALM_PARAM, manifest, SETTINGS_PARAM } from "./manifest.ts";
 import { gameOrder, mainEnds, practiceOrder, type Kind } from "./order.ts";
@@ -18,6 +19,8 @@ export { manifest };
 export interface RockMetrics extends Record<string, number | string | object> {
   rock: RockRecord;
   summary: RockSummary;
+  /** When the game was on, and nothing else: its objects are too near the middle to tell where the eyes go (ADR 0062). */
+  screen: EyeLog;
 }
 
 class RockOrRocket extends ChallengeGame {
@@ -94,7 +97,7 @@ class RockOrRocket extends ChallengeGame {
     this.ended = true;
     this.say("");
     const rock = this.record();
-    return { rock, summary: summarise(rock, this.settings) };
+    return { rock, summary: summarise(rock, this.settings), screen: this.eyes.log };
   }
   private record(): RockRecord {
     return { v: 1, objects: this.mode === "main" ? this.run.records : [], ...this.played() };
