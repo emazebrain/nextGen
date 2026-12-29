@@ -30,18 +30,19 @@ const WHOLE: ReadonlySet<string> = new Set(["tries", "start_n", "least_tries"]);
 export const SHORTEST = 2;
 export const LONGEST = 9;
 export const MAX_GAME_S = 240;
+/** Someone slower than a second a tap still has this long to finish the last route (ADR 0058). */
+export const LAST_ROUTE_S = 5;
 /** The stars are dim for this long before the first one lights up. */
 export const DIM_S = 1.5;
 /** Between the last tap and the next route. */
 export const REST_S = 1.2;
-export const ENDING_S = 5;
 /** What a tap is reckoned to take when the game looks whether another try still fits. Nobody has to be this fast. */
 export const TAP_S = 1;
 
 /** How long one try takes with a route of `n` stars, at a second a tap. */
 export const trySeconds = (s: SignalSettings, n: number) => DIM_S + n * (s.lit_s + s.gap_s) + n * TAP_S + REST_S;
 /** How many tries fit in the game when every route has `n` stars. */
-export const triesThatFit = (s: SignalSettings, n: number) => Math.floor((MAX_GAME_S - ENDING_S) / trySeconds(s, n) + 1e-9);
+export const triesThatFit = (s: SignalSettings, n: number) => Math.floor((MAX_GAME_S - LAST_ROUTE_S) / trySeconds(s, n) + 1e-9);
 
 export type ProblemCode = "out_of_range" | "not_a_choice" | "too_long" | "least_above_tries";
 export interface Issue {

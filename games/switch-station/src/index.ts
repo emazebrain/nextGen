@@ -55,7 +55,7 @@ class SwitchStation extends ChallengeGame {
     if (now.type === "over") {
       if (this.mode === "practice") return this.practiceOver();
       this.report();
-      return this.beginEnding(this.ctx.t("done"));
+      return this.gameOver();
     }
     this.look = { rule: now.type === "intro" && now.part === 3 ? null : now.rule, box: now.type === "box" && now.box ? boxOf(now.box.rule, now.box.side) : null };
     this.speak(now);
@@ -108,7 +108,7 @@ class SwitchStation extends ChallengeGame {
     return { switch: record, summary: summarise(record, this.settings), screen: this.eyes.log };
   }
   private record(): SwitchRecord {
-    return { v: 1, boxes: this.run && (this.mode === "main" || this.mode === "ending") ? this.run.records : [], ...this.played() };
+    return { v: 1, boxes: this.run && this.mode === "main" ? this.run.records : [], ...this.played() };
   }
 
   /** The player's last screen. Nothing about mistakes. */

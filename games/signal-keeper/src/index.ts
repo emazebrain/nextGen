@@ -11,7 +11,7 @@ import { CALM_PARAM, manifest, SETTINGS_PARAM } from "./manifest.ts";
 import { finished, nextLength, summarise, type SignalRecord, type SignalSummary, type TryRecord } from "./report.ts";
 import { practiceRoutes, ROUTES_PER_LENGTH, routesOf, starAt } from "./routes.ts";
 import { SignalScene } from "./scene.ts";
-import { ENDING_S, MAX_GAME_S, signalSettings, trySeconds, type SignalSettings } from "./settings.ts";
+import { LAST_ROUTE_S, MAX_GAME_S, signalSettings, trySeconds, type SignalSettings } from "./settings.ts";
 import { strings } from "./strings.ts";
 
 export { manifest };
@@ -31,8 +31,6 @@ class SignalKeeper extends ChallengeGame {
   private current: Try | null = null;
   private phase: Phase | null = null;
   private lit: number | null = null;
-  private endingFrom = 0;
-  private home = 0;
 
   protected setup(): void {
     this.settings = signalSettings(this.ctx.params[SETTINGS_PARAM]);
@@ -62,10 +60,9 @@ class SignalKeeper extends ChallengeGame {
       return this.show(practiceRoutes(this.round)[done.length]!, t);
     }
     const length = nextLength(done, this.settings.start_n);
-    if (done.length >= this.settings.tries || t / 1000 + trySeconds(this.settings, length) + ENDING_S > MAX_GAME_S) {
+    if (done.length >= this.settings.tries || t / 1000 + trySeconds(this.settings, length) + LAST_ROUTE_S > MAX_GAME_S) {
       this.current = null;
-      this.endingFrom = t;
-      return this.beginEnding(this.ctx.t("home"));
+      return this.gameOver();
     }
     const used = this.tries.filter((x) => x.route.length === length).length;
     this.show(routesOf(length)[used % ROUTES_PER_LENGTH]!, t);
@@ -78,11 +75,6 @@ class SignalKeeper extends ChallengeGame {
 
   protected update(t: number): void {
     this.lit = null;
-    if (this.mode === "ending") {
-      this.home = Math.min(1, (t - this.endingFrom) / (ENDING_S * 1000));
-      if (this.home >= 1) this.ctx.session.contentExhausted("trial_cap");
-      return;
-    }
     if (!this.current || (this.mode !== "practice" && this.mode !== "main")) return;
     const { phase, star } = this.current.update(t);
     this.lit = star;
@@ -103,7 +95,7 @@ class SignalKeeper extends ChallengeGame {
 
   protected draw(ms: number): void {
     const r = this.current?.record;
-    this.scene.draw(ms, { lit: this.lit, mark: !!r && this.phase === "dim", asked: r && this.phase === "repeat" ? { of: r.route.length, done: r.taps.length } : null, home: this.home });
+    this.scene.draw(ms, { lit: this.lit, mark: !!r && this.phase === "dim", asked: r && this.phase === "repeat" ? { of: r.route.length, done: r.taps.length } : null, home: this.ended });
   }
 
   protected override seen(): Seen | null {
@@ -137,7 +129,7 @@ class SignalKeeper extends ChallengeGame {
     return { signal, summary: summarise(signal, this.settings), screen: this.eyes.log };
   }
   private record(): SignalRecord {
-    return { v: 1, tries: this.mode === "main" || this.mode === "ending" ? this.tries : [], ...this.played() };
+    return { v: 1, tries: this.mode === "main" ? this.tries : [], ...this.played() };
   }
 
   /** The player's last screen. Nothing about mistakes. */

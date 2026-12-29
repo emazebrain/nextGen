@@ -39,7 +39,6 @@ function Facts({ s }: { s: RockSettings }) {
         rows={[
           { key: "warm", from: 0, to: f.warm_up_s, label: t("rock.row", { part: "warm", n: 0 }) },
           ...Array.from({ length: s.blocks }, (_, i) => ({ key: `block${i}`, from: block(i), to: block(i + 1), label: t("rock.row", { part: "block", n: i + 1 }) })),
-          { key: "end", from: block(s.blocks), to: f.total_s, label: t("rock.row", { part: "end", n: 0 }) },
         ]}
       />
     </>

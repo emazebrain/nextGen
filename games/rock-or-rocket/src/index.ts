@@ -58,7 +58,7 @@ class RockOrRocket extends ChallengeGame {
     if (t < this.runEnds) return;
     if (this.mode === "practice") return this.practiceOver();
     this.report();
-    this.beginEnding(this.ctx.t("safe"));
+    this.gameOver();
   }
   protected draw(ms: number): void {
     this.scene.draw(ms);
@@ -97,7 +97,7 @@ class RockOrRocket extends ChallengeGame {
     return { rock, summary: summarise(rock, this.settings) };
   }
   private record(): RockRecord {
-    return { v: 1, objects: this.mode === "main" || this.mode === "ending" ? this.run.records : [], ...this.played() };
+    return { v: 1, objects: this.mode === "main" ? this.run.records : [], ...this.played() };
   }
 
   /** The player's last screen: how many rocks they broke and a kind word. Nothing about mistakes. */

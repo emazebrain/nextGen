@@ -34,7 +34,7 @@ export interface Press {
   x: number;
   y: number;
 }
-type Mode = "waiting" | "practice" | "between" | "ready" | "main" | "ending";
+type Mode = "waiting" | "practice" | "between" | "ready" | "main";
 
 export abstract class ChallengeGame implements GameModule {
   protected ctx!: InitContext;
@@ -132,10 +132,9 @@ export abstract class ChallengeGame implements GameModule {
     this.say(this.ctx.t("begin"));
   }
 
-  /** The rest of the time belongs to the last picture and a kind word. */
-  protected beginEnding(text: string): void {
-    this.mode = "ending";
-    this.say(text);
+  /** The game calls this when its last part is over: it ends right away, and the last card follows (ADR 0058). */
+  protected gameOver(): void {
+    this.ctx.session.contentExhausted("trial_cap");
   }
 
   private setClock(play: number) {
@@ -159,7 +158,7 @@ export abstract class ChallengeGame implements GameModule {
     this.paused = false;
     this.lastFrame = 0;
     if (this.mode === "main") this.interruptions += 1;
-    this.setClock(this.mode === "main" || this.mode === "ending" ? this.ctx.session.state.activeMs : this.base.play);
+    this.setClock(this.mode === "main" ? this.ctx.session.state.activeMs : this.base.play);
   }
 
   protected played(): Played {
@@ -198,7 +197,8 @@ export abstract class ChallengeGame implements GameModule {
     this.update(this.at(now));
     this.showTime();
     this.draw(Math.min(ms, 100));
-    if (this.mode === "main") this.eyes.add(now, this.seen());
+    // The picture that ended the game is drawn, so nothing stays behind the last card, but it was not played.
+    if (this.mode === "main" && !this.ended) this.eyes.add(now, this.seen());
   };
 
   private onPress(way: Press["way"], browser: number, x: number, y: number) {
@@ -278,7 +278,7 @@ export abstract class ChallengeGame implements GameModule {
   }
 
   private showTime() {
-    const ms = this.mode === "main" || this.mode === "ending" ? this.ctx.session.state.activeMs : 0;
+    const ms = this.mode === "main" ? this.ctx.session.state.activeMs : 0;
     const left = Math.max(0, Math.ceil(this.totalSeconds() - ms / 1000)), time = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
     if (this.el.time.textContent === time) return;
     this.el.time.textContent = time;

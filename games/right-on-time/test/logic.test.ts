@@ -46,7 +46,7 @@ describe("the gates", () => {
     expect([Math.min(...between), Math.max(...between)]).toEqual([1, 6]);
     expect(gates.every((g, i) => g.due - g.tell === 700 && (!i || g.due - gates[i - 1]!.due === 1500))).toBe(true);
     expect(gamePlan(S)).toEqual(gamePlan({ ...S }));
-    expect([gameFacts(S).total_s, gamePlan(S).ends]).toEqual([240, 235_000]);
+    expect([gameFacts(S).total_s, gamePlan(S).ends]).toEqual([235, 235_000]);
   });
   it("find an order for every accepted share", () => {
     for (let gates_n = LIMITS.gates_n[0]; gates_n <= LIMITS.gates_n[1]; gates_n += 4)
@@ -130,7 +130,7 @@ describe("the settings", () => {
     expect(codes({ gates_n: 118 })).toEqual(["gates_n:not_by_four"]);
     expect(codes({ gates_n: 100, every_s: 1.3, tell_s: 1 })).toEqual(["tell_s:too_close"]);
     expect(codes({ gates_n: 100, every_s: 1.3, tell_s: 0.9 })).toEqual([]);
-    expect(checkSettings({ ...S, line_s: 60 }).errors).toEqual([{ code: "game_too_long", field: "game", n: 15 }]);
+    expect(checkSettings({ ...S, line_s: 60 }).errors).toEqual([{ code: "game_too_long", field: "game", n: 10 }]);
     expect(codes({ line_s: 5, other: 1 })).toEqual(["other:not_a_choice", "line_s:out_of_range"]);
     expect(checkSettings([]).errors[0]!.code).toBe("not_a_choice");
   });

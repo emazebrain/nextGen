@@ -63,8 +63,8 @@ describe("the skies", () => {
       });
     }
   });
-  it("lasts 3:25 with 96 targets and 15 changes, and is always the same", () => {
-    expect(gameFacts(S)).toEqual({ total_s: 205, skies_s: 99, rounds_s: 90, targets: 96, changes: 15 });
+  it("lasts 3:20 with 96 targets and 15 changes, and is always the same", () => {
+    expect(gameFacts(S)).toEqual({ total_s: 200, skies_s: 99, rounds_s: 90, targets: 96, changes: 15 });
     expect(gamePlan(S).segments.at(-1)!.to).toBe(200_000);
     expect(gamePlan(S)).toEqual(gamePlan({ ...S }));
   });
@@ -162,7 +162,7 @@ describe("the settings", () => {
     expect(codes({ targets_n: 10 })).toEqual(["targets_n:not_by_four"]);
     expect(codes({ items_n: 32, targets_n: 20 })).toEqual(["targets_n:too_many_targets"]);
     expect(codes({ rounds_n: 31 })).toEqual(["rounds_n:not_even"]);
-    expect(checkSettings({ ...S, sky_s: 25 }).errors).toEqual([{ code: "game_too_long", field: "game", n: 25 }]);
+    expect(checkSettings({ ...S, sky_s: 25 }).errors).toEqual([{ code: "game_too_long", field: "game", n: 20 }]);
     expect(codes({ sky_n: 4.5, other: 1 })).toEqual(["other:not_a_choice", "sky_n:out_of_range"]);
     expect(checkSettings(null).errors[0]!.code).toBe("not_a_choice");
   });

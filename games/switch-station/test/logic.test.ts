@@ -34,8 +34,8 @@ describe("the order of the boxes", () => {
   it("the two rules send every box to different sides", () => {
     for (const rule of ["shape", "pattern"] as const) for (const side of ["left", "right"] as const) expect(boxOf(rule, side)).toEqual(boxOf(rule === "shape" ? "pattern" : "shape", flip(side)));
   });
-  it("lasts 3:50 with 30 changes in 60, and is always the same", () => {
-    expect(gameFacts(S)).toEqual({ total_s: 230, one_s: 30, mixed_s: 150, changes: 30 });
+  it("lasts 3:45 with 30 changes in 60, and is always the same", () => {
+    expect(gameFacts(S)).toEqual({ total_s: 225, one_s: 30, mixed_s: 150, changes: 30 });
     expect(gamePlan(S).ends).toBe(225_000);
     expect(gamePlan(S)).toEqual(gamePlan({ ...S }));
     expect(gamePlan(S).boxes[1]!.due - gamePlan(S).boxes[0]!.due).toBe(2500);
@@ -107,7 +107,7 @@ describe("the result", () => {
 describe("the settings", () => {
   it("say what is wrong", () => {
     expect(checkSettings(S)).toEqual({ errors: [], warnings: [] });
-    expect(checkSettings({ ...S, every_s: 3 }).errors).toEqual([{ code: "game_too_long", field: "game", n: 32 }]);
+    expect(checkSettings({ ...S, every_s: 3 }).errors).toEqual([{ code: "game_too_long", field: "game", n: 27 }]);
     expect(checkSettings({ ...S, mixed_n: 58, one_n: 11 }).errors.map((e) => e.code)).toEqual(["not_even", "not_by_four"]);
     expect(checkSettings({ ...S, pass_n: 9 }).errors).toEqual([{ code: "out_of_range", field: "pass_n" }]);
     expect(switchSettings({ every_s: 99 })).toEqual(S);

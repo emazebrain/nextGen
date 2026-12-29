@@ -60,7 +60,7 @@ class CrowdedSky extends ChallengeGame {
     if (now.type === "over") {
       if (this.mode === "practice") return this.practiceOver();
       this.report();
-      return this.beginEnding(this.ctx.t("done"));
+      return this.gameOver();
     }
     if (now.type === "intro") {
       this.look = { ...DARK, sign: now.part === 1 ? "both" : "striped" };
@@ -121,7 +121,7 @@ class CrowdedSky extends ChallengeGame {
     return { crowded, summary: summarise(crowded, this.settings), screen: this.eyes.log };
   }
   private record(): CrowdedRecord {
-    const run = this.mode === "main" || this.mode === "ending" ? this.run : null;
+    const run = this.mode === "main" ? this.run : null;
     return { v: 1, skies: run?.skies ?? [], rounds: run?.rounds ?? [], ...this.played() };
   }
 

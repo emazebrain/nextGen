@@ -92,7 +92,7 @@ class RightOnTime extends ChallengeGame {
     if (now.type === "over") {
       if (this.mode === "practice") return this.practiceOver();
       this.report();
-      return this.beginEnding(this.ctx.t("done"));
+      return this.gameOver();
     }
     if (now.type === "intro") return this.once(`intro${now.part}`, () => this.say(this.ctx.t(`intro.${now.part}`)));
     if (now.type === "line") return this.once("line", () => this.say(""));
@@ -156,7 +156,7 @@ class RightOnTime extends ChallengeGame {
     return { ontime, summary: summarise(ontime, this.settings), screen: this.eyes.log };
   }
   private record(): OnTimeRecord {
-    const run = this.mode === "main" || this.mode === "ending" ? this.run : null;
+    const run = this.mode === "main" ? this.run : null;
     const all = [...this.steering.values()].reduce((a, b) => a + b, 0), most = [...this.steering].sort((a, b) => b[1] - a[1])[0];
     return { v: 1, line: run?.line ?? { ship: [], line: [] }, steer: run && most ? (most[1] >= all * 0.9 ? most[0] : "mixed") : null, gates: run?.gates ?? [], ...this.played() };
   }
