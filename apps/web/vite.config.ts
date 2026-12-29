@@ -35,7 +35,7 @@ const pwa = VitePWA({
     rollupFormat: "iife",
     globPatterns: ["**/*.{js,css,html,svg,png,woff2,webmanifest}"],
     // The camera reader (ADR 0048) is large and rarely used: it is fetched when someone turns the camera on.
-    globIgnores: ["demo-videos/**", "**/*.map", "**/vision_wasm_internal*", "**/vision_bundle*"],
+    globIgnores: ["demo-videos/**", "**/*.map", "**/vision_wasm_*", "**/vision_bundle*", "**/face-worker*"],
     // A game frame is one self-contained script with its pictures inlined (games have no network, §8.3).
     // It's Left, It's Right is 5.4 MB; a frame over the limit fails the build instead of being silently left out.
     maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
@@ -45,6 +45,8 @@ const pwa = VitePWA({
 
 export default defineConfig(({ mode }) => ({
   plugins: mode === "demo" ? [react(), noUsageReports()] : [react(), noUsageReports(), pwa],
+  // The camera's worker is built on its own, with the same cut.
+  worker: { format: "es", plugins: () => [noUsageReports()] },
   // Left whole in development too, so the cut above is applied there as well.
   optimizeDeps: { exclude: ["@mediapipe/tasks-vision"] },
   server: {
