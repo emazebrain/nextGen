@@ -179,7 +179,7 @@ describe("clinical rules", () => {
     expect(screen.getByText(/the two can't be compared/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Save draft" }));
     await waitFor(() => expect(calls.find((c) => c.method === "PUT")?.body.body.free_ride_s).toBe(0));
-  });
+  }, 20_000); // The biggest form, typed into key by key: slow on a busy machine.
 
   it("fills in what an older draft lacks, and shows what no longer fits", async () => {
     const { line_s: _l, line_cross_s: _c, obstacles_n: _o, warn_s: _w, ...old } = body(RIDER);

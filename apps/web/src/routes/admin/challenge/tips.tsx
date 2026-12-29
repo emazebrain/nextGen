@@ -15,8 +15,24 @@ export interface NumberRange {
   limits: readonly [min: number, max: number, step: number];
   start: number;
 }
-/** `label` is what it explains. `range` is for a number, `start` for a tick box. */
-export function Tip({ id, label, range, start }: { id: TipId; label: string; range?: NumberRange; start?: boolean }) {
+interface TipProps {
+  id: TipId;
+  /** What it explains. */
+  label: string;
+  /** For a number. */
+  range?: NumberRange;
+  /** For a tick box: whether it starts ticked. */
+  start?: boolean;
+}
+/** The texts are only put together when the explanation opens: a page has up to a hundred of them. */
+const Explanation = ({ label, children }: { label: string; children: ReactNode }) => <InfoTip label={useT()("challenge.tip.about", { name: label })}>{children}</InfoTip>;
+
+export const Tip = (p: TipProps) => (
+  <Explanation label={p.label}>
+    <TipText {...p} />
+  </Explanation>
+);
+function TipText({ id, label, range, start }: TipProps) {
   const t = useT();
   const has = useIntl().messages;
   const more = `${id}.range` in has ? t(`${id}.range` as MessageId) : null;
@@ -25,26 +41,29 @@ export function Tip({ id, label, range, start }: { id: TipId; label: string; ran
     : start !== undefined
       ? t("challenge.tip.onOff", { start: start ? "on" : "off" })
       : null;
-  return (
-    <Explained label={label} why={t(`${id}.why` as MessageId)} range={[allowed, more].filter(Boolean).join(" ")} effect={t(`${id}.effect` as MessageId)} />
-  );
+  return <Parts label={label} why={t(`${id}.why` as MessageId)} range={[allowed, more].filter(Boolean).join(" ")} effect={t(`${id}.effect` as MessageId)} />;
 }
 
 /** A result that can be put first on the results screen: what it shows, and that ticking it never changes the game. */
-export function MeasureTip({ measure, label }: { measure: string; label: string }) {
+export const MeasureTip = ({ measure, label }: { measure: string; label: string }) => (
+  <Explanation label={label}>
+    <MeasureText measure={measure} label={label} />
+  </Explanation>
+);
+function MeasureText({ measure, label }: { measure: string; label: string }) {
   const t = useT();
-  return <Explained label={label} why={t(`challenge.tip.measure.${measure}` as MessageId)} range={t("challenge.tip.measure.range")} effect={t("challenge.tip.measure.effect")} />;
+  return <Parts label={label} why={t(`challenge.tip.measure.${measure}` as MessageId)} range={t("challenge.tip.measure.range")} effect={t("challenge.tip.measure.effect")} />;
 }
 
-function Explained({ label, why, range, effect }: { label: string; why: string; range: string; effect: string }) {
+function Parts({ label, why, range, effect }: { label: string; why: string; range: string; effect: string }) {
   const t = useT();
   return (
-    <InfoTip label={t("challenge.tip.about", { name: label })}>
+    <>
       <span className="chal-tip__title">{label}</span>
       <Part title={t("challenge.tip.why")}>{why}</Part>
       {range && <Part title={t("challenge.tip.range")}>{range}</Part>}
       <Part title={t("challenge.tip.effect")}>{effect}</Part>
-    </InfoTip>
+    </>
   );
 }
 const Part = ({ title, children }: { title: string; children: ReactNode }) => (
