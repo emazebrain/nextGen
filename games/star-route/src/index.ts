@@ -12,7 +12,7 @@ import { Run, type Now } from "./engine.ts";
 import { CALM_PARAM, manifest, SETTINGS_PARAM } from "./manifest.ts";
 import { passed, summarise, type StarRecord, type StarSummary } from "./report.ts";
 import { StarScene, type Look } from "./scene.ts";
-import { ENDING_S, MAX_GAME_S, starSettings, type StarSettings } from "./settings.ts";
+import { MAX_GAME_S, starSettings, type StarSettings } from "./settings.ts";
 import { strings } from "./strings.ts";
 
 export { manifest };
@@ -31,7 +31,6 @@ class StarRoute extends ChallengeGame {
   private run: Run | null = null;
   private now: Now | null = null;
   private said = "";
-  private endingFrom = 0;
 
   protected setup(): void {
     this.settings = starSettings(this.ctx.params[SETTINGS_PARAM]);
@@ -55,15 +54,12 @@ class StarRoute extends ChallengeGame {
 
   protected update(t: number): void {
     this.now = null;
-    // The game is over a little after the last round, also when time is left.
-    if (this.mode === "ending" && t >= this.endingFrom + ENDING_S * 1000) this.ctx.session.contentExhausted("trial_cap");
     if (!this.run || (this.mode !== "practice" && this.mode !== "main")) return;
     const now = this.run.update(t, this.scene.wide);
     if (now.type === "over") {
       if (this.mode === "practice") return this.practiceOver();
       this.report();
-      this.endingFrom = t;
-      return this.beginEnding(this.ctx.t("done"));
+      return this.gameOver();
     }
     this.now = now;
     if (now.type === "intro") this.once(`intro${now.part}`, this.ctx.t(`intro.${now.part}`));
@@ -122,7 +118,7 @@ class StarRoute extends ChallengeGame {
     return { star, summary: summarise(star, this.settings), screen: this.eyes.log };
   }
   private record(): StarRecord {
-    const run = this.mode === "main" || this.mode === "ending" ? this.run : null;
+    const run = this.mode === "main" ? this.run : null;
     return { v: 1, charts: run?.charts ?? [], rounds: run?.rounds ?? [], ...this.played() };
   }
 

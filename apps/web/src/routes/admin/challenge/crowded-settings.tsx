@@ -1,5 +1,5 @@
 /** Every setting of Crowded Sky (ADR 0053). */
-import { DEFAULT_SETTINGS, ENDING_S, LIMITS, RULE_S, START_S, checkSettings, gameFacts, type CrowdedSettings } from "@emb/game-crowded-sky/settings";
+import { DEFAULT_SETTINGS, LIMITS, RULE_S, START_S, checkSettings, gameFacts, type CrowdedSettings } from "@emb/game-crowded-sky/settings";
 import { useT } from "../../../i18n/index.tsx";
 import { clock } from "./shared.tsx";
 import { SimpleSettingsPage, Timetable, type SimpleSettings } from "./simple-settings.tsx";
@@ -8,7 +8,7 @@ function Facts({ s }: { s: CrowdedSettings }) {
   const t = useT();
   const f = gameFacts(s);
   let at = 0;
-  const rows = ([["start", START_S], ["skies", f.skies_s], ["rule", RULE_S], ["rounds", f.rounds_s], ["end", ENDING_S]] as const).map(([part, s]) => ({ key: part, from: at, to: (at += s), label: t("crowded.row", { part }) }));
+  const rows = ([["start", START_S], ["skies", f.skies_s], ["rule", RULE_S], ["rounds", f.rounds_s]] as const).map(([part, s]) => ({ key: part, from: at, to: (at += s), label: t("crowded.row", { part }) }));
   return (
     <>
       <p>

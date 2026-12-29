@@ -29,6 +29,10 @@ export interface ChallengeEntry extends GameEntry {
   words: string;
 }
 
+/** A short game ends itself after its last part (ADR 0058). Session Rules lets it run a little longer, so its own clock
+ * never cuts that part. Only Signal Keeper may reach its limit: a route waits for its answer until then. */
+const SPARE_S = 5;
+
 export const CHALLENGE_ENTRIES: Record<ChallengeGameId, ChallengeEntry> = {
   "rider-on-a-storm": {
     manifest: rider.manifest,
@@ -43,7 +47,7 @@ export const CHALLENGE_ENTRIES: Record<ChallengeGameId, ChallengeEntry> = {
     manifest: rock.manifest,
     loadFrame: () => import("@emb/game-runtime/frames/rock-or-rocket.js?raw").then((m) => m.default),
     seconds: (x) => gameFacts(rockSettings(x)).total_s,
-    launch: (x, calm) => ({ duration_s: gameFacts(rockSettings(x)).total_s, [rock.SETTINGS_PARAM]: rockSettings(x), [rock.CALM_PARAM]: calm }),
+    launch: (x, calm) => ({ duration_s: gameFacts(rockSettings(x)).total_s + SPARE_S, [rock.SETTINGS_PARAM]: rockSettings(x), [rock.CALM_PARAM]: calm }),
     // Its plan adds the camera once the tests on real devices are back (ADR 0056).
     eyes: false,
     about: true,
@@ -62,7 +66,7 @@ export const CHALLENGE_ENTRIES: Record<ChallengeGameId, ChallengeEntry> = {
     manifest: sort.manifest,
     loadFrame: () => import("@emb/game-runtime/frames/switch-station.js?raw").then((m) => m.default),
     seconds: (x) => switchFacts(switchSettings(x)).total_s,
-    launch: (x, calm) => ({ duration_s: switchFacts(switchSettings(x)).total_s, [sort.SETTINGS_PARAM]: switchSettings(x), [sort.CALM_PARAM]: calm }),
+    launch: (x, calm) => ({ duration_s: switchFacts(switchSettings(x)).total_s + SPARE_S, [sort.SETTINGS_PARAM]: switchSettings(x), [sort.CALM_PARAM]: calm }),
     eyes: true,
     about: true,
     words: "switch",
@@ -71,7 +75,7 @@ export const CHALLENGE_ENTRIES: Record<ChallengeGameId, ChallengeEntry> = {
     manifest: crowded.manifest,
     loadFrame: () => import("@emb/game-runtime/frames/crowded-sky.js?raw").then((m) => m.default),
     seconds: (x) => crowdedFacts(crowdedSettings(x)).total_s,
-    launch: (x, calm) => ({ duration_s: crowdedFacts(crowdedSettings(x)).total_s, [crowded.SETTINGS_PARAM]: crowdedSettings(x), [crowded.CALM_PARAM]: calm }),
+    launch: (x, calm) => ({ duration_s: crowdedFacts(crowdedSettings(x)).total_s + SPARE_S, [crowded.SETTINGS_PARAM]: crowdedSettings(x), [crowded.CALM_PARAM]: calm }),
     eyes: true,
     about: true,
     words: "crowded",
@@ -80,7 +84,7 @@ export const CHALLENGE_ENTRIES: Record<ChallengeGameId, ChallengeEntry> = {
     manifest: ontime.manifest,
     loadFrame: () => import("@emb/game-runtime/frames/right-on-time.js?raw").then((m) => m.default),
     seconds: (x) => onTimeFacts(onTimeSettings(x)).total_s,
-    launch: (x, calm) => ({ duration_s: onTimeFacts(onTimeSettings(x)).total_s, [ontime.SETTINGS_PARAM]: onTimeSettings(x), [ontime.CALM_PARAM]: calm }),
+    launch: (x, calm) => ({ duration_s: onTimeFacts(onTimeSettings(x)).total_s + SPARE_S, [ontime.SETTINGS_PARAM]: onTimeSettings(x), [ontime.CALM_PARAM]: calm }),
     eyes: true,
     about: true,
     words: "ontime",
@@ -89,7 +93,7 @@ export const CHALLENGE_ENTRIES: Record<ChallengeGameId, ChallengeEntry> = {
     manifest: star.manifest,
     loadFrame: () => import("@emb/game-runtime/frames/star-route.js?raw").then((m) => m.default),
     seconds: () => STAR_S,
-    launch: (x, calm) => ({ duration_s: STAR_S, [star.SETTINGS_PARAM]: starSettings(x), [star.CALM_PARAM]: calm }),
+    launch: (x, calm) => ({ duration_s: STAR_S + SPARE_S, [star.SETTINGS_PARAM]: starSettings(x), [star.CALM_PARAM]: calm }),
     eyes: true,
     about: true,
     words: "star",

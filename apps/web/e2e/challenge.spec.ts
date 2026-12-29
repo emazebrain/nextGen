@@ -141,7 +141,7 @@ function madeUp(ms: number, rockets: number, missed: number) {
 test("Rock or Rocket tried alone: settings, a whole game, and its results", async ({ page }) => {
   await enrol(page, "liat@synthetic.test");
   await page.goto("/admin/challenge/rules/rock-or-rocket");
-  await expect(page.getByText("4:00 minutes in all")).toBeVisible();
+  await expect(page.getByText("3:52 minutes in all")).toBeVisible();
   await axe(page, "rock or rocket settings");
   await fits(page, "rock or rocket settings");
   await shot(page, "94-rock-settings");
@@ -151,7 +151,7 @@ test("Rock or Rocket tried alone: settings, a whole game, and its results", asyn
 
   await page.goto("/admin/challenge");
   await page.getByRole("checkbox", { name: "Try the draft settings" }).check();
-  await expect(page.getByText("1:22 minutes")).toBeVisible();
+  await expect(page.getByText("1:14 minutes")).toBeVisible();
   await page.getByRole("combobox", { name: "Hand used" }).selectOption("right");
   await page.getByRole("combobox", { name: "Video game experience" }).selectOption("sometimes");
   await axe(page, "start of a set");
@@ -166,8 +166,8 @@ test("Rock or Rocket tried alone: settings, a whole game, and its results", asyn
   const done = page.getByRole("heading", { name: "Results: invented patient 1" }), close = game.getByRole("button", { name: "Done" });
   // The practice, the press that begins, and the game: a press now and then, whatever is on the screen.
   for (let i = 0; i < 400 && !(await done.isVisible()); i++) {
-    if (await close.isVisible().catch(() => false)) await close.click({ timeout: 1000 }).catch(() => {});
-    else await page.keyboard.press("Space");
+    // The last card is left alone: the game closes by itself and the results open.
+    if (!(await close.isVisible().catch(() => false))) await page.keyboard.press("Space");
     await page.waitForTimeout(450);
     if (i === 100) await shot(page, "96-rock-game");
   }
@@ -208,11 +208,11 @@ const SHORT_GAMES = [
     record: { signal: { tries: [3, 3, 4, 4, 5, 5, 4, 5, 4, 5, 4, 5, 4, 5].map((n, i) => ({ route: [2, 5, 8, 0, 6].slice(0, n), lit: [], asked: 1, taps: [], strays: 0, answer: i % 2 ? "wrong_order" : "right" })) } },
   },
   {
-    id: "switch-station", length: "3:50 minutes in all", rows: ["Sorted right, mixed rules 54 of 60"], says: ["Sort by shape"],
+    id: "switch-station", length: "3:45 minutes in all", rows: ["Sorted right, mixed rules 54 of 60"], says: ["Sort by shape"],
     record: { switch: { boxes: every(84, (i) => ({ part: i < 12 ? 1 : i < 24 ? 2 : 3, rule: i % 2 ? "shape" : "pattern", changed: i > 24 && i % 4 < 2, side: i % 2 ? "left" : "right", drawn: i * 2500, answer: i % 10 === 5 ? "right" : i % 2 ? "left" : "right", ms: 900 + i, extra: 0 })) } },
   },
   {
-    id: "crowded-sky", length: "3:25 minutes in all", rows: ["Targets found 60 of 96", "Right, changing sign 24 of 30"], says: ["Find as many as you can"],
+    id: "crowded-sky", length: "3:20 minutes in all", rows: ["Targets found 60 of 96", "Right, changing sign 24 of 30"], says: ["Find as many as you can"],
     record: {
       crowded: {
         skies: every(6, () => ({ items: every(48, (i) => [i % 3, i < 24 ? 250 : 750, 20 * i]), drawn: 1, taps: every(11, (i) => [500 * i + 400, i < 10 ? 3 * i : 1]) })),
@@ -221,7 +221,7 @@ const SHORT_GAMES = [
     },
   },
   {
-    id: "right-on-time", length: "4:00 minutes in all", rows: ["Closed gates pressed 6 of 30", "Distance from the line 5%"], says: ["Stay on the light trail"],
+    id: "right-on-time", length: "3:55 minutes in all", rows: ["Closed gates pressed 6 of 30", "Distance from the line 5%"], says: ["Stay on the light trail"],
     record: {
       ontime: {
         steer: "touch", line: { ship: every(420, () => 550), line: every(420, () => 500) },
@@ -230,7 +230,7 @@ const SHORT_GAMES = [
     },
   },
   {
-    id: "star-route", length: "At most 4:00 minutes", rows: ["Fuel signs marked 40 of 50", "Went back to used stars 2 times"], says: ["Mark all the fuel signs you can find"],
+    id: "star-route", length: "At most 3:55 minutes", rows: ["Fuel signs marked 40 of 50", "Went back to used stars 2 times"], says: ["Mark all the fuel signs you can find"],
     record: {
       star: {
         charts: every(5, () => ({ signs: every(40, (i) => [i % 4, 25 * i, 125]), drawn: 1, taps: every(9, (i) => [500 * i + 400, i < 8 ? 4 * i : 1]) })),

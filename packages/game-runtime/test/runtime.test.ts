@@ -218,4 +218,19 @@ describe("standard metrics", () => {
   it("gives 1–3 stars, never zero", () => {
     expect([null, 0, 0.6, 0.75, 0.9].map(stars)).toEqual([1, 1, 1, 2, 3]);
   });
+
+  it("closes a game with a last card of its own by itself after 3 seconds", async () => {
+    let ctx!: InitContext;
+    const def = fakeGame((c) => (ctx = c)), create = def.create;
+    boot({ ...def, create: () => ({ ...create(), summary: () => ({ title: "All done", lines: ["Found: 3"] }) }) }, window);
+    await until(() => messages.find((m) => m.type === "ready"));
+    send({ type: "launch", sessionId: "0192f3a0-0000-7000-8000-000000000001", params: params(), demo: false });
+    (await until(() => document.querySelector<HTMLElement>("[data-play]") ?? undefined)).click();
+    ctx.session.qualifyingInteraction();
+    ctx.session.contentExhausted("trial_cap");
+    expect((await until(() => messages.find((m) => m.type === "ended"))) as { envelope: ResultEnvelope }).toMatchObject({ envelope: { status: "completed" } });
+    expect(document.querySelector("h1")!.textContent).toBe("All done");
+    expect(messages.some((m) => m.type === "closed")).toBe(false);
+    await until(() => messages.find((m) => m.type === "closed"), 4000);
+  });
 });

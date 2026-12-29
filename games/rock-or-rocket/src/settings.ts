@@ -43,7 +43,6 @@ export const EVERY_SPREAD_S = 0.15;
 export const MAX_GAME_S = 240;
 /** Before the first object of the warm-up, and after the last object that counts. */
 export const LEAD_S = 2;
-export const ENDING_S = 8;
 export const WARM_UP_N = 8;
 
 export type ProblemCode = "out_of_range" | "not_a_choice" | "shown_too_long" | "game_too_long" | "too_few_rocks" | "too_few_rockets" | "least_above_rocks" | "least_above_rockets";
@@ -67,7 +66,7 @@ export function gameFacts(s: RockSettings): GameFacts {
   const rocks = 4 * s.rocks_q * s.blocks, rockets = 4 * s.rockets_q * s.blocks, objects = rocks + rockets;
   const round = (x: number) => Math.round(x * 1000) / 1000;
   const warm_up_s = round(LEAD_S + WARM_UP_N * s.every_s), block_s = round(4 * (s.rocks_q + s.rockets_q) * s.every_s);
-  return { rocks, rockets, objects, rocket_share: rockets / objects, warm_up_s, block_s, total_s: round(warm_up_s + s.blocks * block_s + ENDING_S) };
+  return { rocks, rockets, objects, rocket_share: rockets / objects, warm_up_s, block_s, total_s: round(warm_up_s + s.blocks * block_s) };
 }
 
 /** Why settings can't be used. */

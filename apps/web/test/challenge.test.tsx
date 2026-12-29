@@ -312,7 +312,7 @@ describe("Rock or Rocket", () => {
   it("shows how long the game gets while typing, and refuses more than 4 minutes or too few rockets", async () => {
     serve({ "GET /rules": rules() });
     at("/admin/challenge/rules/rock-or-rocket");
-    expect(await screen.findByText("4:00 minutes in all")).toBeInTheDocument();
+    expect(await screen.findByText("3:52 minutes in all")).toBeInTheDocument();
     expect(screen.getByText("144 rocks and 32 rockets count. 18% are rockets.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /mix B/ }));
     expect(screen.getByText("128 rocks and 48 rockets count. 27% are rockets.")).toBeInTheDocument();
@@ -446,7 +446,7 @@ describe("Switch Station", () => {
   it("shows the length of the game, and asks for numbers that can be shared out", async () => {
     serve({ "GET /rules": rules() });
     at("/admin/challenge/rules/switch-station");
-    expect(await screen.findByText("3:50 minutes in all")).toBeInTheDocument();
+    expect(await screen.findByText("3:45 minutes in all")).toBeInTheDocument();
     expect(screen.getByText(/The rule changes 30 times/)).toBeInTheDocument();
     const mixed = screen.getByRole("spinbutton", { name: /Boxes with mixed rules/ });
     await userEvent.clear(mixed);
@@ -495,7 +495,7 @@ describe("Crowded Sky", () => {
   it("shows the length of the game, and refuses more targets than half", async () => {
     serve({ "GET /rules": rules() });
     at("/admin/challenge/rules/crowded-sky");
-    expect(await screen.findByText("3:25 minutes in all")).toBeInTheDocument();
+    expect(await screen.findByText("3:20 minutes in all")).toBeInTheDocument();
     expect(screen.getByText(/96 targets, 48 on each side/)).toBeInTheDocument();
     for (const [name, v] of [[/Satellites in a sky/, "32"], [/Targets in a sky/, "20"]] as const) {
       const box = screen.getByRole("spinbutton", { name });
@@ -539,7 +539,7 @@ describe("Right on Time", () => {
   it("shows the length of the game, and refuses gates that change too soon after each other", async () => {
     serve({ "GET /rules": rules() });
     at("/admin/challenge/rules/right-on-time");
-    expect(await screen.findByText("4:00 minutes in all")).toBeInTheDocument();
+    expect(await screen.findByText("3:55 minutes in all")).toBeInTheDocument();
     expect(screen.getByText(/90 open gates and 30 closed ones/)).toBeInTheDocument();
     for (const [name, v] of [[/Time from one gate/, "1.3"], [/The gate changes this long/, "1"]] as const) {
       const box = screen.getByRole("spinbutton", { name });
@@ -606,7 +606,7 @@ describe("Star Route", () => {
   it("shows the time for the stars, and refuses more than fit", async () => {
     serve({ "GET /rules": rules() });
     at("/admin/challenge/rules/star-route");
-    expect(await screen.findByText("At most 4:00 minutes")).toBeInTheDocument();
+    expect(await screen.findByText("At most 3:55 minutes")).toBeInTheDocument();
     const last = screen.getByRole("spinbutton", { name: /Stars in round 4/ });
     await userEvent.clear(last);
     await userEvent.type(last, "10");

@@ -50,9 +50,9 @@ describe("the order of objects", () => {
     expect(rocksBetween(B)).toEqual([1, 6]);
     expect(gameOrder(S)).toEqual(gameOrder({ ...S }));
   });
-  it("lasts 4 minutes: 12 seconds of warm-up, four blocks of 55 seconds and an ending of 8", () => {
-    expect(gameFacts(S)).toMatchObject({ rocks: 144, rockets: 32, warm_up_s: 12, block_s: 55, total_s: 240 });
-    expect(gameFacts(B)).toMatchObject({ rocks: 128, rockets: 48, total_s: 240 });
+  it("lasts 3:52: 12 seconds of warm-up and four blocks of 55 seconds", () => {
+    expect(gameFacts(S)).toMatchObject({ rocks: 144, rockets: 32, warm_up_s: 12, block_s: 55, total_s: 232 });
+    expect(gameFacts(B)).toMatchObject({ rocks: 128, rockets: 48, total_s: 232 });
     expect(mainEnds(S)).toBe(232_000);
   });
   it("has a practice of about 36 seconds, with 13 rocks and 3 rockets at the real pace", () => {

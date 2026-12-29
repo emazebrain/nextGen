@@ -1,5 +1,5 @@
 /** Every setting of Switch Station (ADR 0052). */
-import { DEFAULT_SETTINGS, ENDING_S, LIMITS, RULE_S, checkSettings, gameFacts, type SwitchSettings } from "@emb/game-switch-station/settings";
+import { DEFAULT_SETTINGS, LIMITS, RULE_S, checkSettings, gameFacts, type SwitchSettings } from "@emb/game-switch-station/settings";
 import { useT } from "../../../i18n/index.tsx";
 import { clock } from "./shared.tsx";
 import { SimpleSettingsPage, Timetable, type SimpleSettings } from "./simple-settings.tsx";
@@ -8,7 +8,7 @@ function Facts({ s }: { s: SwitchSettings }) {
   const t = useT();
   const f = gameFacts(s);
   let at = 0;
-  const rows = ([["rule", RULE_S], ["shape", f.one_s], ["rule", RULE_S], ["pattern", f.one_s], ["rule", RULE_S], ["mixed", f.mixed_s], ["end", ENDING_S]] as const).map(([part, s], i) => ({ key: `${part}${i}`, from: at, to: (at += s), label: t("switch.row", { part }) }));
+  const rows = ([["rule", RULE_S], ["shape", f.one_s], ["rule", RULE_S], ["pattern", f.one_s], ["rule", RULE_S], ["mixed", f.mixed_s]] as const).map(([part, s], i) => ({ key: `${part}${i}`, from: at, to: (at += s), label: t("switch.row", { part }) }));
   return (
     <>
       <p>

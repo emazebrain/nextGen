@@ -38,7 +38,6 @@ export const START_S = 5;
 /** Before each sky, with a mark in the middle. */
 export const MARK_S = 1.5;
 export const RULE_S = 6;
-export const ENDING_S = 5;
 /** The sign shows what to find this long before the satellites of a round appear. */
 export const SIGN_S = 0.5;
 export const ROUND_ITEMS = 12;
@@ -60,7 +59,7 @@ export interface GameFacts {
 }
 export function gameFacts(s: CrowdedSettings): GameFacts {
   const skies_s = s.sky_n * (MARK_S + s.sky_s), rounds_s = s.rounds_n * s.round_s;
-  return { skies_s, rounds_s, total_s: START_S + skies_s + RULE_S + rounds_s + ENDING_S, targets: s.sky_n * s.targets_n, changes: Math.round((s.rounds_n * s.change_pct) / 100) };
+  return { skies_s, rounds_s, total_s: START_S + skies_s + RULE_S + rounds_s, targets: s.sky_n * s.targets_n, changes: Math.round((s.rounds_n * s.change_pct) / 100) };
 }
 
 /** Why settings can't be used. */

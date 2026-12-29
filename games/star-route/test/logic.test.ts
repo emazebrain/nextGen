@@ -47,7 +47,7 @@ describe("the charts", () => {
     }
   });
   it("leave up to 2:27 for the stars", () => {
-    expect(gameFacts(S)).toEqual({ total_s: 240, charts_s: 77.5, memory_s: 147.5, fuel: 50, opens: 50 });
+    expect(gameFacts(S)).toEqual({ total_s: 235, charts_s: 77.5, memory_s: 147.5, fuel: 50, opens: 50 });
     expect(gamePlan(S).segments.at(-1)!.to).toBe(87_500);
     expect(gamePlan(S)).toEqual(gamePlan({ ...S }));
   });

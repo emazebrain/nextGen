@@ -12,8 +12,8 @@ export interface Look {
   mark: boolean;
   /** While the player repeats: how many stars there are to tap and how many were tapped. */
   asked: { of: number; done: number } | null;
-  /** 0 to 1: the ship on its way home. */
-  home: number;
+  /** The game is over: the ship is on its way home. */
+  home: boolean;
 }
 
 export class SignalScene {
@@ -94,8 +94,8 @@ export class SignalScene {
       else star(g, ...this.at(i), size, 1 - k * k);
     }
     const drift = this.o.calm ? 0 : Math.sin(this.now / 1400) * half * 0.008;
-    const away = look.home * look.home;
-    ship(g, x + away * this.w * 0.6, y + drift - away * this.h * 0.5, half * 0.15 * (1 - away * 0.5), look.home > 0 ? 0.9 : 0);
+    const away = look.home ? 0.5 : 0;
+    ship(g, x + away * this.w * 0.6, y + drift - away * this.h * 0.5, half * 0.15 * (1 - away * 0.5), look.home ? 0.9 : 0);
     if (look.mark) {
       g.strokeStyle = "#ffcf6b";
       g.lineWidth = Math.max(2, half * 0.012);

@@ -36,7 +36,6 @@ export const LIMITS = {
 export const MAX_GAME_S = 240;
 export const START_S = 5;
 export const RULE_S = 5;
-export const ENDING_S = 5;
 /** A press this long after the ship arrived is still an answer to the gate; later ones are not. */
 export const LATE_S = 0.4;
 /** The time for that must be over before the next gate changes. */
@@ -58,7 +57,7 @@ export interface GameFacts {
 }
 export function gameFacts(s: OnTimeSettings): GameFacts {
   const round = (x: number) => Math.round(x * 1000) / 1000, gates_s = round(s.gates_n * s.every_s), closed = 2 * Math.round((s.gates_n * s.closed_pct) / 200);
-  return { gates_s, total_s: round(START_S + s.line_s + RULE_S + gates_s + ENDING_S), closed, open: s.gates_n - closed };
+  return { gates_s, total_s: round(START_S + s.line_s + RULE_S + gates_s), closed, open: s.gates_n - closed };
 }
 
 /** Why settings can't be used. */

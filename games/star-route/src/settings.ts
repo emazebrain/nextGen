@@ -34,12 +34,11 @@ export const LIMITS = {
   pass_n: [0, 5, 1],
 } as const satisfies Record<keyof StarSettings, readonly [number, number, number]>;
 
-export const MAX_GAME_S = 240;
+export const MAX_GAME_S = 235;
 export const START_S = 5;
 /** Before each chart, with a mark in the middle. */
 export const MARK_S = 1.5;
 export const RULE_S = 5;
-export const ENDING_S = 5;
 export const ROWS = 4;
 /** With less time than this for each star that has to be opened, slower players could not finish. */
 export const LEAST_OPEN_S = 2.5;
@@ -66,7 +65,7 @@ export interface GameFacts {
 }
 export function gameFacts(s: StarSettings): GameFacts {
   const charts_s = s.charts_n * (MARK_S + s.chart_s);
-  return { charts_s, memory_s: MAX_GAME_S - START_S - charts_s - RULE_S - ENDING_S, total_s: MAX_GAME_S, fuel: s.charts_n * s.fuel_n, opens: Math.round(roundSizes(s).reduce((a, n) => a + opensOf(n), 0)) };
+  return { charts_s, memory_s: MAX_GAME_S - START_S - charts_s - RULE_S, total_s: MAX_GAME_S, fuel: s.charts_n * s.fuel_n, opens: Math.round(roundSizes(s).reduce((a, n) => a + opensOf(n), 0)) };
 }
 
 /** Why settings can't be used. */

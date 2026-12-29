@@ -29,9 +29,8 @@ export const LIMITS = {
 const WHOLE: ReadonlySet<string> = new Set(["one_n", "mixed_n", "change_pct", "pass_n"]);
 
 export const MAX_GAME_S = 240;
-/** Before each part, while its rule is shown; and at the end. */
+/** Before each part, while its rule is shown. */
 export const RULE_S = 5;
-export const ENDING_S = 5;
 /** The sign shows the rule this long before the box appears. */
 export const SIGN_S = 0.4;
 export const PRACTICE_N = 8;
@@ -53,7 +52,7 @@ export interface GameFacts {
 export function gameFacts(s: SwitchSettings): GameFacts {
   const round = (x: number) => Math.round(x * 1000) / 1000;
   const one_s = round(s.one_n * s.every_s), mixed_s = round(s.mixed_n * s.every_s);
-  return { one_s, mixed_s, total_s: round(3 * RULE_S + 2 * one_s + mixed_s + ENDING_S), changes: 2 * Math.round((s.mixed_n * s.change_pct) / 200) };
+  return { one_s, mixed_s, total_s: round(3 * RULE_S + 2 * one_s + mixed_s), changes: 2 * Math.round((s.mixed_n * s.change_pct) / 200) };
 }
 
 /** Why settings can't be used. */

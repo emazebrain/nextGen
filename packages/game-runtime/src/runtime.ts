@@ -14,6 +14,8 @@ import { fill, runtimeStrings, type RuntimeKey } from "./strings.ts";
 
 const MAX_TRIALS = 5000;
 const FREEZE_AFTER_LIFE_LOSS_MS = 400;
+/** A Challenge Game closes by itself soon after its last card, and the set goes on (ADR 0058). */
+const OWN_SUMMARY_MS = 3000;
 
 export function boot(def: GameDefinition, win: Window = window): void {
   const post = (msg: FrameToHost) => win.parent.postMessage(msg, "*");
@@ -533,7 +535,7 @@ class Run {
       const title = this.els.overlay.querySelector("h1")!;
       title.textContent = own.title;
       title.after(...own.lines.map((line) => Object.assign(this.win.document.createElement("p"), { className: "lead", textContent: line })));
-      return this.closeOnDone();
+      return this.closeOnDone(OWN_SUMMARY_MS);
     }
     const n = stars(accuracy);
     // The child never sees "Game over": running out of hearts is "Great effort!" (§8.1).
@@ -549,7 +551,7 @@ class Run {
     this.closeOnDone();
   }
 
-  private closeOnDone() {
+  private closeOnDone(after = 10_000) {
     let closed = false;
     const close = () => {
       if (closed) return;
@@ -558,7 +560,7 @@ class Run {
       this.post({ type: "closed" });
     };
     this.els.overlay.querySelector("[data-done]")!.addEventListener("click", close);
-    this.win.setTimeout(close, 10_000); // auto-advance after 10 s
+    this.win.setTimeout(close, after); // auto-advance
   }
 }
 
