@@ -143,7 +143,7 @@ test("settings, a ride with the camera, and its results", async ({ page }) => {
 });
 
 /** The shortest game the settings allow: 82 seconds, with a practice that anyone passes. */
-const SHORT_ROCK = { every_s: 1, shown_s: 0.7, rocks_q: 5, rockets_q: 3, blocks: 2, pass_rocks: 0, pass_rockets: 0, least_rocks: 40, least_rockets: 24 };
+const SHORT_ROCK = { every_s: 1, shown_s: 0.7, rocks_q: 5, rockets_q: 3, rockets_row: 3, blocks: 2, pass_rocks: 0, pass_rockets: 0, least_rocks: 40, least_rockets: 24 };
 
 /** What a whole game records when every rock but the first few gets a press after `ms`, and the first few rockets do too. */
 function madeUp(ms: number, rockets: number, missed: number) {

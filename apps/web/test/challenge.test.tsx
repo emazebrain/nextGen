@@ -324,6 +324,10 @@ describe("Rock or Rocket", () => {
     await userEvent.click(screen.getByRole("button", { name: /mix B/ }));
     expect(screen.getByText("128 rocks and 48 rockets count. 27% are rockets.")).toBeInTheDocument();
     expect(screen.getByText("1 to 6 rocks between two rockets.")).toBeInTheDocument();
+    const row = screen.getByRole("spinbutton", { name: /Most rockets in a row/ });
+    await userEvent.clear(row);
+    await userEvent.type(row, "3");
+    expect(screen.getByText("Rockets come alone or up to 3 in a row, with 2 to 8 rocks before the next ones.")).toBeInTheDocument();
     const every = screen.getByRole("spinbutton", { name: /Average time between objects/ });
     await userEvent.clear(every);
     await userEvent.type(every, "1.5");
@@ -332,7 +336,7 @@ describe("Rock or Rocket", () => {
     await userEvent.clear(every);
     await userEvent.type(every, "1.25");
     await userEvent.click(screen.getByRole("button", { name: "Save draft" }));
-    await waitFor(() => expect(calls.find((c) => c.method === "PUT")?.body.body).toEqual({ ...DEFAULT_SETTINGS, rocks_q: 8, rockets_q: 3 }));
+    await waitFor(() => expect(calls.find((c) => c.method === "PUT")?.body.body).toEqual({ ...DEFAULT_SETTINGS, rocks_q: 8, rockets_q: 3, rockets_row: 3 }));
   });
 
   it("shows the counts beside an earlier game played the same way, and what chance alone can do", async () => {

@@ -3,7 +3,7 @@ import { Run } from "../src/engine.ts";
 import { gameOrder, mainEnds, practiceOrder, quarterOf, rocksBetween, sideOf, type Planned } from "../src/order.ts";
 import { chanceGap } from "@emb/game-sdk/stats";
 import { outcomeOf, passed, summarise, type ObjectRecord, type RockRecord } from "../src/report.ts";
-import { DEFAULT_SETTINGS as S, MIX_B, checkSettings, gameFacts, rockSettings, type RockSettings } from "../src/settings.ts";
+import { DEFAULT_SETTINGS as S, MIX_B, checkSettings, gameFacts, rockSettings, rowsInBlock, type RockSettings } from "../src/settings.ts";
 
 const B: RockSettings = { ...S, ...MIX_B };
 const record = (objects: ObjectRecord[], over: Partial<RockRecord> = {}): RockRecord => ({ v: 1, objects, practice: { tries: 1, passed: true }, input: "touch", interruptions: 0, calm: false, screen: { width: 1280, height: 800, direction: "landscape" }, frames: { drawn: 1, slow: 0, longest_ms: 17 }, ...over });
@@ -65,6 +65,46 @@ describe("the order of objects", () => {
       const s = { ...S, every_s: 1.05, shown_s: 0.8, rocks_q, rockets_q, blocks };
       if (checkSettings(s).errors.length === 0) expect(gameOrder(s)).toHaveLength(gameFacts(s).objects + 8);
     }
+  });
+});
+
+describe("rockets in a row", () => {
+  const rows = (s: RockSettings) => gameOrder(s).map((o) => (o.kind === "rocket" ? "R" : ".")).join("").split(/\.+/).filter(Boolean).map((x) => x.length);
+  it("mixes single rockets with rows up to the longest allowed, and changes nothing else about the game", () => {
+    expect(rowsInBlock(S)).toEqual([1, 1, 1, 1, 1, 1, 1, 1]);
+    expect(rowsInBlock({ ...S, rockets_row: 3 })).toEqual([3, 2, 1, 2]);
+    for (const rockets_row of [2, 3, 4]) for (const mix of [{}, MIX_B]) {
+      const s = { ...S, ...mix, rockets_row }, all = gameOrder(s), main = all.filter((o) => o.block > 0);
+      expect(gameFacts(s)).toEqual(gameFacts({ ...s, rockets_row: 1 }));
+      expect(rows(s).slice(1).sort()).toEqual(Array.from({ length: s.blocks }, () => rowsInBlock(s)).flat().sort());
+      expect(Math.max(...rows(s))).toBe(rockets_row);
+      for (let b = 1; b <= s.blocks; b++) for (let q = 0; q < 4; q++) expect(main.filter((o) => o.block === b && o.kind === "rocket" && quarterOf(o.place) === q)).toHaveLength(s.rockets_q);
+      expect(all.some((o, i) => i > 0 && o.place === all[i - 1]!.place)).toBe(false);
+    }
+  });
+  it("shows one row in the warm-up, before anything counts", () => {
+    expect(gameOrder({ ...S, rockets_row: 2 }).filter((o) => o.block === 0).map((o) => o.kind).join(" ")).toContain("rocket rocket");
+  });
+  it("never goes past the limit, for every mix the page accepts", () => {
+    for (let rockets_row = 1; rockets_row <= 4; rockets_row++) for (let rocks_q = 1; rocks_q <= 12; rocks_q++) for (let rockets_q = 1; rockets_q <= 10; rockets_q++) for (const blocks of [2, 3, 4]) {
+      const s = { ...S, every_s: 1.05, shown_s: 0.8, rocks_q, rockets_q, rockets_row, blocks };
+      if (checkSettings(s).errors.length === 0) expect(Math.max(...rows(s))).toBeLessThanOrEqual(rockets_row);
+    }
+  });
+  it("refuses more rockets than the rocks can keep apart", () => {
+    const heavy = { ...S, rocks_q: 4, rockets_q: 6 };
+    expect(checkSettings(heavy).errors).toEqual([{ code: "row_too_short", field: "rockets_row" }]);
+    expect(checkSettings({ ...heavy, rockets_row: 2 }).errors).toEqual([]);
+  });
+  it("reads settings from before this one existed as one at a time", () => {
+    const { rockets_row: _, ...old } = B;
+    expect(checkSettings(old).errors).toEqual([]);
+    expect(rockSettings(old)).toEqual(B);
+  });
+  it("judges every rocket of a row on its own", () => {
+    const s = { ...S, rockets_row: 3 };
+    expect(result((o) => (o.kind === "rock" ? 400 : null), s)).toMatchObject({ rockets: { judged: 32, pressed: 0 }, unclear: 0, early: 0 });
+    expect(result(() => 400, s)).toMatchObject({ rockets: { judged: 32, pressed: 32 }, rocks: { missed: 0 } });
   });
 });
 

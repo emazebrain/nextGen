@@ -105,8 +105,13 @@ export function onlyGame(set: SetRules, id: ChallengeGameId): SetRules {
 
 /** Two results of one game are compared only when they were played with the same settings. */
 export function sameSettings(a: PlayedRules, b: PlayedRules, game: string): boolean {
-  return a[game] !== undefined && b[game] !== undefined && canonical(a[game].body) === canonical(b[game].body);
+  return a[game] !== undefined && b[game] !== undefined && canonical(sinceThen(game, a[game].body)) === canonical(sinceThen(game, b[game].body));
 }
+/**
+ * Rock or Rocket played before `rockets_row` existed is the game that has 1 there now (ADR 0059). Only with fewer than
+ * two rocks to a rocket could rockets follow each other then, so those games stay apart.
+ */
+const sinceThen = (game: string, body: Record<string, unknown>) => (game === "rock-or-rocket" && !("rockets_row" in body) && Number(body.rocks_q) >= 2 * Number(body.rockets_q) ? { ...body, rockets_row: 1 } : body);
 /** Text that does not depend on the order of the keys (the database does not keep it). */
 export function canonical(x: unknown): string {
   if (Array.isArray(x)) return `[${x.map(canonical).join(",")}]`;

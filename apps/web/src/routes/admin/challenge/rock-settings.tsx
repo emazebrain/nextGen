@@ -37,7 +37,7 @@ function Facts({ s }: { s: RockSettings }) {
         <strong>{t("challenge.gameFacts.length", { time: clock(f.total_s) })}</strong>
       </p>
       <p>{t("rock.facts.objects", { rocks: f.rocks, rockets: f.rockets, share: Math.round(f.rocket_share * 100) })}</p>
-      <p>{t("rock.facts.between", { least: between[0], most: between[1] })}</p>
+      <p>{t("rock.facts.between", { row: s.rockets_row, least: between[0], most: between[1] })}</p>
       <Timetable
         rows={[
           { key: "warm", from: 0, to: f.warm_up_s, label: t("rock.row", { part: "warm", n: 0 }) },
@@ -55,7 +55,7 @@ const view: SimpleSettings<RockSettings> = {
   check: checkSettings,
   parts: [
     { part: "pace", keys: ["every_s", "shown_s"] },
-    { part: "objects", keys: ["rocks_q", "rockets_q", "blocks"], more: (s, set) => <Mixes s={s} set={set} /> },
+    { part: "objects", keys: ["rocks_q", "rockets_q", "rockets_row", "blocks"], more: (s, set) => <Mixes s={s} set={set} /> },
     { part: "practice", keys: ["pass_rocks", "pass_rockets"] },
     { part: "least", keys: ["least_rocks", "least_rockets"] },
   ],

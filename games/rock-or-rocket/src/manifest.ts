@@ -13,7 +13,7 @@ export const manifest: GameManifest = {
     en: "Guard a space station: press for rocks, and hold back for rescue rockets.",
     he: "שומרים על תחנת חלל: לוחצים כשמופיע סלע, ולא לוחצים כשמופיעה רקטת הצלה.",
   },
-  version: "1.0.0",
+  version: "1.1.0",
   sdkVersion: "^2.0.0",
   entry: "index.js",
   renderer: "three",
