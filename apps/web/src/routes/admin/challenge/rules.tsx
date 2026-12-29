@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { Button, Card, CheckboxField, EmptyState, MazeLoader, PageHeader, SelectField, TextField } from "@emb/ui";
-import { CHALLENGE_GAMES, MEASURES, canonical, checkRules, isChallengeGame, withAllGames, type ResultRules, type SetRules } from "@emb/challenge";
+import { CHALLENGE_GAMES, MEASURES, STARTING_RULES, canonical, checkRules, isChallengeGame, withAllGames, type ResultRules, type SetRules } from "@emb/challenge";
 import { useClinicalRules, useNameApprover, useRuleHistory, type ClinicalRules, type RuleVersion, type SubjectRules } from "../../../api/challenge.ts";
 import { CHALLENGE_ENTRIES } from "../../../challenge/registry.ts";
 import { localText } from "../../../games/registry.ts";
@@ -12,6 +12,7 @@ import { LoadError } from "../../shared.tsx";
 import { routerLink, useMoney } from "../billing.tsx";
 import { NoticeBar, useFlash, type Notice } from "../common.tsx";
 import { DraftActions, RuleState } from "./rule-draft.tsx";
+import { MeasureTip, Tip, TippedTitle, type TipId } from "./tips.tsx";
 import { ChallengeTabs, VersionChip, subjectName, useWhen } from "./shared.tsx";
 
 export const sameBody = (a: unknown, b: unknown) => canonical(a) === canonical(b);
@@ -44,13 +45,16 @@ export function ClinicalRulesPage() {
       <div className="chal-stack">
         <ApproverCard rules={q.data} onNotice={setNotice} />
         <Card>
-          <h2 className="app-cardtitle">{t("challenge.gameSettings")}</h2>
+          <TippedTitle id="challenge.tip.games">{t("challenge.gameSettings")}</TippedTitle>
           <ul className="chal-games">
             {/* While a new version goes out, the server may not know the newest game yet. */}
             {CHALLENGE_GAMES.filter(rule).map((id) => (
               <li key={id}>
                 <div>
-                  <strong>{routerLink({ href: `/admin/challenge/rules/${id}`, className: "app-textlink", children: localText(CHALLENGE_ENTRIES[id].manifest.name, locale) })}</strong>
+                  <span className="emb-tipped">
+                    <strong>{routerLink({ href: `/admin/challenge/rules/${id}`, className: "app-textlink", children: localText(CHALLENGE_ENTRIES[id].manifest.name, locale) })}</strong>
+                    <Tip id={`challenge.tip.game.${id}` satisfies TipId} label={localText(CHALLENGE_ENTRIES[id].manifest.name, locale)} />
+                  </span>
                   <RuleState rule={rule(id)} />
                 </div>
                 {routerLink({ href: `/admin/challenge/rules/${id}`, className: "emb-btn emb-btn--secondary", children: t("challenge.openSettings") })}
@@ -74,7 +78,7 @@ function ApproverCard({ rules, onNotice }: { rules: ClinicalRules; onNotice: (n:
   const others = rules.admins.filter((a) => !a.me && a.id !== rules.lead?.user_id);
   return (
     <Card>
-      <h2 className="app-cardtitle">{t("challenge.approver")}</h2>
+      <TippedTitle id="challenge.tip.approver">{t("challenge.approver")}</TippedTitle>
       <p>{rules.lead ? t(rules.can_approve ? "challenge.approver.you" : "challenge.approver.is", { name: rules.lead.name }) : t("challenge.approver.nobody")}</p>
       <p className="app-muted">{t("challenge.approver.hint")}</p>
       {others.length > 0 ? (
@@ -92,7 +96,7 @@ function ApproverCard({ rules, onNotice }: { rules: ClinicalRules; onNotice: (n:
             });
           }}
         >
-          <SelectField label={t(rules.lead ? "challenge.approver.change" : "challenge.approver.choose")} value={who} onChange={(e) => setWho(e.target.value)}>
+          <SelectField label={t(rules.lead ? "challenge.approver.change" : "challenge.approver.choose")} tip={<Tip id="challenge.tip.who" label={t(rules.lead ? "challenge.approver.change" : "challenge.approver.choose")} />} value={who} onChange={(e) => setWho(e.target.value)}>
             <option value="">{t("challenge.approver.pick")}</option>
             {others.map((a) => (
               <option key={a.id} value={a.id}>
@@ -131,11 +135,14 @@ function SetCard({ rule, rules, onNotice }: { rule: SubjectRules; rules: Clinica
   };
   return (
     <Card>
-      <h2 className="app-cardtitle">{t("challenge.subject.set")}</h2>
+      <TippedTitle id="challenge.tip.set">{t("challenge.subject.set")}</TippedTitle>
       <RuleState rule={rule} />
       <div className="pform">
-        <fieldset className="billing-steps">
-          <legend className="emb-field__label">{t("challenge.set.games")}</legend>
+        <fieldset className="billing-steps" aria-label={t("challenge.set.games")}>
+          <legend className="emb-field__label emb-tipped">
+            {t("challenge.set.games")}
+            <Tip id="challenge.tip.setGames" label={t("challenge.set.games")} />
+          </legend>
           {form.games.map((g, i) => (
             <div key={g.id} className="chal-order">
               <CheckboxField label={localText(CHALLENGE_ENTRIES[g.id].manifest.name, locale)} checked={g.included} onChange={(e) => setForm({ ...form, games: form.games.map((x) => (x.id === g.id ? { ...x, included: e.target.checked } : x)) })} />
@@ -156,6 +163,7 @@ function SetCard({ rule, rules, onNotice }: { rule: SubjectRules; rules: Clinica
         <TextField
           label={t("challenge.set.repeat")}
           hint={t("challenge.set.repeatHint")}
+          tip={<Tip id="challenge.tip.repeat" label={t("challenge.set.repeat")} range={{ limits: [0, 24, 1], start: STARTING_RULES.set.repeat_warning_months }} />}
           type="number"
           min={0}
           max={24}
@@ -165,7 +173,7 @@ function SetCard({ rule, rules, onNotice }: { rule: SubjectRules; rules: Clinica
         />
         <p className="app-muted">
           {t("challenge.set.price", { count: included, each: money.cents(rules.price_cents), total: money.cents(rules.price_cents * included) })}{" "}
-          {routerLink({ href: "/admin/billing/settings", className: "app-textlink", children: t("challenge.set.priceLink") })}
+          {routerLink({ href: "/admin/billing/settings", className: "app-textlink", children: t("challenge.set.priceLink") })} <Tip id="challenge.tip.price" label={t("challenge.set.priceLabel")} />
         </p>
         <DraftActions rule={rule} rules={rules} body={form} dirty={dirty} blocked={problems.length > 0} onReset={reset} onNotice={onNotice} />
       </div>
@@ -179,15 +187,18 @@ function ResultsCard({ rule, rules, onNotice }: { rule: SubjectRules; rules: Cli
   const problems = checkRules("results", form).errors;
   return (
     <Card>
-      <h2 className="app-cardtitle">{t("challenge.subject.results")}</h2>
+      <TippedTitle id="challenge.tip.results">{t("challenge.subject.results")}</TippedTitle>
       <RuleState rule={rule} />
       <p>{t("challenge.results.hint")}</p>
       <div className="pform">
-        <fieldset className="billing-steps chal-measures">
-          <legend className="emb-field__label">{t("challenge.results.first")}</legend>
+        <fieldset className="billing-steps chal-measures" aria-label={t("challenge.results.first")}>
+          <legend className="emb-field__label emb-tipped">
+            {t("challenge.results.first")}
+            <Tip id="challenge.tip.first" label={t("challenge.results.first")} />
+          </legend>
           {MEASURES.map((m) => (
             // Always kept in the one order the screen has, so ticking a box off and on is no change.
-            <CheckboxField key={m} label={t(`challenge.measure.${m}` as MessageId)} checked={form.first.includes(m)} onChange={(e) => setForm({ first: MEASURES.filter((x) => (x === m ? e.target.checked : form.first.includes(x))) })} />
+            <CheckboxField key={m} label={t(`challenge.measure.${m}` as MessageId)} tip={<MeasureTip measure={m} label={t(`challenge.measure.${m}` as MessageId)} />} checked={form.first.includes(m)} onChange={(e) => setForm({ first: MEASURES.filter((x) => (x === m ? e.target.checked : form.first.includes(x))) })} />
           ))}
           {problems.length > 0 && <p className="emb-field__error">{t("challenge.problem.no_measures")}</p>}
         </fieldset>
@@ -205,7 +216,7 @@ function HistoryCard() {
   if (q.isError) return <LoadError error={q.error} retry={() => void q.refetch()} />;
   return (
     <section>
-      <h2 className="app-cardtitle">{t("challenge.history")}</h2>
+      <TippedTitle id="challenge.tip.history">{t("challenge.history")}</TippedTitle>
       {q.data.length === 0 ? (
         <EmptyState title={t("challenge.history.none")}>{t("challenge.history.noneHint")}</EmptyState>
       ) : (

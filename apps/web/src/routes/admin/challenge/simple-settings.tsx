@@ -12,6 +12,7 @@ import { GameSettingsPage, type SettingsFormProps } from "./game-settings.tsx";
 import { DraftActions, RuleState } from "./rule-draft.tsx";
 import { sameBody, useRuleForm } from "./rules.tsx";
 import { clock } from "./shared.tsx";
+import { TippedTitle, type TipId } from "./tips.tsx";
 
 type Numbers<S> = { [K in keyof S]: number };
 export interface SimpleSettings<S> {
@@ -41,7 +42,7 @@ function SettingsForm<S extends Numbers<S>>({ view, rule, rules, onNotice }: Set
       <div className="chal-stack">
         {view.parts.map(({ part, keys, more }) => (
           <Card key={part}>
-            <h2 className="app-cardtitle">{t(`${words}.part.${part}` as MessageId)}</h2>
+            <TippedTitle id={`${words}.tip.part.${part}` as TipId}>{t(`${words}.part.${part}` as MessageId)}</TippedTitle>
             <div className="chal-fields">
               {keys.map((k) => {
                 const [min, max] = view.limits[k], bad = errors.find((e) => e.field === k);
@@ -50,6 +51,8 @@ function SettingsForm<S extends Numbers<S>>({ view, rule, rules, onNotice }: Set
                     key={k}
                     label={t(`${words}.set.${k}` as MessageId)}
                     hint={t(`${words}.hint.${k}` as MessageId)}
+                    tip={`${words}.tip.${k}` as TipId}
+                    start={view.starting[k]}
                     value={s[k]}
                     limits={view.limits[k]}
                     onChange={(v) => set({ [k]: v } as Partial<S>)}
@@ -64,7 +67,7 @@ function SettingsForm<S extends Numbers<S>>({ view, rule, rules, onNotice }: Set
       </div>
       <aside className="chal-side" tabIndex={0} aria-label={t("challenge.gameFacts")}>
         <Card>
-          <h2 className="app-cardtitle">{t("rider.status")}</h2>
+          <TippedTitle id="challenge.tip.status">{t("rider.status")}</TippedTitle>
           <RuleState rule={rule} />
           <div aria-live="polite" className="chal-issues">
             {whole.length > 0 && (
@@ -83,7 +86,7 @@ function SettingsForm<S extends Numbers<S>>({ view, rule, rules, onNotice }: Set
         </Card>
         {!errors.some((e) => e.code === "out_of_range") && (
           <Card>
-            <h2 className="app-cardtitle">{t("challenge.gameFacts")}</h2>
+            <TippedTitle id="challenge.tip.facts">{t("challenge.gameFacts")}</TippedTitle>
             <Facts s={s} />
             <p className="app-muted">{t("challenge.gameFacts.hint")}</p>
           </Card>

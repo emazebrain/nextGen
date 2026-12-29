@@ -17,6 +17,7 @@ import { GameSettingsPage, type SettingsFormProps } from "./game-settings.tsx";
 import { DraftActions, RuleState } from "./rule-draft.tsx";
 import { sameBody, useRuleForm } from "./rules.tsx";
 import { StackTable, clock } from "./shared.tsx";
+import { Tip, TippedTitle, type TipId } from "./tips.tsx";
 
 const TIME: NumberSetting[] = ["game_s", "line_s", "line_cross_s", "free_ride_s", "sprint_s", "pit_s"];
 const COUNTING: NumberSetting[] = ["shown_at_once", "view_s", "intro_s", "first_item_s", "share_min", "share_max"];
@@ -38,6 +39,8 @@ function SettingsForm({ rule, rules, onNotice }: SettingsFormProps) {
         key={k}
         label={t(`rider.set.${k}` as MessageId)}
         hint={t(`rider.hint.${k}` as MessageId)}
+        tip={`rider.tip.${k}` satisfies TipId}
+        start={DEFAULT_SETTINGS[k]}
         value={s[k]}
         limits={[min, max, step]}
         onChange={(v) => set({ [k]: v })}
@@ -47,7 +50,7 @@ function SettingsForm({ rule, rules, onNotice }: SettingsFormProps) {
     );
   };
   const tick = (k: "extra_sprint" | "extra_question" | "narrow_way_past" | "same_ride" | "show_counts") => (
-    <CheckboxField key={k} label={t(`rider.set.${k}` as MessageId)} hint={t(`rider.hint.${k}` as MessageId)} checked={s[k]} onChange={(e) => set({ [k]: e.target.checked })} />
+    <CheckboxField key={k} label={t(`rider.set.${k}` as MessageId)} hint={t(`rider.hint.${k}` as MessageId)} tip={<Tip id={`rider.tip.${k}`} label={t(`rider.set.${k}` as MessageId)} start={DEFAULT_SETTINGS[k]} />} checked={s[k]} onChange={(e) => set({ [k]: e.target.checked })} />
   );
   // Values that are not numbers yet can't be drawn as a timetable.
   const sound = !errors.some((e) => e.code === "out_of_range");
@@ -58,20 +61,20 @@ function SettingsForm({ rule, rules, onNotice }: SettingsFormProps) {
     <div className="chal-settings">
       <div className="chal-stack">
         <Card>
-          <h2 className="app-cardtitle">{t("rider.part.time")}</h2>
+          <TippedTitle id="rider.tip.part.time">{t("rider.part.time")}</TippedTitle>
           <div className="chal-fields">{TIME.map(number)}</div>
           <div className="chal-choices">
             {tick("extra_sprint")}
             {s.extra_sprint && tick("extra_question")}
-            <Segmented legend={t("rider.set.end")} name="ride-end" value={s.end} onChange={(end) => set({ end })} options={[{ value: "exact", label: t("rider.end.exact") }, { value: "finish_sprint", label: t("rider.end.finish") }]} />
+            <Segmented legend={t("rider.set.end")} tip={<Tip id="rider.tip.end" label={t("rider.set.end")} />} name="ride-end" value={s.end} onChange={(end) => set({ end })} options={[{ value: "exact", label: t("rider.end.exact") }, { value: "finish_sprint", label: t("rider.end.finish") }]} />
           </div>
         </Card>
         <Card>
-          <h2 className="app-cardtitle">{t("rider.part.counting")}</h2>
+          <TippedTitle id="rider.tip.part.counting">{t("rider.part.counting")}</TippedTitle>
           <div className="chal-fields">{COUNTING.map(number)}</div>
         </Card>
         <Card>
-          <h2 className="app-cardtitle">{t("rider.part.sprints")}</h2>
+          <TippedTitle id="rider.tip.part.sprints">{t("rider.part.sprints")}</TippedTitle>
           <p className="app-muted">{t("rider.sprints.hint")}</p>
           {s.sprints.map((_, i) => (
             <SprintFields key={i} s={s} i={i} sound={sound} errors={errors.filter((e) => e.sprint === i + 1).map(say)} onChange={(row) => set({ sprints: s.sprints.map((x, j) => (j === i ? row : x)) })} onRemove={s.sprints.length > 1 ? () => set({ sprints: s.sprints.filter((_x, j) => j !== i) }) : null} />
@@ -83,18 +86,22 @@ function SettingsForm({ rule, rules, onNotice }: SettingsFormProps) {
           )}
         </Card>
         <Card>
-          <h2 className="app-cardtitle">{t("rider.part.speed")}</h2>
+          <TippedTitle id="rider.tip.part.speed">{t("rider.part.speed")}</TippedTitle>
           <div className="chal-fields">{SPEED.map(number)}</div>
           <StackTable
             className="chal-obstacles"
             caption={t("rider.obstacles")}
             head={[t("rider.obstacles"), t("rider.obstacle.used"), t("rider.obstacle.loss"), t("rider.obstacle.pack")]}
+            tips={[null, ...(["used", "loss", "pack"] as const).map((k) => <Tip id={`rider.tip.obstacle.${k}`} label={t(`rider.obstacle.${k}`)} />)]}
             rows={OBSTACLES.map((o) => {
               const name = t(`rider.obstacle.${o}` as MessageId);
               return {
                 key: o,
                 cells: [
-                  name,
+                  <span className="emb-tipped">
+                    {name}
+                    <Tip id={`rider.tip.obstacle.${o}`} label={name} />
+                  </span>,
                   <input type="checkbox" aria-label={`${name}: ${t("rider.obstacle.used")}`} checked={s.obstacles[o]} onChange={(e) => set({ obstacles: { ...s.obstacles, [o]: e.target.checked } })} />,
                   <BareNumber label={`${name}: ${t("rider.obstacle.loss")}`} value={s.speed_loss[o]} min={SPEED_LOSS_LIMIT[0]} max={SPEED_LOSS_LIMIT[1]} invalid={!!errorOf(`speed_loss.${o}`)} onChange={(v) => set({ speed_loss: { ...s.speed_loss, [o]: v } })} />,
                   <input type="checkbox" aria-label={`${name}: ${t("rider.obstacle.pack")}`} checked={s.pack_protects[o]} onChange={(e) => set({ pack_protects: { ...s.pack_protects, [o]: e.target.checked } })} />,
@@ -105,7 +112,7 @@ function SettingsForm({ rule, rules, onNotice }: SettingsFormProps) {
           <div className="chal-choices">{tick("narrow_way_past")}</div>
         </Card>
         <Card>
-          <h2 className="app-cardtitle">{t("rider.part.other")}</h2>
+          <TippedTitle id="rider.tip.part.other">{t("rider.part.other")}</TippedTitle>
           <div className="chal-choices">
             {tick("same_ride")}
             {tick("show_counts")}
@@ -115,7 +122,7 @@ function SettingsForm({ rule, rules, onNotice }: SettingsFormProps) {
 
       <aside className="chal-side" tabIndex={0} aria-label={t("rider.timetable")}>
         <Card>
-          <h2 className="app-cardtitle">{t("rider.status")}</h2>
+          <TippedTitle id="challenge.tip.status">{t("rider.status")}</TippedTitle>
           <RuleState rule={rule} />
           <div aria-live="polite" className="chal-issues">
             {general.length > 0 && (
@@ -139,7 +146,7 @@ function SettingsForm({ rule, rules, onNotice }: SettingsFormProps) {
         </Card>
         {sound && (
           <Card>
-            <h2 className="app-cardtitle">{t("rider.timetable")}</h2>
+            <TippedTitle id="challenge.tip.facts">{t("rider.timetable")}</TippedTitle>
             <ol className="chal-timetable">
               {timetable(s).map((r, i) => (
                 <li key={i} className={r.to_s > s.game_s ? "is-over" : undefined}>
@@ -170,7 +177,10 @@ function SprintFields({ s, i, sound, errors, onChange, onRemove }: { s: RiderSet
   const quarter = (k: "objects" | "decoys") => ({
     key: k,
     cells: [
-      t(`rider.${k}` as MessageId),
+      <span className="emb-tipped">
+        {t(`rider.${k}`)}
+        <Tip id={`rider.tip.${k}`} label={t(`rider.${k}`)} />
+      </span>,
       ...QUARTERS.map((qr, j) => (
         <BareNumber
           key={qr}
@@ -196,7 +206,7 @@ function SprintFields({ s, i, sound, errors, onChange, onRemove }: { s: RiderSet
         )}
       </div>
       <div className="chal-fields">
-        <SelectField label={t("rider.count")} value={row.object} onChange={(e) => onChange({ ...row, object: e.target.value as Thing })}>
+        <SelectField label={t("rider.count")} tip={<Tip id="rider.tip.count" label={t("rider.count")} />} value={row.object} onChange={(e) => onChange({ ...row, object: e.target.value as Thing })}>
           {THINGS.map((x) => (
             <option key={x} value={x}>
               {name(x)}
@@ -207,6 +217,7 @@ function SprintFields({ s, i, sound, errors, onChange, onRemove }: { s: RiderSet
           <SelectField
             key={j}
             label={t("rider.distractorN", { n: j + 1 })}
+            tip={<Tip id="rider.tip.distractor" label={t("rider.distractorN", { n: j + 1 })} />}
             value={row.distractors[j] ?? ""}
             onChange={(e) => {
               const d = [...row.distractors];
@@ -224,7 +235,7 @@ function SprintFields({ s, i, sound, errors, onChange, onRemove }: { s: RiderSet
           </SelectField>
         ))}
       </div>
-      <StackTable className="chal-quarters" caption={t("rider.quarters", { n })} head={["", ...QUARTERS.map((qr) => t(`rider.quarter.${qr}` as MessageId)), t("rider.total")]} rows={[quarter("objects"), quarter("decoys")]} />
+      <StackTable className="chal-quarters" caption={t("rider.quarters", { n })} head={["", ...QUARTERS.map((qr) => t(`rider.quarter.${qr}` as MessageId)), t("rider.total")]} tips={[null, null, null, null, null, <Tip id="rider.tip.total" label={t("rider.total")} />]} rows={[quarter("objects"), quarter("decoys")]} />
       {facts && facts.object_every_s !== null && (
         <p className="app-muted">{t("rider.facts", { share: Math.round(facts.share), every: Math.round(facts.object_every_s * 10) / 10, used: facts.objects + facts.distractors, slots: slotsPerSprint(s) })}</p>
       )}

@@ -4,25 +4,29 @@
  */
 import { useEffect, useId, useRef, type ReactNode, type Ref, type TextareaHTMLAttributes, type InputHTMLAttributes } from "react";
 import { XCircle } from "lucide-react";
-import { Button, cx } from "./primitives.tsx";
+import { Button, cx, withTip } from "./primitives.tsx";
 
 export interface TextAreaFieldProps extends TextareaHTMLAttributes<HTMLTextAreaElement> {
   label: ReactNode;
   hint?: ReactNode;
   error?: ReactNode | undefined;
+  tip?: ReactNode;
   ref?: Ref<HTMLTextAreaElement>;
 }
 
-export function TextAreaField({ label, hint, error, id, className, ...rest }: TextAreaFieldProps) {
+export function TextAreaField({ label, hint, error, tip, id, className, ...rest }: TextAreaFieldProps) {
   const auto = useId();
   const fieldId = id ?? auto;
   const hintId = hint ? `${fieldId}-hint` : undefined;
   const errorId = error ? `${fieldId}-error` : undefined;
   return (
     <div className={cx("emb-field", error ? "emb-field--invalid" : undefined, className)}>
-      <label className="emb-field__label" htmlFor={fieldId}>
-        {label}
-      </label>
+      {withTip(
+        <label className="emb-field__label" htmlFor={fieldId}>
+          {label}
+        </label>,
+        tip,
+      )}
       {hint && (
         <p className="emb-field__hint" id={hintId}>
           {hint}
@@ -50,19 +54,23 @@ export interface CheckboxFieldProps extends Omit<InputHTMLAttributes<HTMLInputEl
   hint?: ReactNode;
   /** Shown as a small tag after the label, e.g. "Needed to start sessions". */
   tag?: ReactNode;
+  tip?: ReactNode;
 }
 
-export function CheckboxField({ label, hint, tag, id, className, ...rest }: CheckboxFieldProps) {
+export function CheckboxField({ label, hint, tag, tip, id, className, ...rest }: CheckboxFieldProps) {
   const auto = useId();
   const fieldId = id ?? auto;
   return (
     <div className={cx("emb-check", className)}>
       <input id={fieldId} type="checkbox" aria-describedby={hint ? `${fieldId}-hint` : undefined} {...rest} />
       <div className="emb-check__text">
-        <label htmlFor={fieldId} className="emb-check__label">
-          {label}
-          {tag && <span className="emb-check__tag">{tag}</span>}
-        </label>
+        {withTip(
+          <label htmlFor={fieldId} className="emb-check__label">
+            {label}
+            {tag && <span className="emb-check__tag">{tag}</span>}
+          </label>,
+          tip,
+        )}
         {hint && (
           <p className="emb-check__hint" id={`${fieldId}-hint`}>
             {hint}
