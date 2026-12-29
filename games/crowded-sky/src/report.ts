@@ -6,7 +6,7 @@ import type { Played } from "@emb/game-sdk/challenge";
 import { groupOf, type Group, type Outcome } from "@emb/game-sdk/stats";
 import type { CrowdedSettings } from "./settings.ts";
 import { PRACTICE } from "./settings.ts";
-import { SAME_PATTERN, SAME_SHAPE, sideOf, TARGET, WANTED, type Item, type Rule, type Side } from "./sky.ts";
+import { fits, rulesOf, SAME_SHAPE, sharesPattern, sideOf, TARGET, type Item, type Rule, type Side } from "./sky.ts";
 
 /** A tap sooner than this after the satellites appeared was not an answer to them. */
 export const EARLY_MS = 150;
@@ -41,7 +41,7 @@ export interface CrowdedRecord extends Played {
 }
 
 export const kindOf = (r: RoundRecord) => (r.answer === null ? null : r.items[r.answer]![0]);
-export const outcomeOf = (r: RoundRecord): Outcome => (r.cut || r.drawn === null ? "not_counted" : r.answer === null ? "none" : kindOf(r) === WANTED[r.rule] ? "right" : "wrong");
+export const outcomeOf = (r: RoundRecord): Outcome => (r.cut || r.drawn === null ? "not_counted" : r.answer === null ? "none" : fits(kindOf(r)!, r.rule) ? "right" : "wrong");
 
 export interface Found {
   targets: number;
@@ -60,7 +60,7 @@ export interface CrowdedSummary {
   same: Group;
   left: Group;
   right: Group;
-  /** Wrong rounds: the satellite the other sign asks for, or a plain one. */
+  /** Wrong rounds: the satellite another sign asks for, or a plain one. */
   wrong: { other_sign: number; plain: number };
   none: number;
   not_counted: { skies: number; rounds: number };
@@ -75,10 +75,12 @@ const found = (skies: SkyRecord[], side?: Side): Found => {
 };
 
 export function summarise(r: CrowdedRecord, s: Pick<CrowdedSettings, "sky_n" | "rounds_n">): CrowdedSummary {
-  const skies = r.skies.filter((x) => !x.cut && x.drawn !== null), wrong = (kind: number) => skies.reduce((a, x) => a + tapped(x).filter((i) => i[0] === kind).length, 0);
+  const skies = r.skies.filter((x) => !x.cut && x.drawn !== null), wrong = (test: (kind: number) => boolean) => skies.reduce((a, x) => a + tapped(x).filter((i) => test(i[0])).length, 0);
   const group = (test: (x: RoundRecord) => boolean, times = true) => groupOf(r.rounds.filter(test).map((x) => ({ is: outcomeOf(x), ms: x.ms })), times);
   const rounds = group(() => true), part = (test: (x: RoundRecord) => boolean) => group(test, rounds.median_ms !== null), n = (o: Outcome) => r.rounds.filter((x) => outcomeOf(x) === o);
-  const same_pattern = wrong(SAME_PATTERN!), same_shape = wrong(SAME_SHAPE!);
+  // Another sign could ask for it: it is the only one of its kind there. Where dots are plain, there are many.
+  const asked = (x: RoundRecord) => rulesOf(3).some((rule) => fits(kindOf(x)!, rule) && x.items.filter(([kind]) => fits(kind, rule)).length === 1);
+  const same_pattern = wrong(sharesPattern), same_shape = wrong((k) => k === SAME_SHAPE);
   return {
     enough: { skies: skies.length >= LEAST_SHARE * s.sky_n, rounds: rounds.judged >= LEAST_SHARE * s.rounds_n },
     skies: { ...found(skies), left: found(skies, "left"), right: found(skies, "right") },
@@ -89,7 +91,7 @@ export function summarise(r: CrowdedRecord, s: Pick<CrowdedSettings, "sky_n" | "
     same: part((x) => !x.changed),
     left: part((x) => x.side === "left"),
     right: part((x) => x.side === "right"),
-    wrong: { other_sign: n("wrong").filter((x) => kindOf(x) !== SAME_SHAPE).length, plain: n("wrong").filter((x) => kindOf(x) === SAME_SHAPE).length },
+    wrong: { other_sign: n("wrong").filter(asked).length, plain: n("wrong").filter((x) => !asked(x)).length },
     none: n("none").length,
     not_counted: { skies: r.skies.length - skies.length, rounds: n("not_counted").length },
     extra: r.rounds.reduce((a, x) => a + x.extra, 0),

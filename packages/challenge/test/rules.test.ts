@@ -44,4 +44,18 @@ describe("clinical rules", () => {
     b["rider-on-a-storm"]!.body.game_s = 300;
     expect(sameSettings(a, b, "rider-on-a-storm")).toBe(false);
   });
+  it("compares Crowded Sky from before with two shapes and two signs now, and not with more", () => {
+    const now = STARTING_RULES["crowded-sky"], { shapes_n: _, signs_n: _s, ...old } = now;
+    const played = (body: Record<string, unknown>): PlayedRules => ({ "crowded-sky": { version: null, body } });
+    expect(sameSettings(played(old), played({ ...now, shapes_n: 2, signs_n: 2 }), "crowded-sky")).toBe(true);
+    expect(sameSettings(played(old), played({ ...now }), "crowded-sky")).toBe(false);
+  });
+  it("compares Rock or Rocket from before rockets could follow each other with one at a time now", () => {
+    const now = STARTING_RULES["rock-or-rocket"], { rockets_row: _, ...old } = now;
+    const played = (body: Record<string, unknown>): PlayedRules => ({ "rock-or-rocket": { version: null, body } });
+    expect(sameSettings(played(old), played({ ...now }), "rock-or-rocket")).toBe(true);
+    expect(sameSettings(played(old), played({ ...now, rockets_row: 2 }), "rock-or-rocket")).toBe(false);
+    // Here rockets could already follow each other, in rows of any length.
+    expect(sameSettings(played({ ...old, rocks_q: 5, rockets_q: 3 }), played({ ...now, rocks_q: 5, rockets_q: 3 }), "rock-or-rocket")).toBe(false);
+  });
 });

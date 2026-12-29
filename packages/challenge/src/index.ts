@@ -9,7 +9,7 @@ import { DEFAULT_SETTINGS as RIDER, checkSettings as checkRider } from "@emb/gam
 import { DEFAULT_SETTINGS as ROCK, checkSettings as checkRock } from "@emb/game-rock-or-rocket/settings";
 import { DEFAULT_SETTINGS as SIGNAL, checkSettings as checkSignal } from "@emb/game-signal-keeper/settings";
 import { DEFAULT_SETTINGS as SWITCH, checkSettings as checkSwitch } from "@emb/game-switch-station/settings";
-import { DEFAULT_SETTINGS as CROWDED, checkSettings as checkCrowded } from "@emb/game-crowded-sky/settings";
+import { BEFORE as CROWDED_BEFORE, DEFAULT_SETTINGS as CROWDED, checkSettings as checkCrowded } from "@emb/game-crowded-sky/settings";
 import { DEFAULT_SETTINGS as ONTIME, checkSettings as checkOnTime } from "@emb/game-right-on-time/settings";
 import { DEFAULT_SETTINGS as STAR, checkSettings as checkStar } from "@emb/game-star-route/settings";
 
@@ -105,7 +105,16 @@ export function onlyGame(set: SetRules, id: ChallengeGameId): SetRules {
 
 /** Two results of one game are compared only when they were played with the same settings. */
 export function sameSettings(a: PlayedRules, b: PlayedRules, game: string): boolean {
-  return a[game] !== undefined && b[game] !== undefined && canonical(a[game].body) === canonical(b[game].body);
+  return a[game] !== undefined && b[game] !== undefined && canonical(sinceThen(game, a[game].body)) === canonical(sinceThen(game, b[game].body));
+}
+/**
+ * Settings from before a number existed, with what they mean now. Rock or Rocket was played one rocket at a time
+ * (ADR 0059), except that with fewer than two rocks to a rocket they could already follow each other: those games stay
+ * apart. Crowded Sky had round and star only, and no sign for dots (ADR 0060, 0061).
+ */
+function sinceThen(game: string, body: Record<string, unknown>): Record<string, unknown> {
+  if (game === "rock-or-rocket" && Number(body.rocks_q) >= 2 * Number(body.rockets_q)) return { rockets_row: 1, ...body };
+  return game === "crowded-sky" ? { ...CROWDED_BEFORE, ...body } : body;
 }
 /** Text that does not depend on the order of the keys (the database does not keep it). */
 export function canonical(x: unknown): string {

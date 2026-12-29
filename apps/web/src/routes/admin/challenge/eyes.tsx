@@ -9,13 +9,14 @@ import { Figures, useFormat, type Row } from "./figures.tsx";
 import { StackTable } from "./shared.tsx";
 
 /** The box, for a short game. */
-export function EyesCard({ eye, before }: { eye: EyeSummary; before: EyeSummary | null }) {
+export function EyesCard({ eye, before, facingOnly }: { eye: EyeSummary; before: EyeSummary | null; facingOnly: boolean }) {
   const t = useT();
   return (
     <Card className="chal-card chal-card--wide">
       <h3 className="app-cardtitle">
         {t("challenge.measure.eyes")} <Chip tone="warning">{t("challenge.experimental")}</Chip>
       </h3>
+      {facingOnly && <p>{t("challenge.eyes.about.facing")}</p>}
       <Eyes eye={eye} before={before} game />
     </Card>
   );

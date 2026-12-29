@@ -15,7 +15,7 @@ The product owner asked for eye movement measuring and its results inside Rider 
 - **Left and right only.** A dot at ten places sets the scale. For each object the question is whether the eyes moved at least 45% of the way to it, from straight ahead. Straight ahead is where the eyes rest while the sky is empty, at the start of every sprint; it is not taken from the time around an object, because eyes that follow every object are hardly ever ahead. The same test towards the other, empty side is shown beside it, so the reader sees how much is chance.
 - **"Could not measure" is a result.** A lost face, closed lids, too few pictures or a poor dot test never count as not looking.
 - **No conclusions.** No attention score, no emotion, nothing about the brain. The card is labelled experimental and says not to use the numbers for decisions.
-- **The game comes first.** Reading pictures takes at most a quarter of the time during a ride. On a slow device this leaves too few pictures, and the result says so.
+- **The game comes first.** Reading pictures takes at most a quarter of the time during a ride. On a slow device this leaves too few pictures, and the result says so. (Changed since: the pictures are read beside the game, ADR 0063.)
 
 ## Consequences
 

@@ -13,7 +13,7 @@ export const manifest: GameManifest = {
     en: "The sky is full of satellites: find and tap the ones that need repair.",
     he: "השמיים מלאים לוויינים: מוצאים את אלה שצריכים תיקון ומקישים עליהם.",
   },
-  version: "1.0.0",
+  version: "1.1.0",
   sdkVersion: "^2.0.0",
   entry: "index.js",
   renderer: "canvas2d",

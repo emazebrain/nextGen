@@ -10,16 +10,20 @@ export interface CrowdedSettings {
   /** Satellites in a sky, and how many of them are targets. */
   items_n: number;
   targets_n: number;
+  /** Different shapes in the game: round and star, and up to four more that are never a target (ADR 0060). */
+  shapes_n: number;
   /** Rounds in the second part, and the time of each, in seconds. */
   rounds_n: number;
   round_s: number;
+  /** What the sign can ask for: striped and star, or also dotted (ADR 0061). */
+  signs_n: number;
   /** In how many of 100 rounds the sign has just changed. */
   change_pct: number;
   /** Right rounds out of 6 that pass the practice, besides finding all 4 targets of its sky. */
   pass_n: number;
 }
 
-export const DEFAULT_SETTINGS: CrowdedSettings = { sky_n: 6, sky_s: 15, items_n: 48, targets_n: 16, rounds_n: 30, round_s: 3, change_pct: 50, pass_n: 4 };
+export const DEFAULT_SETTINGS: CrowdedSettings = { sky_n: 6, sky_s: 15, items_n: 48, targets_n: 16, shapes_n: 6, rounds_n: 30, round_s: 3, signs_n: 3, change_pct: 50, pass_n: 4 };
 
 /** Lowest and highest accepted value, and the step the page moves in. */
 export const LIMITS = {
@@ -27,8 +31,10 @@ export const LIMITS = {
   sky_s: [10, 25, 1],
   items_n: [32, 64, 8],
   targets_n: [8, 24, 4],
+  shapes_n: [2, 6, 1],
   rounds_n: [20, 40, 2],
   round_s: [2.5, 5, 0.5],
+  signs_n: [2, 3, 1],
   change_pct: [25, 75, 5],
   pass_n: [0, 6, 1],
 } as const satisfies Record<keyof CrowdedSettings, readonly [number, number, number]>;
@@ -62,10 +68,14 @@ export function gameFacts(s: CrowdedSettings): GameFacts {
   return { skies_s, rounds_s, total_s: START_S + skies_s + RULE_S + rounds_s, targets: s.sky_n * s.targets_n, changes: Math.round((s.rounds_n * s.change_pct) / 100) };
 }
 
+/** What settings mean that were saved before a number existed: only round and star, and no sign for dots. */
+export const BEFORE = { shapes_n: 2, signs_n: 2 } as const;
+
 /** Why settings can't be used. */
 export function checkSettings(input: unknown): { errors: Issue[]; warnings: Issue[] } {
-  const errors: Issue[] = [], s = input as CrowdedSettings;
+  const errors: Issue[] = [];
   if (typeof input !== "object" || input === null || Array.isArray(input)) return { errors: [{ code: "not_a_choice", field: "settings" }], warnings: [] };
+  const s = { ...BEFORE, ...input } as CrowdedSettings;
   for (const k of Object.keys(input)) if (!(k in LIMITS)) errors.push({ code: "not_a_choice", field: k });
   for (const [k, [min, max, step]] of Object.entries(LIMITS)) {
     const v = s[k as keyof CrowdedSettings];
@@ -84,5 +94,5 @@ export function checkSettings(input: unknown): { errors: Issue[]; warnings: Issu
 
 /** The settings of a game. Anything that doesn't pass the check falls back to the starting values as a whole. */
 export function crowdedSettings(input: unknown): CrowdedSettings {
-  return input !== undefined && checkSettings(input).errors.length === 0 ? (input as CrowdedSettings) : DEFAULT_SETTINGS;
+  return input !== undefined && checkSettings(input).errors.length === 0 ? ({ ...BEFORE, ...(input as object) } as CrowdedSettings) : DEFAULT_SETTINGS;
 }

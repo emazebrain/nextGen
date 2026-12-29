@@ -1,6 +1,7 @@
 /** Shapes and patterns some Challenge Games sort and search by: never colour, so that colour blindness doesn't matter. */
-export type Shape = "square" | "round" | "star";
-export type Pattern = "stripes" | "dots";
+export type Shape = "square" | "round" | "star" | "triangle" | "diamond" | "heart";
+/** "blank" has no marks at all. */
+export type Pattern = "stripes" | "dots" | "blank";
 type G = CanvasRenderingContext2D;
 
 export function outline(g: G, x: number, y: number, r: number, shape: Shape) {
@@ -11,6 +12,17 @@ export function outline(g: G, x: number, y: number, r: number, shape: Shape) {
       g[i ? "lineTo" : "moveTo"](x + Math.cos(a) * k, y + r * 0.06 + Math.sin(a) * k);
     }
   else if (shape === "square") g.roundRect(x - r * 0.9, y - r * 0.9, r * 1.8, r * 1.8, r * 0.1);
+  else if (shape === "triangle" || shape === "diamond") {
+    // About as large to the eye as the others.
+    const corners = shape === "triangle" ? [[0, -1.12], [1.16, 0.88], [-1.16, 0.88]] : [[0, -1.2], [1.05, 0], [0, 1.2], [-1.05, 0]];
+    corners.forEach(([a, b], i) => g[i ? "lineTo" : "moveTo"](x + a! * r, y + b! * r));
+  } else if (shape === "heart") {
+    g.moveTo(x, y - r * 0.5);
+    g.bezierCurveTo(x + r * 0.45, y - r * 1.25, x + r * 1.65, y - r * 0.75, x + r * 1.05, y + r * 0.12);
+    g.lineTo(x, y + r * 1.12);
+    g.lineTo(x - r * 1.05, y + r * 0.12);
+    g.bezierCurveTo(x - r * 1.65, y - r * 0.75, x - r * 0.45, y - r * 1.25, x, y - r * 0.5);
+  }
   else g.arc(x, y, r, 0, 7);
   g.closePath();
 }
@@ -21,6 +33,7 @@ export function drawShape(g: G, x: number, y: number, r: number, shape: Shape, c
 }
 /** Dark marks on what is clipped now; both patterns cover about a third of it. */
 export function marks(g: G, x: number, y: number, r: number, across: number, pattern: Pattern) {
+  if (pattern === "blank") return;
   const step = r * 0.52;
   g.fillStyle = g.strokeStyle = "#23305c";
   if (pattern === "stripes") {

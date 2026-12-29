@@ -18,18 +18,19 @@ export function sidesOf(n: number, rnd: () => number): Side[] {
   }
 }
 
-/** Exactly `changes` changes, both rules and both sides equally often, also among the changes. `rules[0]` is the one that was shown before. */
-export function mixedRules<R>(n: number, changes: number, rules: readonly [R, R], rnd: () => number): Array<RuleRound<R>> {
+/** Exactly `changes` changes, all rules (two or three) and both sides as equally often as the numbers allow, also among the changes. `rules[0]` is the one that was shown before. */
+export function mixedRules<R>(n: number, changes: number, rules: readonly [R, R] | readonly [R, R, R], rnd: () => number): Array<RuleRound<R>> {
   // The rarer kind of round decides how long the other one may go on: 5 in a row at half and half.
   const run = Math.round(3 / (Math.min(changes, n - changes) / n)) - 1;
   for (let round = 0; round < 200_000; round++) {
     const flags = shuffle(Array.from({ length: n }, (_, i) => i < changes), rnd);
     if (longestRun(flags) > run) continue;
     let at = 0;
-    const which = flags.map((c) => (at = c ? 1 - at : at));
-    if (which.filter((r) => r === 1).length !== n / 2) continue;
+    const k = rules.length, which = flags.map((c) => (at = !c ? at : k === 2 ? 1 - at : (at + 1 + Math.floor(rnd() * (k - 1))) % k));
+    const times = rules.map((_, r) => which.filter((x) => x === r).length);
+    if (times.some((x) => Math.abs(x - n / k) >= 1)) continue;
     const sides = sidesOf(n, rnd), left = (test: (i: number) => boolean) => sides.filter((s, i) => s === "left" && test(i)).length;
-    if (Math.abs(left((i) => flags[i]!) - changes / 2) > 0.5 || Math.abs(left((i) => which[i] === 1) - n / 4) > 1) continue;
+    if (Math.abs(left((i) => flags[i]!) - changes / 2) > 0.5 || times.some((x, r) => Math.abs(left((i) => which[i] === r) - x / 2) > 1)) continue;
     return flags.map((changed, i) => ({ rule: rules[which[i]!]!, changed, side: sides[i]! }));
   }
   throw new Error("no order found");

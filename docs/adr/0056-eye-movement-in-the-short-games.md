@@ -15,7 +15,7 @@ The plans ask that every eye measure appears in at least two games. Rider on a S
 | Eyes moving with a line, 0 to 1 | Rider, Right on Time |
 | Which third of the screen the eyes were on during a search | Crowded Sky (part 1), Star Route (charts) |
 
-- **Rock or Rocket has none yet.** Its plan adds facing the screen once the camera tests on real devices are back.
+- **Rock or Rocket has none yet.** Its plan adds facing the screen once the camera tests on real devices are back. (Added since: ADR 0062.)
 - **ADR 0048 stays as it is**: off unless turned on, pictures never leave memory, the camera belongs to the app, "could not measure" is never "did not look", and no conclusions.
 - **A game says what was on its screen and when** (`EyeLog` in `@emb/game-sdk/eyes`): the play itself, moments with only a mark in the middle, single things, screens to search, and the line. The app removes this log before the result is sent. What the log holds decides what is measured.
 - **Straight ahead comes from the marks** before each route, sky and chart. Between two marks it moves evenly.

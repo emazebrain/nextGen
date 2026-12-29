@@ -7,7 +7,7 @@ import { RouterProvider, createMemoryRouter } from "react-router";
 import { CHALLENGE_GAMES, STARTING_RULES, withAllGames, type SetRules } from "@emb/challenge";
 import { gameOrder } from "@emb/game-rock-or-rocket/order";
 import type { CrowdedRecord } from "@emb/game-crowded-sky/report";
-import { gamePlan as gamePlanCrowded, placesOf, WANTED } from "@emb/game-crowded-sky/sky";
+import { gamePlan as gamePlanCrowded, placesOf, wantedOf } from "@emb/game-crowded-sky/sky";
 import { gamePlan as gamePlanOnTime } from "@emb/game-right-on-time/course";
 import type { OnTimeRecord } from "@emb/game-right-on-time/report";
 import { gamePlan as gamePlanStar, placesOf as placesOfStar } from "@emb/game-star-route/charts";
@@ -114,7 +114,8 @@ describe("starting a ride", () => {
     const router = at("/admin/challenge");
     expect(await screen.findAllByRole("button", { name: /^Try this game: / })).toHaveLength(CHALLENGE_GAMES.length);
     await userEvent.click(screen.getByRole("checkbox", { name: /Measure eye movement/ }));
-    expect(screen.getAllByText("No eye measuring")).toHaveLength(1); // Rock or Rocket
+    // Rock or Rocket and Switch Station: all that matters is near the middle.
+    expect(screen.getAllByText("Camera: only facing the screen")).toHaveLength(2);
     await userEvent.click(screen.getByRole("button", { name: "Try this game: Star Route" }));
     expect(screen.getAllByText("Choose one before the start.")).toHaveLength(2);
     expect(screen.getByRole("combobox", { name: /Hand used/ })).toHaveFocus();
@@ -305,7 +306,6 @@ describe("Rock or Rocket", () => {
     r.subjects[0] = subject("set", { current: { body: { games: [{ id: ROCK, included: true }], repeat_warning_months: 3 }, version: 1 } });
     serve({ "GET /rules": r, "GET /sets": { sets: [] } });
     const router = at("/admin/challenge");
-    // The camera choice does nothing for this game: it is never sent along.
     await userEvent.click(await screen.findByRole("checkbox", { name: /Measure eye movement/ }));
     await userEvent.click(screen.getByRole("button", { name: "Start playing" }));
     expect(screen.getAllByText("Choose one before the start.")).toHaveLength(2);
@@ -313,7 +313,18 @@ describe("Rock or Rocket", () => {
     await userEvent.selectOptions(screen.getByRole("combobox", { name: /Hand used/ }), "left");
     await userEvent.selectOptions(screen.getByRole("combobox", { name: /Video game experience/ }), "never");
     await userEvent.click(screen.getByRole("button", { name: "Start playing" }));
-    await waitFor(() => expect(router.state.location.search).toBe("?hand=left&games=never"));
+    await waitFor(() => expect(router.state.location.search).toBe("?eyes=1&hand=left&games=never"));
+  });
+
+  it("shows how much of the time the player faced the screen, and says that nothing else is measured", async () => {
+    const now = game("now", "2026-12-28T10:00:00Z", rock(420, 11, 6));
+    now.results[0]!.eye = { ...eyes, left: null, right: null };
+    show(now);
+    expect(await screen.findByRole("heading", { name: /Eye movement/ })).toBeInTheDocument();
+    expect(cell(/^Time facing the screen/)).toEqual(["93%"]);
+    expect(screen.getByText(/only how much of the time the player faced the screen, not where the eyes went/)).toBeInTheDocument();
+    expect(screen.queryByText(/Eyes went towards/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Do not use these numbers for decisions/)).toBeInTheDocument();
   });
 
   it("shows how long the game gets while typing, and refuses more than 4 minutes or too few rockets", async () => {
@@ -324,6 +335,10 @@ describe("Rock or Rocket", () => {
     await userEvent.click(screen.getByRole("button", { name: /mix B/ }));
     expect(screen.getByText("128 rocks and 48 rockets count. 27% are rockets.")).toBeInTheDocument();
     expect(screen.getByText("1 to 6 rocks between two rockets.")).toBeInTheDocument();
+    const row = screen.getByRole("spinbutton", { name: /Most rockets in a row/ });
+    await userEvent.clear(row);
+    await userEvent.type(row, "3");
+    expect(screen.getByText("Rockets come alone or up to 3 in a row, with 2 to 8 rocks before the next ones.")).toBeInTheDocument();
     const every = screen.getByRole("spinbutton", { name: /Average time between objects/ });
     await userEvent.clear(every);
     await userEvent.type(every, "1.5");
@@ -332,7 +347,7 @@ describe("Rock or Rocket", () => {
     await userEvent.clear(every);
     await userEvent.type(every, "1.25");
     await userEvent.click(screen.getByRole("button", { name: "Save draft" }));
-    await waitFor(() => expect(calls.find((c) => c.method === "PUT")?.body.body).toEqual({ ...DEFAULT_SETTINGS, rocks_q: 8, rockets_q: 3 }));
+    await waitFor(() => expect(calls.find((c) => c.method === "PUT")?.body.body).toEqual({ ...DEFAULT_SETTINGS, rocks_q: 8, rockets_q: 3, rockets_row: 3 }));
   });
 
   it("shows the counts beside an earlier game played the same way, and what chance alone can do", async () => {
@@ -476,7 +491,7 @@ describe("Crowded Sky", () => {
       }),
       rounds: p.rounds.map((r, i) => {
         const items = placesOf(r, true);
-        return { rule: r.rule, changed: r.changed, side: r.side, items, drawn: 1, answer: items.findIndex((x) => (i < good ? x[0] === WANTED[r.rule] : x[0] === 2)), ms: 1400, extra: 0 };
+        return { rule: r.rule, changed: r.changed, side: r.side, items, drawn: 1, answer: items.findIndex((x) => (i < good ? x[0] === wantedOf(3)[r.rule] : x[0] > 12)), ms: 1400, extra: 0 };
       }),
       ...shown,
     };

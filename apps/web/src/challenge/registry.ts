@@ -21,8 +21,8 @@ export interface ChallengeEntry extends GameEntry {
   seconds: (settings: unknown) => number;
   /** What the game is started with: how long Session Rules lets it run, its settings and the calm option. */
   launch: (settings: unknown, calm: boolean) => { duration_s: number } & Record<string, unknown>;
-  /** Eye movement can be measured during this game. */
-  eyes: boolean;
+  /** What the camera can measure in this game. looks: also where the eyes go. facing: only whether the face points at the screen (ADR 0062). */
+  eyes: "looks" | "facing";
   /** What the staff member picks before the start goes with this game's result: results are compared only within it. */
   about: boolean;
   /** Where the names of its settings are in the message catalogue. */
@@ -39,7 +39,7 @@ export const CHALLENGE_ENTRIES: Record<ChallengeGameId, ChallengeEntry> = {
     loadFrame: () => import("@emb/game-runtime/frames/rider-on-a-storm.js?raw").then((m) => m.default),
     seconds: (x) => riderSettings(x).game_s,
     launch: (x, calm) => ({ duration_s: sessionSeconds(riderSettings(x)), [rider.SETTINGS_PARAM]: riderSettings(x), [rider.CALM_PARAM]: calm }),
-    eyes: true,
+    eyes: "looks",
     about: false,
     words: "rider",
   },
@@ -48,8 +48,7 @@ export const CHALLENGE_ENTRIES: Record<ChallengeGameId, ChallengeEntry> = {
     loadFrame: () => import("@emb/game-runtime/frames/rock-or-rocket.js?raw").then((m) => m.default),
     seconds: (x) => gameFacts(rockSettings(x)).total_s,
     launch: (x, calm) => ({ duration_s: gameFacts(rockSettings(x)).total_s + SPARE_S, [rock.SETTINGS_PARAM]: rockSettings(x), [rock.CALM_PARAM]: calm }),
-    // Its plan adds the camera once the tests on real devices are back (ADR 0056).
-    eyes: false,
+    eyes: "facing",
     about: true,
     words: "rock",
   },
@@ -58,7 +57,7 @@ export const CHALLENGE_ENTRIES: Record<ChallengeGameId, ChallengeEntry> = {
     loadFrame: () => import("@emb/game-runtime/frames/signal-keeper.js?raw").then((m) => m.default),
     seconds: () => SIGNAL_S,
     launch: (x, calm) => ({ duration_s: SIGNAL_S, [signal.SETTINGS_PARAM]: signalSettings(x), [signal.CALM_PARAM]: calm }),
-    eyes: true,
+    eyes: "looks",
     about: true,
     words: "signal",
   },
@@ -67,7 +66,7 @@ export const CHALLENGE_ENTRIES: Record<ChallengeGameId, ChallengeEntry> = {
     loadFrame: () => import("@emb/game-runtime/frames/switch-station.js?raw").then((m) => m.default),
     seconds: (x) => switchFacts(switchSettings(x)).total_s,
     launch: (x, calm) => ({ duration_s: switchFacts(switchSettings(x)).total_s + SPARE_S, [sort.SETTINGS_PARAM]: switchSettings(x), [sort.CALM_PARAM]: calm }),
-    eyes: true,
+    eyes: "facing",
     about: true,
     words: "switch",
   },
@@ -76,7 +75,7 @@ export const CHALLENGE_ENTRIES: Record<ChallengeGameId, ChallengeEntry> = {
     loadFrame: () => import("@emb/game-runtime/frames/crowded-sky.js?raw").then((m) => m.default),
     seconds: (x) => crowdedFacts(crowdedSettings(x)).total_s,
     launch: (x, calm) => ({ duration_s: crowdedFacts(crowdedSettings(x)).total_s + SPARE_S, [crowded.SETTINGS_PARAM]: crowdedSettings(x), [crowded.CALM_PARAM]: calm }),
-    eyes: true,
+    eyes: "looks",
     about: true,
     words: "crowded",
   },
@@ -85,7 +84,7 @@ export const CHALLENGE_ENTRIES: Record<ChallengeGameId, ChallengeEntry> = {
     loadFrame: () => import("@emb/game-runtime/frames/right-on-time.js?raw").then((m) => m.default),
     seconds: (x) => onTimeFacts(onTimeSettings(x)).total_s,
     launch: (x, calm) => ({ duration_s: onTimeFacts(onTimeSettings(x)).total_s + SPARE_S, [ontime.SETTINGS_PARAM]: onTimeSettings(x), [ontime.CALM_PARAM]: calm }),
-    eyes: true,
+    eyes: "looks",
     about: true,
     words: "ontime",
   },
@@ -94,7 +93,7 @@ export const CHALLENGE_ENTRIES: Record<ChallengeGameId, ChallengeEntry> = {
     loadFrame: () => import("@emb/game-runtime/frames/star-route.js?raw").then((m) => m.default),
     seconds: () => STAR_S,
     launch: (x, calm) => ({ duration_s: STAR_S + SPARE_S, [star.SETTINGS_PARAM]: starSettings(x), [star.CALM_PARAM]: calm }),
-    eyes: true,
+    eyes: "looks",
     about: true,
     words: "star",
   },

@@ -52,7 +52,7 @@ function PlayGame({ set, gameId }: { set: ChallengeSet; gameId: keyof typeof CHA
   const { locale } = usePrefs();
   const navigate = useNavigate();
   const [q] = useSearchParams();
-  const entry = CHALLENGE_ENTRIES[gameId], wantsEyes = entry.eyes && q.get("eyes") === "1", calm = q.get("calm") === "1";
+  const entry = CHALLENGE_ENTRIES[gameId], wantsEyes = q.get("eyes") === "1", calm = q.get("calm") === "1";
   const name = localText(entry.manifest.name, locale);
   const [stage, setStage] = useState<Stage>(wantsEyes ? "camera" : "game");
   const [sessionId] = useState(uuidv7);

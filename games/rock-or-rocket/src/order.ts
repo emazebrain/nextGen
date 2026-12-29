@@ -4,7 +4,7 @@
  */
 import { seeded, shuffle } from "@emb/game-sdk/random";
 import { spaced } from "@emb/game-sdk/rules";
-import { EVERY_SPREAD_S, LEAD_S, WARM_UP_N, type RockSettings } from "./settings.ts";
+import { EVERY_SPREAD_S, LEAD_S, WARM_UP_N, rowsInBlock, type RockSettings } from "./settings.ts";
 
 export type Kind = "rock" | "rocket";
 /** 0 to 7, clockwise from just right of the top. Two places in each quarter, all at the same distance from the centre. */
@@ -24,14 +24,17 @@ export interface Planned {
   block: number;
 }
 
-/** Fewest and most rocks between two rockets: 2 to 8 in the plan's mix A, 1 to 6 in mix B. */
-export function rocksBetween(s: Pick<RockSettings, "rocks_q" | "rockets_q">): [number, number] {
-  const share = s.rocks_q / s.rockets_q;
-  return [share >= 4 ? 2 : share >= 2 ? 1 : 0, Math.floor(share + 3.5)];
+/** Fewest and most rocks between two rockets, or two rows of them: one at a time, 2 to 8 in the plan's mix A and 1 to 6 in mix B. */
+export function rocksBetween(s: Pick<RockSettings, "rocks_q" | "rockets_q" | "rockets_row">): [number, number] {
+  const share = (4 * s.rocks_q) / rowsInBlock(s).length;
+  return [share >= 4 ? 2 : share >= 1 ? 1 : 0, Math.floor(share + 3.5)];
 }
 
 /** The kinds of one block. `since` is how many rocks came after the last rocket before it. */
-const kindsOf = (rocks: number, rockets: number, between: [number, number], since: number, rnd: () => number) => spaced(rocks, rockets, between, since, rnd).map((rare): Kind => (rare ? "rocket" : "rock"));
+function kindsOf(s: RockSettings, since: number, rnd: () => number): Kind[] {
+  const rows = s.rockets_row > 1 ? shuffle(rowsInBlock(s), rnd) : rowsInBlock(s);
+  return spaced(4 * s.rocks_q, rows.length, rocksBetween(s), since, rnd).flatMap((rare): Kind[] => (rare ? Array<Kind>(rows.pop()!).fill("rocket") : ["rock"]));
+}
 
 /** Every quarter gets the same number of each kind, and no place is used twice in a row. */
 function placesOf(kinds: Kind[], block: number, before: Place, rnd: () => number): Place[] {
@@ -55,10 +58,12 @@ function timesOf(n: number, every_s: number, rnd: () => number): number[] {
 
 const SEED = 4177;
 const WARM_UP: Kind[] = ["rock", "rock", "rock", "rocket", "rock", "rock", "rocket", "rock"];
+/** Where rockets can follow each other, the player meets that before anything counts. */
+const WARM_UP_ROW: Kind[] = ["rock", "rock", "rock", "rocket", "rocket", "rock", "rock", "rock"];
 
 /** The whole game: the warm-up, which is not counted, and the blocks. */
 export function gameOrder(s: RockSettings): Planned[] {
-  const rnd = seeded(SEED), out: Planned[] = [], between = rocksBetween(s);
+  const rnd = seeded(SEED), out: Planned[] = [];
   let at = LEAD_S * 1000, last: Place = -1;
   const add = (kinds: Kind[], block: number) => {
     const places = placesOf(kinds, block, last, rnd), times = timesOf(kinds.length, s.every_s, rnd);
@@ -68,10 +73,10 @@ export function gameOrder(s: RockSettings): Planned[] {
     });
     last = places.at(-1)!;
   };
-  add(WARM_UP, 0);
+  add(s.rockets_row > 1 ? WARM_UP_ROW : WARM_UP, 0);
   for (let b = 1; b <= s.blocks; b++) {
     const since = out.length - 1 - out.findLastIndex((o) => o.kind === "rocket");
-    add(kindsOf(4 * s.rocks_q, 4 * s.rockets_q, between, since, rnd), b);
+    add(kindsOf(s, since, rnd), b);
   }
   return out;
 }

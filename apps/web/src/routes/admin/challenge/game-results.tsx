@@ -7,6 +7,7 @@ import { Alert, Card, Chip } from "@emb/ui";
 import { sameSettings, type ChallengeGameId } from "@emb/challenge";
 import type { Played } from "@emb/game-sdk/challenge";
 import type { ChallengeResult, ChallengeSet } from "../../../api/challenge.ts";
+import { CHALLENGE_ENTRIES } from "../../../challenge/registry.ts";
 import { useT, type MessageId } from "../../../i18n/index.tsx";
 import { EyesCard } from "./eyes.tsx";
 import { Figures, useFormat, type Row } from "./figures.tsx";
@@ -132,7 +133,7 @@ export function GamePart<S>({ view, set, all }: { view: GameView<S>; set: Challe
           </Card>
         ))}
       </div>
-      {eye && <EyesCard eye={eye} before={doneOf(before, view.id)?.eye ?? null} />}
+      {eye && <EyesCard eye={eye} before={doneOf(before, view.id)?.eye ?? null} facingOnly={CHALLENGE_ENTRIES[view.id].eyes === "facing"} />}
     </div>
   );
 }

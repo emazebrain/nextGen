@@ -66,7 +66,7 @@ export function ChallengePage() {
   /** Starts the whole set, or one game alone. */
   const begin = (only?: ChallengeGameId) => {
     const playing = only ? [only] : games;
-    const eyes = playing.some((id) => CHALLENGE_ENTRIES[id].eyes), about = playing.some((id) => CHALLENGE_ENTRIES[id].about);
+    const about = playing.some((id) => CHALLENGE_ENTRIES[id].about);
     if (about && (!form.hand || !form.experience)) {
       setTried(true);
       setup.current?.querySelector<HTMLElement>(`select[name=${form.hand ? "experience" : "hand"}]`)?.focus();
@@ -78,7 +78,7 @@ export function ChallengePage() {
     start.mutate(
       { id, demo_patient: form.patient, use_draft, ...(only ? { only_game: only } : {}) },
       {
-        onSuccess: () => navigate(`/admin/challenge/play/${id}?${new URLSearchParams({ ...(eyes && form.eyes ? { eyes: "1" } : {}), ...(form.calm ? { calm: "1" } : {}), ...(about ? { hand: form.hand, games: form.experience } : {}) }).toString()}`),
+        onSuccess: () => navigate(`/admin/challenge/play/${id}?${new URLSearchParams({ ...(form.eyes ? { eyes: "1" } : {}), ...(form.calm ? { calm: "1" } : {}), ...(about ? { hand: form.hand, games: form.experience } : {}) }).toString()}`),
         onError: () => setNotice({ tone: "danger", text: t("challenge.err.start") }),
       },
     );
@@ -92,7 +92,7 @@ export function ChallengePage() {
           <p className="app-muted">{localText(entry.manifest.summary, locale)}</p>
         </div>
         <span className="chal-chips">
-          {alone && form.eyes && !entry.eyes && <Chip>{t("challenge.try.noEyes")}</Chip>}
+          {alone && form.eyes && entry.eyes === "facing" && <Chip>{t("challenge.try.facingOnly")}</Chip>}
           <Chip>{t("challenge.length", { time: clock(entry.seconds(rule.body)) })}</Chip>
           {alone ? (
             <Button variant="secondary" disabled={start.isPending} loading={start.isPending && start.variables.only_game === id} onClick={() => begin(id)} aria-label={t("challenge.try.goNamed", { name })} icon={<Play size={18} aria-hidden="true" />}>

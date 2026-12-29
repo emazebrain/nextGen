@@ -18,6 +18,8 @@ type Numbers<S> = { [K in keyof S]: number };
 export interface SimpleSettings<S> {
   id: ChallengeGameId;
   starting: S;
+  /** What settings mean that were saved before some of the numbers existed, where that is not the starting value. */
+  before?: Partial<S>;
   limits: Record<keyof S & string, readonly [min: number, max: number, step: number]>;
   check: (s: unknown) => RuleCheck;
   /** The cards of the page, in order, with the settings on each. */
@@ -32,7 +34,7 @@ export function SimpleSettingsPage<S extends Numbers<S>>({ view }: { view: Simpl
 
 function SettingsForm<S extends Numbers<S>>({ view, rule, rules, onNotice }: SettingsFormProps & { view: SimpleSettings<S> }) {
   const t = useT();
-  const { form: s, setForm, dirty, reset } = useRuleForm<S>(rule, view.starting);
+  const { form: s, setForm, dirty, reset } = useRuleForm<S>(rule, { ...view.starting, ...view.before });
   const { errors } = view.check(s), { words } = CHALLENGE_ENTRIES[view.id], { Facts } = view;
   const say = (i: RuleIssue) => (i.code === "not_a_choice" ? t("challenge.problem.unknown") : t(`${words}.issue.${i.code}` as MessageId, { n: i.n ?? 0 }));
   const whole = errors.filter((e) => !(e.field in view.limits));
