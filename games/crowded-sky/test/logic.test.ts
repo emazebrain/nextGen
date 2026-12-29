@@ -3,7 +3,7 @@ import { hitOf } from "@emb/game-sdk/places";
 import { Run } from "../src/engine.ts";
 import { passed, summarise, type CrowdedRecord } from "../src/report.ts";
 import { checkSettings, crowdedSettings, DEFAULT_SETTINGS as S, gameFacts, LIMITS, type CrowdedSettings } from "../src/settings.ts";
-import { gamePlan, gridOf, placesOf, practicePlan, SAME_PATTERN, SAME_SHAPE, sideOf, SIZE, STAR, TARGET, WANTED, type Item, type Plan, type Rule } from "../src/sky.ts";
+import { gamePlan, gridOf, placesOf, practicePlan, SAME_PATTERN, SAME_SHAPE, sharesPattern, sideOf, SIZE, STAR, TARGET, THINGS, WANTED, type Item, type Plan, type Rule } from "../src/sky.ts";
 
 /** A made-up player: which satellites of a sky, and which one in a round, with `ms` between taps. */
 function play(plan: Plan, sky: (i: Item, k: number, at: number) => boolean, round: (rule: Rule, at: number) => number | null, ms = 300, wide = true) {
@@ -36,7 +36,7 @@ describe("the skies", () => {
       for (const wide of [true, false]) {
         const items = placesOf(sky, wide), n = (kind: number, side: string) => items.filter((i) => i[0] === kind && sideOf(i) === side).length;
         expect(items).toHaveLength(s.items_n);
-        for (const side of ["left", "right"]) expect([n(TARGET!, side), n(SAME_PATTERN!, side), n(SAME_SHAPE!, side)]).toEqual([s.targets_n / 2, (s.items_n - s.targets_n) / 4, (s.items_n - s.targets_n) / 4]);
+        for (const side of ["left", "right"]) expect([n(TARGET!, side), items.filter((i) => sharesPattern(i[0]) && sideOf(i) === side).length, n(SAME_SHAPE!, side)]).toEqual([s.targets_n / 2, (s.items_n - s.targets_n) / 4, (s.items_n - s.targets_n) / 4]);
       }
     if (s === S) for (const sky of gamePlan(s).skies) expect(placesOf(sky, true).filter((i) => i[0] === TARGET && i[2] < 500)).toHaveLength(8);
   });
@@ -67,6 +67,21 @@ describe("the skies", () => {
     expect(gameFacts(S)).toEqual({ total_s: 200, skies_s: 99, rounds_s: 90, targets: 96, changes: 15 });
     expect(gamePlan(S).segments.at(-1)!.to).toBe(200_000);
     expect(gamePlan(S)).toEqual(gamePlan({ ...S }));
+  });
+  it("mixes in as many shapes as the settings say, each about equally often, and never makes one a target", () => {
+    const shapes = (kinds: number[]) => [...new Set(kinds.map((k) => THINGS[k]!.shape))].sort();
+    for (let shapes_n = 2; shapes_n <= 6; shapes_n++) {
+      const p = gamePlan({ ...S, shapes_n }), skies = p.skies.flatMap((x) => [...x.sides.left, ...x.sides.right]), others = skies.filter(sharesPattern);
+      expect(shapes(skies)).toHaveLength(shapes_n);
+      const times = [...new Set(others)].map((k) => others.filter((x) => x === k).length);
+      expect(Math.max(...times) - Math.min(...times)).toBeLessThanOrEqual(1);
+      expect(skies.every((k) => k === TARGET || k === SAME_SHAPE || sharesPattern(k))).toBe(true);
+      const rounds = p.rounds.map((r) => [...r.sides.left, ...r.sides.right]);
+      expect(shapes(rounds.flat())).toHaveLength(shapes_n);
+      // Only one is striped and only one is a star, so each sign has one right answer.
+      for (const r of rounds) expect([r.filter((k) => THINGS[k]!.pattern === "stripes").length, r.filter((k) => THINGS[k]!.shape === "star").length]).toEqual([1, 1]);
+    }
+    expect(new Set(gamePlan({ ...S, shapes_n: 2 }).skies.flatMap((x) => x.sides.left))).toEqual(new Set([TARGET, SAME_PATTERN, SAME_SHAPE]));
   });
   it("finds an order for every accepted mix", () => {
     for (let rounds_n = LIMITS.rounds_n[0]; rounds_n <= LIMITS.rounds_n[1]; rounds_n += 2) for (let change_pct = 25; change_pct <= 75; change_pct += 5) expect(gamePlan({ ...S, rounds_n, change_pct }).rounds).toHaveLength(rounds_n);
@@ -136,6 +151,11 @@ describe("the measures", () => {
     const s = sum(play(gamePlan(S), () => false, () => WANTED.striped));
     expect([s.rounds.right, s.rounds.median_ms, s.changed.median_ms, s.wrong, s.none]).toEqual([15, null, null, { other_sign: 15, plain: 0 }, 0]);
   });
+  it("an added shape tapped in a round is a plain one, not what the other sign asks for", () => {
+    const plan = gamePlan(S), run = new Run(plan), now = run.update(110_600, true), i = now.type === "round" ? now.items!.findIndex((x) => x[0] > STAR!) : -1;
+    run.tap(111_000, i);
+    expect(sum(run).wrong).toEqual({ other_sign: 0, plain: 1 });
+  });
   it("no answer is not a wrong one", () => {
     const s = sum(play(gamePlan(S), () => false, (rule, at) => (at % 10 === 0 ? null : WANTED[rule])));
     expect([s.rounds.right, s.none, s.wrong]).toEqual([27, 3, { other_sign: 0, plain: 0 }]);
@@ -165,6 +185,11 @@ describe("the settings", () => {
     expect(checkSettings({ ...S, sky_s: 25 }).errors).toEqual([{ code: "game_too_long", field: "game", n: 20 }]);
     expect(codes({ sky_n: 4.5, other: 1 })).toEqual(["other:not_a_choice", "sky_n:out_of_range"]);
     expect(checkSettings(null).errors[0]!.code).toBe("not_a_choice");
+  });
+  it("reads settings from before there were more shapes as round and star", () => {
+    const { shapes_n: _, ...old } = S;
+    expect(checkSettings(old).errors).toEqual([]);
+    expect(crowdedSettings(old)).toEqual({ ...S, shapes_n: 2 });
   });
   it("a game with settings that can't be used runs with the starting values", () => {
     expect(crowdedSettings({ ...S, sky_n: 99 })).toBe(S);

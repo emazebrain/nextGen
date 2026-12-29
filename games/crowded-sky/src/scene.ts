@@ -192,7 +192,7 @@ function drawSatellite(g: G, x: number, y: number, r: number, thing: (typeof THI
   g.strokeStyle = g.fillStyle = "#aebbe0";
   g.lineWidth = Math.max(1.5, r * 0.08);
   g.beginPath();
-  g.moveTo(x, y - r * 0.8);
+  g.moveTo(x, y - r * 0.3); // its foot is hidden behind every shape, also in the dip of the heart
   g.lineTo(x, y - r * 1.12);
   g.stroke();
   g.beginPath();

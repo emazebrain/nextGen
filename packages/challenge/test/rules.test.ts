@@ -44,6 +44,12 @@ describe("clinical rules", () => {
     b["rider-on-a-storm"]!.body.game_s = 300;
     expect(sameSettings(a, b, "rider-on-a-storm")).toBe(false);
   });
+  it("compares Crowded Sky from before there were more shapes with two shapes now, and not with six", () => {
+    const now = STARTING_RULES["crowded-sky"], { shapes_n: _, ...old } = now;
+    const played = (body: Record<string, unknown>): PlayedRules => ({ "crowded-sky": { version: null, body } });
+    expect(sameSettings(played(old), played({ ...now, shapes_n: 2 }), "crowded-sky")).toBe(true);
+    expect(sameSettings(played(old), played({ ...now }), "crowded-sky")).toBe(false);
+  });
   it("compares Rock or Rocket from before rockets could follow each other with one at a time now", () => {
     const now = STARTING_RULES["rock-or-rocket"], { rockets_row: _, ...old } = now;
     const played = (body: Record<string, unknown>): PlayedRules => ({ "rock-or-rocket": { version: null, body } });

@@ -1,5 +1,5 @@
 /** Every setting of Crowded Sky (ADR 0053). */
-import { DEFAULT_SETTINGS, LIMITS, RULE_S, START_S, checkSettings, gameFacts, type CrowdedSettings } from "@emb/game-crowded-sky/settings";
+import { BEFORE, DEFAULT_SETTINGS, LIMITS, RULE_S, START_S, checkSettings, gameFacts, type CrowdedSettings } from "@emb/game-crowded-sky/settings";
 import { useT } from "../../../i18n/index.tsx";
 import { clock } from "./shared.tsx";
 import { SimpleSettingsPage, Timetable, type SimpleSettings } from "./simple-settings.tsx";
@@ -23,10 +23,11 @@ function Facts({ s }: { s: CrowdedSettings }) {
 const view: SimpleSettings<CrowdedSettings> = {
   id: "crowded-sky",
   starting: DEFAULT_SETTINGS,
+  before: BEFORE,
   limits: LIMITS,
   check: checkSettings,
   parts: [
-    { part: "skies", keys: ["sky_n", "sky_s", "items_n", "targets_n"] },
+    { part: "skies", keys: ["sky_n", "sky_s", "items_n", "targets_n", "shapes_n"] },
     { part: "rounds", keys: ["rounds_n", "round_s", "change_pct"] },
     { part: "practice", keys: ["pass_n"] },
   ],
