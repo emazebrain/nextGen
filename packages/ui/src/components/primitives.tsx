@@ -83,16 +83,29 @@ export function IconButton({ label, icon, className, type = "button", ...rest }:
 
 // ---------------------------------------------------------------- Fields
 
+/** A label and the InfoTip that explains it, on one line. */
+export const withTip = (label: ReactNode, tip: ReactNode) =>
+  tip ? (
+    <span className="emb-tipped">
+      {label}
+      {tip}
+    </span>
+  ) : (
+    label
+  );
+
 export interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "size"> {
   label: ReactNode;
   hint?: ReactNode;
   error?: ReactNode | undefined;
   /** Shown after the label, e.g. a "Forgot password?" link. */
   labelAside?: ReactNode;
+  /** An InfoTip right after the label. It stays out of the field's name. */
+  tip?: ReactNode;
   ref?: Ref<HTMLInputElement>;
 }
 
-export function TextField({ label, hint, error, labelAside, id, className, ...rest }: TextFieldProps) {
+export function TextField({ label, hint, error, labelAside, tip, id, className, ...rest }: TextFieldProps) {
   const auto = useId();
   const inputId = id ?? auto;
   const hintId = hint ? `${inputId}-hint` : undefined;
@@ -100,9 +113,12 @@ export function TextField({ label, hint, error, labelAside, id, className, ...re
   return (
     <div className={cx("emb-field", error ? "emb-field--invalid" : undefined, className)}>
       <div className="emb-field__labelrow">
-        <label className="emb-field__label" htmlFor={inputId}>
-          {label}
-        </label>
+        {withTip(
+          <label className="emb-field__label" htmlFor={inputId}>
+            {label}
+          </label>,
+          tip,
+        )}
         {labelAside}
       </div>
       {hint && (
@@ -148,16 +164,20 @@ export interface SelectFieldProps extends SelectHTMLAttributes<HTMLSelectElement
   label: ReactNode;
   /** Hide the label visually (it stays for screen readers). */
   hideLabel?: boolean;
+  tip?: ReactNode;
 }
 
-export function SelectField({ label, hideLabel, id, className, children, ...rest }: SelectFieldProps) {
+export function SelectField({ label, hideLabel, tip, id, className, children, ...rest }: SelectFieldProps) {
   const auto = useId();
   const selectId = id ?? auto;
   return (
     <div className={cx("emb-field", "emb-field--select", className)}>
-      <label className={cx("emb-field__label", hideLabel && "emb-vh")} htmlFor={selectId}>
-        {label}
-      </label>
+      {withTip(
+        <label className={cx("emb-field__label", hideLabel && "emb-vh")} htmlFor={selectId}>
+          {label}
+        </label>,
+        tip,
+      )}
       <span className="emb-select-wrap">
         <select id={selectId} className="emb-select" {...rest}>
           {children}
@@ -181,16 +201,19 @@ export function Segmented<V extends string>({
   value,
   options,
   onChange,
+  tip,
 }: {
   legend: ReactNode;
   name: string;
   value: V;
   options: SegmentedOption<V>[];
   onChange: (v: V) => void;
+  tip?: ReactNode;
 }) {
+  const id = useId();
   return (
-    <fieldset className="emb-segmented">
-      <legend className="emb-field__label">{legend}</legend>
+    <fieldset className="emb-segmented" aria-labelledby={id}>
+      <legend className="emb-field__label">{withTip(<span id={id}>{legend}</span>, tip)}</legend>
       <div className="emb-segmented__track">
         {options.map((o) => (
           <label key={o.value} className={cx("emb-segmented__option", o.value === value && "is-selected")}>

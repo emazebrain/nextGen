@@ -53,6 +53,23 @@ test("settings, a ride with the camera, and its results", async ({ page }) => {
   await axe(page, "ride settings");
   await fits(page, "ride settings");
   await shot(page, "90-ride-settings");
+  // An explanation opens on hover, never runs off the screen, and closes with Escape.
+  const tip = page.getByRole("tooltip");
+  await page.getByRole("button", { name: "About: Game length, in seconds" }).hover();
+  await expect(tip).toContainText("A whole number from 30 to 1,200. The starting value is 285.");
+  await axe(page, "an explanation");
+  await page.keyboard.press("Escape");
+  await expect(tip).toBeHidden();
+  for (const [width, height] of [[320, 640], [844, 390], [768, 1024]] as const) {
+    await page.setViewportSize({ width, height });
+    for (const name of ["Game length, in seconds", "Things on the screen at once", "Speed lost, in kph", "Does it fit?"]) {
+      await page.getByRole("button", { name: `About: ${name}`, exact: true }).filter({ visible: true }).first().click();
+      const b = (await tip.boundingBox())!;
+      expect(b.x >= 0 && b.y >= 0 && b.x + b.width <= width && b.y + b.height <= height, `${name} at ${width}: ${JSON.stringify(b)}`).toBe(true);
+      await page.keyboard.press("Escape");
+    }
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
   await page.getByRole("spinbutton", { name: /Ride without counting/ }).fill("60");
   await expect(page.getByText(/Only 3 full sprints fit/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Save draft" })).toBeDisabled();

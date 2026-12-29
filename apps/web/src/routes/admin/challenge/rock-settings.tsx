@@ -4,6 +4,7 @@ import { DEFAULT_SETTINGS, LIMITS, MIX_B, checkSettings, gameFacts, type RockSet
 import { rocksBetween } from "@emb/game-rock-or-rocket/order";
 import { useT } from "../../../i18n/index.tsx";
 import { clock } from "./shared.tsx";
+import { Tip } from "./tips.tsx";
 import { SimpleSettingsPage, Timetable, type SimpleSettings } from "./simple-settings.tsx";
 
 const MIX_A = { rocks_q: DEFAULT_SETTINGS.rocks_q, rockets_q: DEFAULT_SETTINGS.rockets_q };
@@ -12,7 +13,9 @@ function Mixes({ s, set }: { s: RockSettings; set: (over: Partial<RockSettings>)
   const is = (m: typeof MIX_B) => s.rocks_q === m.rocks_q && s.rockets_q === m.rockets_q;
   return (
     <div className="chal-choices">
-      <p>{t("rock.mix.hint")}</p>
+      <p>
+        {t("rock.mix.hint")} <Tip id="rock.tip.mix" label={t("rock.mix.name")} />
+      </p>
       <div className="chal-chips">
         <Button variant="secondary" disabled={is(MIX_A)} onClick={() => set(MIX_A)}>
           {t("rock.mix.a")}

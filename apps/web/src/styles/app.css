@@ -5612,11 +5612,13 @@ a.gamecard:hover {
   white-space: normal;
   overflow-wrap: break-word;
 }
-.chal-table__label {
+.chal-table__label,
+.chal-table__tip {
   display: none;
 }
-.chal-quarters :is(thead, tbody) :is(th, td) {
+:is(.chal-quarters, .chal-obstacles) :is(thead, tbody) :is(th, td) {
   padding-inline: var(--space-2);
+  white-space: normal;
 }
 @container (max-width: 36rem) {
   .chal-table,
@@ -5651,6 +5653,14 @@ a.gamecard:hover {
   .chal-table tbody td > :last-child {
     min-inline-size: 0;
     text-align: end;
+  }
+  .chal-table__name {
+    display: flex;
+    align-items: center;
+    min-inline-size: 0;
+  }
+  .chal-table__tip {
+    display: block;
   }
   .chal-table__label {
     display: block;
@@ -5688,6 +5698,31 @@ a.gamecard:hover {
     align-items: start;
     gap: var(--space-1);
   }
+}
+/* Titles and labels with an explanation (InfoTip). */
+.chal-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-block-end: var(--space-3);
+}
+.chal-title > .app-cardtitle {
+  margin: 0;
+}
+.pform__actions > .emb-tip {
+  align-self: center;
+}
+.chal-tip__title {
+  display: block;
+  font-size: var(--text-16);
+  font-weight: 600;
+}
+.chal-tip__part {
+  display: grid;
+  margin-block-start: var(--space-2);
+}
+.chal-tip__part > strong {
+  color: var(--brand-primary);
 }
 .chal-issues {
   display: grid;

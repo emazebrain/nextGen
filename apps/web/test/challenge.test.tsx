@@ -18,6 +18,13 @@ import type { SignalRecord } from "@emb/game-signal-keeper/report";
 import type { ObjectRecord, RockRecord } from "@emb/game-rock-or-rocket/report";
 import { DEFAULT_SETTINGS } from "@emb/game-rock-or-rocket/settings";
 import type { RideRecord } from "@emb/game-rider-on-a-storm/report";
+import { LIMITS as RIDER_LIMITS } from "@emb/game-rider-on-a-storm/settings";
+import { LIMITS as ROCK_LIMITS } from "@emb/game-rock-or-rocket/settings";
+import { LIMITS as SIGNAL_LIMITS } from "@emb/game-signal-keeper/settings";
+import { LIMITS as SWITCH_LIMITS } from "@emb/game-switch-station/settings";
+import { LIMITS as CROWDED_LIMITS } from "@emb/game-crowded-sky/settings";
+import { LIMITS as ONTIME_LIMITS } from "@emb/game-right-on-time/settings";
+import { LIMITS as STAR_LIMITS } from "@emb/game-star-route/settings";
 import { makeQueryClient, routes } from "../src/App.tsx";
 import type { ChallengeSet, ClinicalRules, SubjectRules } from "../src/api/challenge.ts";
 import { deviceKind, type About } from "../src/challenge/about.ts";
@@ -611,5 +618,56 @@ describe("Star Route", () => {
     await userEvent.clear(last);
     await userEvent.type(last, "10");
     expect(screen.getByText(/The stars need about 3 more seconds/)).toBeInTheDocument();
+  });
+});
+
+describe("explanations", () => {
+  const about = () => screen.getAllByRole("button", { name: /^About: / });
+  const PAGES: Array<[string, Array<string>]> = [
+    [RIDER, Object.keys(RIDER_LIMITS)], [ROCK, Object.keys(ROCK_LIMITS)], [SIGNAL, Object.keys(SIGNAL_LIMITS)], [SWITCH, Object.keys(SWITCH_LIMITS)],
+    [CROWDED, Object.keys(CROWDED_LIMITS)], [ONTIME, Object.keys(ONTIME_LIMITS)], [STAR, Object.keys(STAR_LIMITS)],
+  ];
+
+  it.each(PAGES)("every section and every field of %s says why it is there, what can go in it and what it does", async (id, settings) => {
+    serve({ "GET /rules": rules() });
+    at(`/admin/challenge/rules/${id}`);
+    const user = userEvent.setup();
+    await screen.findByText("Everything fits", undefined, { timeout: 5000 });
+    for (const box of [...screen.queryAllByRole("combobox"), ...screen.getAllByRole("heading", { level: 2 }), ...screen.getAllByRole("spinbutton").filter((x) => !x.hasAttribute("aria-label"))])
+      expect(within(box.closest<HTMLElement>(".chal-title, .emb-field")!).getAllByRole("button", { name: /^About: / }).length, box.outerHTML).toBeGreaterThan(0);
+    expect(screen.getAllByRole("spinbutton").filter((x) => !x.hasAttribute("aria-label"))).toHaveLength(settings.length);
+    // Each kind once: the sprints of the ride repeat the same ones.
+    for (const b of new Map(about().map((x) => [x.getAttribute("aria-label"), x])).values()) {
+      await user.click(b);
+      const tip = screen.getByRole("tooltip");
+      expect(tip).toHaveTextContent("Why it is here");
+      expect(tip).toHaveTextContent("Effect on the game");
+      expect(tip.textContent).not.toMatch(/\.tip\.|undefined|NaN/);
+    }
+  }, 30_000);
+
+  it("the range comes from the limits, and an explanation closes with Escape or a press elsewhere", async () => {
+    serve({ "GET /rules": rules() });
+    at(`/admin/challenge/rules/${RIDER}`);
+    const user = userEvent.setup();
+    const button = await screen.findByRole("button", { name: "About: Game length, in seconds" });
+    await user.click(button);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("A whole number from 30 to 1,200. The starting value is 285.");
+    expect(button).toHaveAttribute("aria-expanded", "true");
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    await user.click(button);
+    await user.click(screen.getByRole("heading", { level: 1 }));
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    // It is not part of the field's name.
+    expect(screen.getByRole("spinbutton", { name: "Game length, in seconds" })).toBeInTheDocument();
+  });
+
+  it("the main page explains every section, game and measure", async () => {
+    serve({ "GET /rules": rules(), "GET /rules/history": { versions: [] } });
+    at("/admin/challenge/rules");
+    await screen.findByRole("button", { name: "About: History" });
+    for (const name of ["Who approves", "Game settings", "Rider on a Storm", "Star Route", "The set", "Results screen", "Shown first", "Counting", "Eye movement", "Price for a clinic"])
+      expect(screen.queryAllByRole("button", { name: `About: ${name}` }).length, name).toBeGreaterThan(0);
   });
 });

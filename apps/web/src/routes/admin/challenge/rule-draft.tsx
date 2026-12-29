@@ -7,6 +7,7 @@ import { ApiError } from "../../../api/http.ts";
 import { useT, type MessageId } from "../../../i18n/index.tsx";
 import type { Notice } from "../common.tsx";
 import { VersionChip, useWhen } from "./shared.tsx";
+import { Tip } from "./tips.tsx";
 
 export function RuleState({ rule }: { rule: SubjectRules }) {
   const t = useT();
@@ -15,6 +16,7 @@ export function RuleState({ rule }: { rule: SubjectRules }) {
   return (
     <div className="chal-rulestate">
       <VersionChip version={c.version} />
+      <Tip id="challenge.tip.version" label={t("challenge.tip.versionName")} />
       <span className="app-muted">
         {c.version !== null && c.approved_at ? t("challenge.approvedBy", { name: c.approved_by ?? "", when: when(c.approved_at) }) : t("challenge.startingValues")}
         {d ? ` ${t("challenge.draftBy", { name: d.updated_by, when: when(d.updated_at) })}` : ""}
@@ -49,6 +51,7 @@ export function DraftActions({ rule, rules, body, dirty, blocked, onReset, onNot
     <>
       {draft && !dirty && !rules.can_approve && <Alert tone="info">{rules.lead ? t("challenge.waiting", { name: rules.lead.name }) : t("challenge.waitingNobody")}</Alert>}
       <div className="pform__actions">
+        <Tip id="challenge.tip.buttons" label={t("challenge.tip.buttonsName")} />
         {dirty && (
           <Button variant="secondary" onClick={onReset}>
             {t("challenge.undo")}
@@ -93,7 +96,7 @@ export function DraftActions({ rule, rules, body, dirty, blocked, onReset, onNot
         }}
       >
         <p>{t("challenge.approve.text")}</p>
-        <TextAreaField label={t("challenge.approve.why")} hint={t("challenge.approve.whyHint")} {...(noWhy && !why.trim() ? { error: t("challenge.approve.whyMissing") } : {})} value={why} onChange={(e) => setWhy(e.target.value)} maxLength={1000} rows={3} />
+        <TextAreaField label={t("challenge.approve.why")} hint={t("challenge.approve.whyHint")} tip={<Tip id="challenge.tip.reason" label={t("challenge.approve.why")} />} {...(noWhy && !why.trim() ? { error: t("challenge.approve.whyMissing") } : {})} value={why} onChange={(e) => setWhy(e.target.value)} maxLength={1000} rows={3} />
       </ConfirmDialog>
     </>
   );

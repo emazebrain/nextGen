@@ -1024,3 +1024,55 @@
   gap: var(--space-2);
   margin-block-start: var(--space-3);
 }
+
+/* ------------------------------------------------------------ InfoTip: an explanation beside a label */
+.emb-tipped {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-inline-size: 0;
+}
+.emb-tip {
+  position: relative;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  inline-size: 28px;
+  block-size: 28px;
+  /* The row stays as high as its label. */
+  margin-block: -4px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: help;
+  vertical-align: middle;
+}
+/* 44 px for a finger, without pushing the label's neighbours away. */
+.emb-tip::after {
+  content: "";
+  position: absolute;
+  inset: -8px;
+}
+.emb-tip:hover,
+.emb-tip.is-open {
+  background: var(--brand-primary-subtle);
+  color: var(--brand-primary);
+}
+.emb-tip__panel {
+  position: fixed;
+  z-index: 1000;
+  overflow-y: auto;
+  padding: var(--space-4);
+  border: 1px solid var(--border-decorative);
+  border-radius: var(--radius-card);
+  background: var(--bg-surface);
+  box-shadow: var(--elev-3);
+  color: var(--text-primary);
+  font-size: var(--text-14);
+  font-weight: 400;
+  line-height: var(--leading-body);
+  text-align: start;
+  white-space: normal;
+}

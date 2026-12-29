@@ -46,7 +46,7 @@ export const subjectName = (s: Subject): MessageId => `challenge.subject.${s}` a
  * with the column's name beside or above each value (app.css). The roles are written out because some browsers forget
  * that it is a table once its layout changes.
  */
-export function StackTable({ caption, showCaption = false, head, rows, className = "" }: { caption: string; showCaption?: boolean; head: string[]; rows: Array<{ key: string | number; cells: ReactNode[] }>; className?: string }) {
+export function StackTable({ caption, showCaption = false, head, tips = [], rows, className = "" }: { caption: string; showCaption?: boolean; head: string[]; /** Explanations of the columns, in the order of `head`. */ tips?: ReactNode[]; rows: Array<{ key: string | number; cells: ReactNode[] }>; className?: string }) {
   return (
     <div className="chal-tablebox">
       <table role="table" className={`emb-table chal-table ${className}`}>
@@ -55,7 +55,14 @@ export function StackTable({ caption, showCaption = false, head, rows, className
           <tr role="row">
             {head.map((h, i) => (
               <th key={i} role="columnheader" scope="col">
-                {h}
+                {tips[i] ? (
+                  <span className="emb-tipped">
+                    {h}
+                    {tips[i]}
+                  </span>
+                ) : (
+                  h
+                )}
               </th>
             ))}
           </tr>
@@ -71,8 +78,11 @@ export function StackTable({ caption, showCaption = false, head, rows, className
               </th>
               {rest.map((c, i) => (
                 <td key={i} role="cell">
-                  <span className="chal-table__label" aria-hidden="true">
-                    {head[i + 1]}
+                  <span className="chal-table__name">
+                    <span className="chal-table__label" aria-hidden="true">
+                      {head[i + 1]}
+                    </span>
+                    {tips[i + 1] && <span className="chal-table__tip">{tips[i + 1]}</span>}
                   </span>
                   <span>{c}</span>
                 </td>
