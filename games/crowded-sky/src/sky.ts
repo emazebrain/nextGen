@@ -19,20 +19,27 @@ export const THINGS: ReadonlyArray<{ shape: Shape; pattern: Pattern }> = [
   { shape: "star", pattern: "dots" },
   ...MORE.map((shape) => ({ shape, pattern: "stripes" as const })),
   ...MORE.map((shape) => ({ shape, pattern: "dots" as const })),
+  ...(["star", "round", ...MORE] as const).map((shape) => ({ shape, pattern: "blank" as const })),
 ];
 export const [TARGET, SAME_PATTERN, SAME_SHAPE, STAR] = [0, 1, 2, 3];
-const FIRST = 4;
+const FIRST = 4, BLANK_STAR = FIRST + 2 * MORE.length;
 /** What shares the target's pattern: a star, or one of the added shapes. */
 const striped = (shapes_n: number) => [SAME_PATTERN!, ...MORE.slice(0, shapes_n - 2).map((_, i) => FIRST + i)];
-/** What no sign asks for: a round one, or one of the added shapes, always with dots. */
-const plain = (shapes_n: number) => [SAME_SHAPE!, ...MORE.slice(0, shapes_n - 2).map((_, i) => FIRST + MORE.length + i)];
+/** What no sign asks for: a round one, or one of the added shapes. They have dots, unless a sign asks for dots: then they are blank. */
+const plain = (shapes_n: number, signs_n: number) => {
+  const [round, more] = signs_n === 3 ? [BLANK_STAR + 1, BLANK_STAR + 2] : [SAME_SHAPE!, FIRST + MORE.length];
+  return [round, ...MORE.slice(0, shapes_n - 2).map((_, i) => more + i)];
+};
 /** Striped, but no target. */
 export const sharesPattern = (kind: number) => kind !== TARGET && THINGS[kind]!.pattern === "stripes";
 
 /** What the sign of the second part asks for. */
-export type Rule = "striped" | "star";
-/** The satellite each sign asks for: in every round there is one of each among plain ones: dotted, and no star. */
-export const WANTED: Record<Rule, number> = { striped: TARGET, star: STAR };
+export type Rule = "striped" | "star" | "dotted";
+export const rulesOf = (signs_n: number) => (signs_n === 3 ? (["striped", "star", "dotted"] as const) : (["striped", "star"] as const));
+/** The satellite each sign asks for: in every round there is one of each among plain ones. */
+export const wantedOf = (signs_n: number): Record<Rule, number> => ({ striped: TARGET!, star: signs_n === 3 ? BLANK_STAR : STAR!, dotted: SAME_SHAPE! });
+/** Whether a satellite is what a sign asks for. */
+export const fits = (kind: number, rule: Rule) => (rule === "star" ? THINGS[kind]!.shape === "star" : THINGS[kind]!.pattern === (rule === "striped" ? "stripes" : "dots"));
 
 export type Item = Placed;
 export const sideOf = (i: Item): Side => (i[1] < 500 ? "left" : "right");
@@ -83,15 +90,25 @@ function skyOf(n: number, targets: number, shapes_n: number, at: number, rnd: ()
 }
 const jitter = (n: number, rnd: () => number) => Array.from({ length: 2 * n }, () => rnd() * 2 - 1);
 
-function roundsOf(n: number, changes: number, shapes_n: number, rnd: () => number): PlannedRound[] {
+function roundsOf(n: number, changes: number, { shapes_n, signs_n }: Pick<CrowdedSettings, "shapes_n" | "signs_n">, rnd: () => number): PlannedRound[] {
   // The other sign's satellite is on either side equally often, whatever side the wanted one is on.
-  const others = sidesOf(n, rnd), half = ROUND_ITEMS / 2, looks = plain(shapes_n);
-  return mixedRules<Rule>(n, changes, ["striped", "star"], rnd).map((r, i) => {
+  const others = sidesOf(n, rnd), half = ROUND_ITEMS / 2, looks = plain(shapes_n, signs_n), rules = rulesOf(signs_n), wanted = wantedOf(signs_n);
+  return mixedRules<Rule>(n, changes, rules, rnd).map((r, i) => {
     const all = Array.from({ length: ROUND_ITEMS }, (_, k) => looks[(i + k) % looks.length]!), mixed = looks.length > 1 ? shuffle(all, rnd) : all;
-    const sides: Record<Side, number[]> = { left: mixed.slice(0, half), right: mixed.slice(half) }, a = Math.floor(rnd() * half);
-    sides[r.side][a] = WANTED[r.rule];
+    const sides: Record<Side, number[]> = { left: mixed.slice(0, half), right: mixed.slice(half) };
+    if (signs_n === 3) {
+      // What the two other signs ask for: one on each side.
+      const free = { left: shuffle([...Array(half).keys()], rnd), right: shuffle([...Array(half).keys()], rnd) }, put = (side: Side, rule: Rule) => (sides[side][free[side].pop()!] = wanted[rule]);
+      const [a, b] = rules.filter((x) => x !== r.rule);
+      put(r.side, r.rule);
+      put(others[i]!, a!);
+      put(others[i] === "left" ? "right" : "left", b!);
+      return { ...r, sides, off: jitter(ROUND_ITEMS, rnd) };
+    }
+    const a = Math.floor(rnd() * half);
+    sides[r.side][a] = wanted[r.rule];
     const same = others[i] === r.side;
-    sides[others[i]!][same ? (a + 1 + Math.floor(rnd() * (half - 1))) % half : Math.floor(rnd() * half)] = WANTED[r.rule === "star" ? "striped" : "star"];
+    sides[others[i]!][same ? (a + 1 + Math.floor(rnd() * (half - 1))) % half : Math.floor(rnd() * half)] = wanted[r.rule === "star" ? "striped" : "star"];
     return { ...r, sides, off: jitter(ROUND_ITEMS, rnd) };
   });
 }
@@ -120,7 +137,7 @@ const skyParts = (n: number, s: number) => Array.from({ length: n }, (_, at) => 
 const roundParts = (n: number, s: number) => Array.from({ length: n }, (_, at) => ({ type: "round" as const, at, s }));
 
 export function gamePlan(s: CrowdedSettings): Plan {
-  const rnd = seeded(SEED), skies = Array.from({ length: s.sky_n }, (_, at) => skyOf(s.items_n, s.targets_n, s.shapes_n, at, rnd)), rounds = roundsOf(s.rounds_n, gameFacts(s).changes, s.shapes_n, rnd);
+  const rnd = seeded(SEED), skies = Array.from({ length: s.sky_n }, (_, at) => skyOf(s.items_n, s.targets_n, s.shapes_n, at, rnd)), rounds = roundsOf(s.rounds_n, gameFacts(s).changes, s, rnd);
   return { skies, rounds, practice: false, segments: lay([{ type: "intro", part: 1, s: START_S }, ...skyParts(s.sky_n, s.sky_s), { type: "intro", part: 2, s: RULE_S }, ...roundParts(s.rounds_n, s.round_s)]) };
 }
 /** One small sky, then six rounds. */
@@ -128,7 +145,7 @@ export function practicePlan(s: CrowdedSettings, round: number): Plan {
   const rnd = seeded(SEED + 1 + round);
   return {
     skies: [skyOf(PRACTICE.items, PRACTICE.targets, s.shapes_n, round, rnd)],
-    rounds: roundsOf(PRACTICE.rounds, 3, s.shapes_n, rnd),
+    rounds: roundsOf(PRACTICE.rounds, 3, s, rnd),
     practice: true,
     segments: lay([{ type: "intro", part: 1, s: 3 }, ...skyParts(1, PRACTICE.sky_s), { type: "intro", part: 2, s: 4 }, ...roundParts(PRACTICE.rounds, Math.max(s.round_s, 3))]),
   };

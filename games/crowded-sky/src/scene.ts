@@ -36,7 +36,7 @@ export class CrowdedScene {
   private size = 1;
   private sign = { x: 0, y: 0, w: 0, h: 0 };
 
-  constructor(private readonly mount: HTMLElement, items_n: number, private readonly words: Record<Sign, string>, private readonly font: string) {
+  constructor(private readonly mount: HTMLElement, items_n: number, private readonly rules: readonly Rule[], private readonly words: Record<Sign, string>, private readonly font: string) {
     this.items_n = items_n;
     this.sky.width = this.sky.height = 640;
     paintSky(this.sky.getContext("2d")!, 640, 640);
@@ -165,12 +165,13 @@ export class CrowdedScene {
       g.arc(160, 164, 116, 0, 7);
       g.stroke();
     } else
-      (["striped", "star"] as const).forEach((sign, i) => {
+      this.rules.forEach((sign, i, all) => {
+        const step = 260 / all.length, h = step - 20;
         g.fillStyle = "#fff6e0";
         g.beginPath();
-        g.roundRect(70, 40 + i * 130, 180, 110, 16);
+        g.roundRect(70, 40 + i * step, 180, h, 16);
         g.fill();
-        picture(g, sign, 160, 95 + i * 130, 36);
+        picture(g, sign, 160, 40 + h / 2 + i * step, h * 0.33);
       });
     return c;
   }
@@ -185,7 +186,7 @@ export class CrowdedScene {
 function picture(g: G, sign: Sign, x: number, y: number, r: number) {
   if (sign === "both") drawThing(g, x, y, r, THINGS[TARGET!]!);
   else if (sign === "star") drawShape(g, x, y, r, THINGS[STAR!]!.shape, "#23305c");
-  else swatch(g, x, y, r * 1.4, r * 0.8, "stripes");
+  else swatch(g, x, y, r * 1.4, r * 0.8, sign === "striped" ? "stripes" : "dots");
 }
 /** The same small aerial on every one, so that it tells nothing. */
 function drawSatellite(g: G, x: number, y: number, r: number, thing: (typeof THINGS)[number]) {

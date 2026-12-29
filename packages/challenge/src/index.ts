@@ -110,7 +110,7 @@ export function sameSettings(a: PlayedRules, b: PlayedRules, game: string): bool
 /**
  * Settings from before a number existed, with what they mean now. Rock or Rocket was played one rocket at a time
  * (ADR 0059), except that with fewer than two rocks to a rocket they could already follow each other: those games stay
- * apart. Crowded Sky had round and star only (ADR 0060).
+ * apart. Crowded Sky had round and star only, and no sign for dots (ADR 0060, 0061).
  */
 function sinceThen(game: string, body: Record<string, unknown>): Record<string, unknown> {
   if (game === "rock-or-rocket" && Number(body.rocks_q) >= 2 * Number(body.rockets_q)) return { rockets_row: 1, ...body };

@@ -13,5 +13,6 @@ Status: Accepted (2026-12-29). The product owner asked for shapes other than sta
 ## Consequences
 
 - No migration. Results from before are not compared with games of 6 shapes, because the search is a different one.
+- ADR 0061 adds a sign for dots to the second part, and the plain satellites then have no pattern.
 - The look numbers 0 to 3 in stored results keep their meaning; the added ones are 4 to 11.
 - Whether more shapes make the search harder in this game has not been tested with people.

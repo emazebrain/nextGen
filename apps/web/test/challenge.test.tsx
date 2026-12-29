@@ -7,7 +7,7 @@ import { RouterProvider, createMemoryRouter } from "react-router";
 import { CHALLENGE_GAMES, STARTING_RULES, withAllGames, type SetRules } from "@emb/challenge";
 import { gameOrder } from "@emb/game-rock-or-rocket/order";
 import type { CrowdedRecord } from "@emb/game-crowded-sky/report";
-import { gamePlan as gamePlanCrowded, placesOf, WANTED } from "@emb/game-crowded-sky/sky";
+import { gamePlan as gamePlanCrowded, placesOf, wantedOf } from "@emb/game-crowded-sky/sky";
 import { gamePlan as gamePlanOnTime } from "@emb/game-right-on-time/course";
 import type { OnTimeRecord } from "@emb/game-right-on-time/report";
 import { gamePlan as gamePlanStar, placesOf as placesOfStar } from "@emb/game-star-route/charts";
@@ -480,7 +480,7 @@ describe("Crowded Sky", () => {
       }),
       rounds: p.rounds.map((r, i) => {
         const items = placesOf(r, true);
-        return { rule: r.rule, changed: r.changed, side: r.side, items, drawn: 1, answer: items.findIndex((x) => (i < good ? x[0] === WANTED[r.rule] : x[0] === 2)), ms: 1400, extra: 0 };
+        return { rule: r.rule, changed: r.changed, side: r.side, items, drawn: 1, answer: items.findIndex((x) => (i < good ? x[0] === wantedOf(3)[r.rule] : x[0] > 12)), ms: 1400, extra: 0 };
       }),
       ...shown,
     };

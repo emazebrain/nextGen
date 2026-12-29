@@ -1,6 +1,7 @@
 /** Shapes and patterns some Challenge Games sort and search by: never colour, so that colour blindness doesn't matter. */
 export type Shape = "square" | "round" | "star" | "triangle" | "diamond" | "heart";
-export type Pattern = "stripes" | "dots";
+/** "blank" has no marks at all. */
+export type Pattern = "stripes" | "dots" | "blank";
 type G = CanvasRenderingContext2D;
 
 export function outline(g: G, x: number, y: number, r: number, shape: Shape) {
@@ -32,6 +33,7 @@ export function drawShape(g: G, x: number, y: number, r: number, shape: Shape, c
 }
 /** Dark marks on what is clipped now; both patterns cover about a third of it. */
 export function marks(g: G, x: number, y: number, r: number, across: number, pattern: Pattern) {
+  if (pattern === "blank") return;
   const step = r * 0.52;
   g.fillStyle = g.strokeStyle = "#23305c";
   if (pattern === "stripes") {

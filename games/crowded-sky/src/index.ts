@@ -12,7 +12,7 @@ import { CALM_PARAM, manifest, SETTINGS_PARAM } from "./manifest.ts";
 import { kindOf, outcomeOf, passed, summarise, type CrowdedRecord, type CrowdedSummary } from "./report.ts";
 import { CrowdedScene, type Look } from "./scene.ts";
 import { crowdedSettings, gameFacts, type CrowdedSettings } from "./settings.ts";
-import { gamePlan, practicePlan, TARGET, WANTED } from "./sky.ts";
+import { fits, gamePlan, practicePlan, rulesOf, TARGET } from "./sky.ts";
 import { strings } from "./strings.ts";
 
 export { manifest };
@@ -35,7 +35,7 @@ class CrowdedSky extends ChallengeGame {
   protected setup(): void {
     this.settings = crowdedSettings(this.ctx.params[SETTINGS_PARAM]);
     const t = this.ctx.t;
-    this.scene = new CrowdedScene(this.ctx.mount, this.settings.items_n, { both: t("sign.both"), striped: t("sign.striped"), star: t("sign.star") }, getComputedStyle(this.ctx.mount).fontFamily);
+    this.scene = new CrowdedScene(this.ctx.mount, this.settings.items_n, rulesOf(this.settings.signs_n), { both: t("sign.both"), striped: t("sign.striped"), star: t("sign.star"), dotted: t("sign.dotted") }, getComputedStyle(this.ctx.mount).fontFamily);
   }
   protected totalSeconds = () => gameFacts(this.settings).total_s;
 
@@ -98,7 +98,7 @@ class CrowdedSky extends ChallengeGame {
     this.scene.send(items[i!]!);
     if (this.mode !== "practice") return;
     if (this.look.sign === "both") this.say(kind === TARGET ? "" : this.ctx.t("practice.look"), true);
-    else if (this.look.sign && kind !== WANTED[this.look.sign]) this.say(this.ctx.t("practice.sign"), true);
+    else if (this.look.sign && !fits(kind, this.look.sign)) this.say(this.ctx.t("practice.sign"), true);
   }
 
   protected interrupt(): void {
