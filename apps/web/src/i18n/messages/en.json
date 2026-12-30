@@ -726,6 +726,8 @@
   "opk.dottedLine": "Dotted line",
   "opk.dottedScreen": "Dotted screen",
   "opk.inColour": "In colour",
+  "opk.monochrome": "Grayscale",
+  "opk.monochromeSummary": "grayscale",
   "opk.monochromeHelp": "When off, the {temp, select, cold {cold} other {warm}} colours of this region are used.",
   "opk.background": "Background",
   "opk.bgType": "{t, select, solid {Solid} other {Textured}}",

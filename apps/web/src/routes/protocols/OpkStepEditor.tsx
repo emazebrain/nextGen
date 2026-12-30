@@ -1,7 +1,7 @@
 /**
  * An OPK step in the protocol builder (OPK design 2026-12-15, revision of 2026-12-22; ADR 0044): the side, one of the
  * twelve regions (which picks the row of the product owner's table: background, how many objects fit across, the
- * direction), one object type chosen from thumbnails — the list follows the side — the length, and black and white.
+ * direction), one object type chosen from thumbnails — the list follows the side — the length, and grayscale.
  * The speed is not here: it is the patient's (their OPK speed), so the same protocol suits everyone.
  */
 import { useId, useState } from "react";
@@ -38,7 +38,7 @@ export const opkPath = (
 ): string | null =>
   cat && regionId ? (cat.byId.get(regionId)?.path ?? null) : null;
 
-/** A new OPK step on a side: the first region, its own pattern, one minute, black and white. */
+/** A new OPK step on a side: the first region, its own pattern, one minute, grayscale. */
 export function defaultOpkStep(
   cat: RegionCatalog,
   side: Side,
@@ -88,7 +88,7 @@ export function useOpkObjectName() {
   };
 }
 
-/** "Right · Parietal · Checkerboard · 1 min · Black and white". */
+/** "Right · Parietal · Checkerboard · 1 min · grayscale". */
 export function useOpkSummary() {
   const t = useT();
   const { locale } = usePrefs();
@@ -103,7 +103,7 @@ export function useOpkSummary() {
       s.duration_s < 60
         ? t("stepEditor.seconds", { n: s.duration_s })
         : t("step.minutes", { n: Math.round((s.duration_s / 60) * 10) / 10 }),
-      s.monochrome !== false ? t("step.monochrome") : t("opk.inColour"),
+      s.monochrome !== false ? t("opk.monochromeSummary") : t("opk.inColour"),
     ]
       .filter(Boolean)
       .join(" · ");
@@ -282,7 +282,7 @@ export function OpkStepEditor({
         </fieldset>
       )}
       <CheckboxField
-        label={t("stepEditor.monochrome")}
+        label={t("opk.monochrome")}
         {...(setting
           ? { hint: t("opk.monochromeHelp", { temp: setting.bg_temperature }) }
           : {})}

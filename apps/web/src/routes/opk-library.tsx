@@ -121,7 +121,7 @@ export function OpkLibraryPage() {
                   </option>
                 ))}
               </SelectField>
-              <CheckboxField label={t("stepEditor.monochrome")} checked={mono} onChange={(e) => setMono(e.target.checked)} />
+              <CheckboxField label={t("opk.monochrome")} checked={mono} onChange={(e) => setMono(e.target.checked)} />
             </div>
             <p className="emb-field__hint">{t("opkLibrary.how")}</p>
           </Card>

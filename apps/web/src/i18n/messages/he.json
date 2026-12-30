@@ -726,6 +726,8 @@
   "opk.dottedLine": "שורת נקודות",
   "opk.dottedScreen": "מסך נקודות",
   "opk.inColour": "בצבע",
+  "opk.monochrome": "גווני אפור",
+  "opk.monochromeSummary": "גווני אפור",
   "opk.monochromeHelp": "כשכבוי, משתמשים בצבעים ה{temp, select, cold {קרים} other {חמים}} של האזור הזה.",
   "opk.background": "רקע",
   "opk.bgType": "{t, select, solid {חלק} other {עם מרקם}}",
