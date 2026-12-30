@@ -5,6 +5,7 @@
 import { Alert, Card, Chip } from "@emb/ui";
 import type { EyeSummary, GazeSplit } from "../../../challenge/eye/analysis.ts";
 import { useT, type MessageId } from "../../../i18n/index.tsx";
+import { EyeCharts } from "./eye-charts.tsx";
 import { Figures, useFormat, type Row } from "./figures.tsx";
 import { StackTable } from "./shared.tsx";
 
@@ -17,12 +18,12 @@ export function EyesCard({ eye, before, facingOnly }: { eye: EyeSummary; before:
         {t("challenge.measure.eyes")} <Chip tone="warning">{t("challenge.experimental")}</Chip>
       </h3>
       {facingOnly && <p>{t("challenge.eyes.about.facing")}</p>}
-      <Eyes eye={eye} before={before} game />
+      <Eyes eye={eye} before={before} game facingOnly={facingOnly} />
     </Card>
   );
 }
 
-export function Eyes({ eye, before, game = false }: { eye: EyeSummary; before: EyeSummary | null; /** Say "game" instead of "ride". */ game?: boolean }) {
+export function Eyes({ eye, before, game = false, facingOnly = false }: { eye: EyeSummary; before: EyeSummary | null; /** Say "game" instead of "ride". */ game?: boolean; facingOnly?: boolean }) {
   const t = useT();
   const f = useFormat();
   const none = t("challenge.eyes.notMeasured"), sided = !!(eye.left && eye.right);
@@ -51,6 +52,7 @@ export function Eyes({ eye, before, game = false }: { eye: EyeSummary; before: E
       {eye.follow !== undefined && <p>{t("challenge.eyes.about.follow")}</p>}
       {eye.search !== undefined && <p>{t("challenge.eyes.about.search")}</p>}
       {eye.reason && <Alert tone="warning">{t(`challenge.eyes.reason.${eye.reason}` as MessageId)}</Alert>}
+      {eye.trace ? <EyeCharts trace={eye.trace} before={before?.trace ?? null} game={game} facingOnly={facingOnly} /> : eye.status !== "not_measured" && <p className="app-muted">{t("challenge.eyechart.older")}</p>}
       <Figures caption={t("challenge.measure.eyes")} compared={!!before} rows={rows} game={game} />
       {eye.parts && <Gaze first={t("challenge.eyes.part")} rows={(["left", "right", "straight", "free", "counting"] as const).map((p) => [t(`challenge.eyes.part.${p}` as MessageId), eye.parts![p]])} />}
       {eye.search !== undefined && <Gaze first={t("challenge.eyes.game")} rows={[[t("challenge.thisGame"), eye.search], ...(before ? ([[t("challenge.gameBefore"), before.search ?? null]] as const) : [])]} />}

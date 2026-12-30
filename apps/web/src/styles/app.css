@@ -5802,6 +5802,151 @@ a.gamecard:hover {
   font-weight: 600;
   text-align: start;
 }
+/* Eye movement charts (ADR 0064) */
+.eyechart {
+  display: grid;
+  gap: var(--space-5, 24px);
+  margin-block: var(--space-4);
+}
+.eyechart > section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+.eyechart :is(p, ul) {
+  margin: 0;
+}
+.eyechart h4 {
+  margin: 0;
+  font-size: var(--text-16);
+}
+.eyechart__tip {
+  inline-size: 210px;
+}
+.eyechart__key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-14);
+}
+.eyechart__key li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.eyechart__swatch {
+  inline-size: 18px;
+  block-size: 3px;
+  border-radius: 2px;
+  background: var(--chart-1);
+}
+.eyechart__swatch.is-item {
+  block-size: 8px;
+  border-radius: 4px;
+  background: var(--chart-2);
+}
+.eyechart__swatch.is-line {
+  background: var(--chart-2);
+}
+.eyechart__swatch.is-search {
+  block-size: 14px;
+  background: var(--chart-band-alt);
+}
+.eyechart__swatch.is-cut {
+  inline-size: 2px;
+  block-size: 16px;
+  background: var(--chart-axis);
+}
+.eyechart__swatch:is(.is-facing0, .is-facing1, .is-facing2) {
+  block-size: 12px;
+}
+.eyechart__swatch.is-facing1 {
+  background: var(--chart-2);
+}
+.eyechart__swatch.is-facing0 {
+  background: var(--chart-axis);
+}
+.eyechart__search {
+  fill: var(--chart-band-alt);
+}
+.eyechart__cut {
+  stroke: var(--chart-axis);
+  stroke-width: 2;
+}
+.eyechart__item {
+  fill: var(--chart-2);
+}
+.eyechart__line {
+  fill: none;
+  stroke: var(--chart-2);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.eyechart__facing2 {
+  fill: var(--chart-1);
+}
+.eyechart__facing1 {
+  fill: var(--chart-2);
+}
+.eyechart__facing0 {
+  fill: var(--chart-axis);
+}
+.eyechart__pages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+/* The arrow stands after the word. */
+.eyechart__later {
+  flex-direction: row-reverse;
+}
+@media (max-width: 480px) {
+  .eyechart__pages > span {
+    order: -1;
+    flex-basis: 100%;
+    text-align: center;
+  }
+}
+.eyechart__heat {
+  display: grid;
+  gap: var(--space-1, 4px);
+}
+.eyechart__cells {
+  display: flex;
+  block-size: 88px;
+  overflow: hidden;
+  border-radius: var(--radius-control);
+}
+.eyechart__cells > span {
+  flex: 1;
+}
+.eyechart__cells > .is-active {
+  box-shadow: inset 0 0 0 2px var(--text-primary);
+}
+.eyechart__edges,
+.eyechart__scale {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  color: var(--text-secondary);
+  font-size: var(--text-14);
+}
+.eyechart__scale {
+  align-items: center;
+  justify-content: flex-start;
+}
+/* The scale runs the same way in every language: less on the left. */
+.eyechart__ramp {
+  inline-size: 120px;
+  block-size: 10px;
+  border-radius: 5px;
+  background: linear-gradient(in oklab to right, var(--chart-band), var(--chart-1));
+}
 .chal-play__panel {
   display: grid;
   place-items: center;
