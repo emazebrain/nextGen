@@ -29,6 +29,7 @@ import { makeQueryClient, routes } from "../src/App.tsx";
 import type { ChallengeSet, ClinicalRules, SubjectRules } from "../src/api/challenge.ts";
 import { deviceKind, type About } from "../src/challenge/about.ts";
 import type { EyeSummary } from "../src/challenge/eye/analysis.ts";
+import type { Trace } from "../src/challenge/eye/trace.ts";
 import { PrefsProvider } from "../src/i18n/index.tsx";
 
 const RIDER = "rider-on-a-storm", ROCK = "rock-or-rocket", SIGNAL = "signal-keeper", SWITCH = "switch-station", CROWDED = "crowded-sky", ONTIME = "right-on-time", STAR = "star-route";
@@ -610,6 +611,31 @@ describe("Star Route", () => {
     show({ [STAR]: { star: route(9, 3) } }, { ...seen, status: "partly", reason: "rough_dots", left: null, right: null, parts: null, search: null });
     expect(await screen.findByText(/The dot check missed by too much/)).toBeInTheDocument();
     expect(screen.getByRole("row", { name: "This game Could not measure Could not measure Could not measure" })).toBeInTheDocument();
+  });
+  it("draws the eye movement, reads it out by keyboard, and has it all as tables", async () => {
+    // 40 seconds: the eyes left of the middle, then on the right; a blink at 5 s; turned away at 38 s.
+    const trace: Trace = { v: 1, step_ms: 100, eyes: Array.from({ length: 400 }, (_, i) => (i >= 50 && i < 60 ? null : i < 200 ? 20 : 80)), facing: Array.from({ length: 40 }, (_, i) => (i < 38 ? 2 : 1)), items: [[2000, 4000, 20]], searches: [], line: [], line_from: 0, cuts: [20_000] };
+    show({ [STAR]: { star: route(9, 3) } }, { ...eyes, left: null, right: null, trace }); // physical-ok: sides of the screen
+    const chart = await screen.findByRole("group", { name: /^Eye position over time, 0:00 to 0:30 of 0:40/ });
+    const user = userEvent.setup();
+    chart.focus();
+    await user.keyboard("{ArrowRight}");
+    expect(within(chart).getByRole("status")).toHaveTextContent("30% left of the middle");
+    await user.keyboard("{End}");
+    expect(within(chart).getByRole("status")).toHaveTextContent("30% right of the middle");
+    expect(screen.getByRole("row", { name: "0:02 30% left of the middle Object: 30% left of the middle", hidden: true })).toBeInTheDocument();
+    expect(screen.getByRole("row", { name: "0:05 Could not be read None", hidden: true })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Later" }));
+    expect(screen.getByRole("group", { name: /0:30 to 0:40 of 0:40/ })).toBeInTheDocument();
+    expect(screen.getByRole("row", { name: "Strip 17 of 21, counted from the left 51%", hidden: true })).toBeInTheDocument();
+    expect(screen.getByRole("row", { name: "0:38 to 0:40 Facing away", hidden: true })).toBeInTheDocument();
+    cleanup();
+    show({ [STAR]: { star: route(9, 3) } }, { ...eyes, trace: { ...trace, eyes: null, items: [] } });
+    expect(await screen.findByText(/There are no left and right charts here/)).toBeInTheDocument();
+    expect(screen.queryByText("Eye position over time")).not.toBeInTheDocument();
+    cleanup();
+    show({ [STAR]: { star: route(9, 3) } }, eyes);
+    expect(await screen.findByText(/recorded before they were added/)).toBeInTheDocument();
   });
   it("shows no memory result with fewer than three finished rounds, and says over how many it is with three", async () => {
     show({ [STAR]: { star: route(9, 0, 2) } });

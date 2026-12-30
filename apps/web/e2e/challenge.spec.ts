@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { gameOrder } from "@emb/game-rock-or-rocket/order";
 import { DEFAULT_SETTINGS } from "@emb/game-rock-or-rocket/settings";
+import { traceOf } from "../src/challenge/eye/trace.ts";
 import { uuidv7 } from "../src/lib/ids.ts";
 import { axe, enrol, fits, shot } from "./helpers.ts";
 
@@ -129,6 +130,7 @@ test("settings, a ride with the camera, and its results", async ({ page }) => {
   // A second ride with the longest numbers, shown beside the first: three columns, in both languages.
   const { sets } = await (await page.request.get("/v1/admin/challenge/sets")).json();
   const first = sets.find((x: { results: unknown[] }) => x.results.length), done1 = first.results[0];
+  if (done1.eye.status !== "not_measured") await expect(page.getByRole("group", { name: /^Facing the screen over time/ })).toBeVisible();
   const again = { set: crypto.randomUUID().replace(/^(.{14})4/, "$17"), ride: crypto.randomUUID().replace(/^(.{14})4/, "$17") };
   const headers = { origin: new URL(page.url()).origin };
   const ride = { ...done1.metrics.ride, tokens_total: 1330, tokens: [{ part: "left", side: "left", sprint: 1, in_reach: 1462, collected: 1330 }] };
@@ -211,6 +213,11 @@ test("Rock or Rocket tried alone: settings, a whole game with the camera, and it
   const { sets } = await (await page.request.get("/v1/admin/challenge/sets")).json();
   const played = sets.flatMap((x: { results: Array<{ game_id: string }> }) => x.results).find((x: { game_id: string }) => x.game_id === "rock-or-rocket");
   expect(played.eye).toMatchObject({ left: null, right: null, parts: null });
+  // Its chart is there when anything was measured at all, which a slow machine may not manage.
+  if (played.eye.status !== "not_measured") {
+    expect(played.eye.trace).toMatchObject({ eyes: null, items: [] });
+    await expect(page.getByRole("group", { name: /^Facing the screen over time/ })).toBeVisible();
+  }
   expect(played.metrics).not.toHaveProperty("screen");
   await page.screenshot({ path: "test-results/screens/97-rock-eyes.png", fullPage: true });
 
@@ -238,6 +245,23 @@ test("Rock or Rocket tried alone: settings, a whole game with the camera, and it
 });
 
 const every = <T>(n: number, one: (i: number) => T) => Array.from({ length: n }, (_, i) => one(i));
+/** Made-up eyes for a made-up game of 100 seconds: they go to what is there a little late, blink, and turn away once. No person's. */
+function madeUpEyes(id: string, late: number) {
+  const items = id === "signal-keeper" ? every(28, (i) => ({ from: 3000 + i * 3400, to: 4100 + i * 3400, x: [0.15, 0.85, 0.3, 0.7][(i * 7) % 4]! })) : [];
+  const searches = id === "crowded-sky" ? every(6, (i) => ({ from: 1500 + i * 16_500, to: 16_500 + i * 16_500 })) : [];
+  const way = (t: number) => 0.5 + 0.36 * (0.78 * Math.sin(t / 1432) + 0.22 * Math.sin(t / 622 + 1)), line = id === "right-on-time" ? every(450, (i) => [i * 100, way(i * 100)] as const) : [];
+  const sided = items.length + searches.length + line.length > 0;
+  let eyes = 0.5;
+  const pictures = every(2400, (i) => {
+    const t = i * 41.7, item = items.find((k) => t >= k.from + late && t < k.to + late);
+    const to = item ? item.x : line.length && t < 45_000 ? way(t - late) : searches.length ? 0.35 + 0.3 * Math.sin(Math.floor(t / 420) * 2.4) : 0.5;
+    eyes += (to - eyes) * 0.5;
+    const away = t > 61_000 && t < 65_000, lost = t > 80_000 && t < 82_000;
+    return { t, x: t % 4700 < 160 || away || lost ? null : eyes + 0.02 * Math.sin(i * 1.7), facing: lost ? null : !away };
+  });
+  const trace = traceOf([{ from: 0, to: 52_000 }, { from: 52_000, to: 100_000 }], pictures, { items, searches, line }, sided);
+  return { v: 1, status: sided ? "measured" : "partly", reason: null, pictures_per_s: 24, face: 0.98, facing: 0.96, dot_error: sided ? 0.04 : null, left: null, right: null, parts: null, trace }; // physical-ok: sides of the screen
+}
 /** Made-up results of the other short games, how their pages show them, and the first words of the game itself. */
 const SHORT_GAMES = [
   {
@@ -294,10 +318,16 @@ test("the other short games, each alone in a draft: settings, results in two lan
       await axe(page, `${id} settings`);
       await fits(page, `${id} settings`);
       expect((await page.request.put("/v1/admin/challenge/rules/set", { data: { body: { games: [{ id, included: true }], repeat_warning_months: 3 } }, headers })).status()).toBe(200);
-      const set = await begin(), [key, made] = Object.entries(record)[0]!;
-      expect((await page.request.post("/v1/admin/challenge/results", { data: { session_id: uuidv7(), set_id: set, game_id: id, game_version: "1.0.0", status: "completed", metrics: { [key]: { ...played, ...made }, about: { hand: "right", experience: "often", device: "ipad" } } }, headers })).ok()).toBe(true);
+      const [key, made] = Object.entries(record)[0]!;
+      let set = "";
+      for (const late of [450, 250]) {
+        set = await begin();
+        expect((await page.request.post("/v1/admin/challenge/results", { data: { session_id: uuidv7(), set_id: set, game_id: id, game_version: "1.0.0", status: "completed", metrics: { [key]: { ...played, ...made }, about: { hand: "right", experience: "often", device: "ipad" } }, eye: madeUpEyes(id, late) }, headers })).ok()).toBe(true);
+      }
       await page.goto(`/admin/challenge/sets/${set}`);
       for (const name of rows) await expect(page.getByRole("row", { name })).toBeVisible();
+      await expect(page.getByRole("group", { name: /^Facing the screen over time/ })).toBeVisible();
+      await expect(page.getByRole("group", { name: /^Eye position over time/ })).toHaveCount(["signal-keeper", "crowded-sky", "right-on-time"].includes(id) ? 1 : 0);
       await axe(page, `${id} results`);
       await fits(page, `${id} results`);
       await page.screenshot({ path: `test-results/screens/${99 + i}-${id}-results.png`, fullPage: true });
@@ -305,6 +335,7 @@ test("the other short games, each alone in a draft: settings, results in two lan
       await page.reload();
       await expect(page.locator("html[dir=rtl] .chal-figures").first()).toBeVisible();
       await fits(page, `${id} results, in Hebrew`);
+      await page.screenshot({ path: `test-results/screens/${99 + i}-${id}-results-he.png`, fullPage: true });
       await page.evaluate(() => localStorage.setItem("emb.locale", "en"));
 
       await page.goto(`/admin/challenge/play/${await begin()}?hand=right&games=often`);

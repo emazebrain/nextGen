@@ -11,6 +11,7 @@
  */
 import type { ScreenLog } from "@emb/game-rider-on-a-storm/report";
 import type { EyeLog, Span } from "@emb/game-sdk/eyes";
+import { traceOf, type Trace } from "./trace.ts";
 
 export const DEG_PER_EYE_WIDTH = 130;
 
@@ -139,6 +140,8 @@ export interface EyeSummary {
   search?: GazeSplit | null;
   /** How closely the eyes moved with the line, 0 to 1. Missing = not a measure of this game. */
   follow?: number | null;
+  /** What the charts are drawn from (ADR 0064). Missing = measured before there were charts, or nothing could be measured. */
+  trace?: Trace;
 }
 
 /** Things nearer the middle than this cannot be told from looking straight ahead (in screen widths). */
@@ -148,6 +151,8 @@ const REACH = 0.45;
 /** Pictures below this rate are too far apart for a two-second object. */
 const MIN_RATE = 6;
 const SIDEWAYS = 0.15;
+/** A head turned further than this from the screen is facing away. */
+const AWAY_DEG = 20;
 /** A stretch this long with nothing in the sky tells where "straight ahead" is; the eyes get a moment to come back first. */
 const GAP_MS = 1200, GAP_SETTLE_MS = 500;
 /** Eyes still there from the object before count only if they stay this long after the new one appeared. */
@@ -215,7 +220,7 @@ function begin(cal: Calibration | null, play: readonly EyeSample[], ms: number):
   };
   if (rate < 2) return { ...out, reason: "few_pictures" };
   if (out.face < 0.3) return { ...out, reason: "face_lost" };
-  out.facing = round(seen.filter((s) => Math.abs(s.yaw - home_yaw) < 20).length / seen.length, 3);
+  out.facing = round(seen.filter((s) => Math.abs(s.yaw - home_yaw) < AWAY_DEG).length / seen.length, 3);
   return cal?.ok ? { ...out, status: "measured" } : { ...out, status: "partly", reason: "no_calibration" };
 }
 
@@ -308,10 +313,40 @@ function followed(samples: readonly EyeSample[], line: ReadonlyArray<readonly [t
 }
 
 /**
+ * Adds what the charts are drawn from. Left and right are left out when the dot test was too rough to tell them apart,
+ * and in games where nothing on the screen says where to look, because there they would mean nothing (ADR 0062).
+ */
+function withTrace(out: EyeSummary, cal: Calibration | null, samples: readonly EyeSample[], spans: readonly Span[], shown: Parameters<typeof traceOf>[2], homeAt: (t: number) => number): EyeSummary {
+  if (out.status === "not_measured") return out;
+  const seen = spans.flatMap((s) => between(samples, s.from, s.to)), ok = cal?.ok ? cal : null, home_yaw = ok ? ok.home_yaw : median(seen.filter((s) => s.face).map((s) => s.yaw));
+  const sided = ok !== null && ok.error <= ROUGH && shown.items.length + shown.searches.length + shown.line.length > 0;
+  const placeOf = (s: EyeSample) => {
+    if (!sided || !readable(s)) return null;
+    const home = homeAt(s.t);
+    // Without a rest anywhere the dot test says where the middle is.
+    return 0.5 + (gazeOf(s) - (Number.isNaN(home) ? ok.g0 + ok.slope / 2 : home)) / ok.slope;
+  };
+  return { ...out, trace: traceOf(spans, seen.map((s) => ({ t: s.t, x: placeOf(s), facing: s.face ? Math.abs(s.yaw - home_yaw) < AWAY_DEG : null })), shown, sided) };
+}
+
+/**
  * One ride. `log` is what the game says was on the screen, on the game's clock; `shift` turns that clock into the
  * camera's (app time = game time + shift).
  */
 export function readRide(cal: Calibration | null, samples: readonly EyeSample[], log: ScreenLog, shift: number): EyeSummary {
+  const parts = inAppTime(log.parts, shift), items = inAppTime(log.items, shift), line = (log.line ?? []).map(([t, x]) => [t + shift, x] as const);
+  // The line comes before the parts of the ride and is not one of them.
+  const before: Span[] = [];
+  for (const [t] of line) {
+    const last = before.at(-1);
+    if (last && t - last.to <= LINE_HOLE_MS) last.to = t;
+    else before.push({ from: t, to: t });
+  }
+  const spans = [...before.filter((s) => s.to > s.from && s.to <= (parts[0]?.from ?? Infinity)), ...parts];
+  const good = parts.flatMap((p) => between(samples, p.from, p.to)).filter(readable);
+  return withTrace(measureRide(cal, samples, log, shift), cal, samples, spans, { items, searches: [], line }, homeFrom(restingPlaces(good, parts, items)));
+}
+function measureRide(cal: Calibration | null, samples: readonly EyeSample[], log: ScreenLog, shift: number): EyeSummary {
   const parts = inAppTime(log.parts, shift), items = inAppTime(log.items, shift);
   const from = parts[0]?.from ?? 0, to = parts.at(-1)?.to ?? 0, ride = between(samples, from, to);
   const start = begin(cal, ride, to - from), line = log.line?.length ? log.line : null;
@@ -352,11 +387,23 @@ function freshItems(items: EyeLog["items"], marks: readonly Span[]): EyeLog["ite
   });
 }
 
+/** Where the eyes rested while there was only a mark in the middle. */
+const restsAt = (good: readonly EyeSample[], marks: readonly Span[]) =>
+  marks.flatMap((m) => {
+    const s = between(good, m.from + MARK_SETTLE_MS, m.to);
+    return s.length >= 5 ? [{ t: (m.from + m.to) / 2, g: median(s.map(gazeOf)) }] : [];
+  });
+
 /**
  * One short game (ADR 0056). What its log holds decides what is measured: things that light up one at a time, screens
  * to search, or a line to follow. With none of them only facing the screen is.
  */
 export function readGame(cal: Calibration | null, samples: readonly EyeSample[], log: EyeLog, shift: number): EyeSummary {
+  const spans = inAppTime(log.play, shift), good = spans.flatMap((p) => between(samples, p.from, p.to)).filter(readable);
+  const shown = { items: inAppTime(log.items, shift), searches: inAppTime(log.searches, shift), line: log.line.map(([t, x]) => [t + shift, x] as const) };
+  return withTrace(measureGame(cal, samples, log, shift), cal, samples, spans, shown, homeFrom(restsAt(good, inAppTime(log.marks, shift))));
+}
+function measureGame(cal: Calibration | null, samples: readonly EyeSample[], log: EyeLog, shift: number): EyeSummary {
   const play = inAppTime(log.play, shift), marks = inAppTime(log.marks, shift), searches = inAppTime(log.searches, shift);
   const during = play.flatMap((p) => between(samples, p.from, p.to)), ms = play.reduce((n, p) => n + p.to - p.from, 0);
   const out: EyeSummary = { ...begin(cal, during, ms), ...(searches.length ? { search: null } : {}), ...(log.line.length ? { follow: null } : {}) };
@@ -366,10 +413,7 @@ export function readGame(cal: Calibration | null, samples: readonly EyeSample[],
     if (out.follow === null) return { ...out, status: "partly", reason: "few_pictures" };
   }
   const good = during.filter(readable);
-  const rests = marks.flatMap((m) => {
-    const s = between(good, m.from + MARK_SETTLE_MS, m.to);
-    return s.length >= 5 ? [{ t: (m.from + m.to) / 2, g: median(s.map(gazeOf)) }] : [];
-  });
+  const rests = restsAt(good, marks);
   const homeAt = homeFrom(rests);
   if (searches.length) {
     if (cal.error > ROUGH) return { ...out, status: "partly", reason: "rough_dots" };

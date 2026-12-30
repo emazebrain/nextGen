@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { ScreenLog } from "@emb/game-rider-on-a-storm/report";
 import { EyeLogger, type EyeLog, type Seen } from "@emb/game-sdk/eyes";
 import { ClockMatch, DEG_PER_EYE_WIDTH, DOTS, calibrate, readFace, readGame, readRide, type Calibration, type EyeSample } from "../src/challenge/eye/analysis.ts";
+import { MOST_MOMENTS, heatOf, traceOf } from "../src/challenge/eye/trace.ts";
 
 const SLOPE = 0.35; // gaze per screen width
 let noise = 7;
@@ -280,4 +281,70 @@ describe("eyes that follow a line", () => {
 it("a game with nothing to look for measures only facing the screen", () => {
   const plain: EyeLog = { ...EMPTY, play: [{ from: 0, to: 20_000 }, { from: 40_000, to: 60_000 }] };
   expect(readGame(cal, eyes(60, () => 0.5, (t) => ({ yaw: t >= 10_000 && t < 40_000 ? 45 : 3 })), plain, SHIFT)).toMatchObject({ status: "measured", facing: 0.75, left: null, parts: null });
+});
+
+describe("what the charts are drawn from", () => {
+  const items: EyeLog = { ...EMPTY, play: [{ from: 0, to: 20_000 }, { from: 30_000, to: 50_000 }], items: [{ from: 5000, to: 7000, x: 0.1 }, { from: 35_000, to: 37_000, x: 0.9 }] };
+  const watch = (t: number) => (t >= 5000 && t < 7000 ? 0.1 : t >= 35_000 && t < 37_000 ? 0.9 : 0.5);
+  const at = (t: ReturnType<typeof readGame>, ms: number) => t.trace!.eyes![Math.floor(ms / t.trace!.step_ms)];
+
+  it("the eyes beside what was on the screen, with the pause taken out", () => {
+    const r = readGame(cal, eyes(50, watch), items, SHIFT), t = r.trace!;
+    expect(t.eyes).toHaveLength(400);
+    expect(t.items).toEqual([[5000, 7000, 10], [25_000, 27_000, 90]]);
+    expect(t.cuts).toEqual([20_000]);
+    expect(at(r, 6000)).toBeGreaterThan(3);
+    expect(at(r, 6000)).toBeLessThan(17);
+    expect(at(r, 26_000)).toBeGreaterThan(83);
+    expect(Math.abs(at(r, 15_000)! - 50)).toBeLessThan(7);
+    expect(t.facing).toEqual(Array(40).fill(2));
+  });
+  it("a blink or a lost face is a gap, and never a place", () => {
+    const r = readGame(cal, eyes(50, watch, (t) => (t < 2000 ? { blink: 0.9 } : t >= 10_000 && t < 13_000 ? { face: false } : t >= 15_000 && t < 17_000 ? { yaw: 50 } : {})), items, SHIFT);
+    expect(at(r, 1000)).toBeNull();
+    expect(at(r, 11_000)).toBeNull();
+    expect(r.trace!.facing.slice(9, 18)).toEqual([2, 0, 0, 0, 2, 2, 1, 1, 2]);
+  });
+  it("pictures that come unevenly make no gaps", () => {
+    const shown = { items: [], searches: [{ from: 0, to: 10_000 }], line: [] };
+    // Nothing between 1.0 and 1.1 s, and closed eyes between 2.0 and 2.1 s.
+    const pictures = Array.from({ length: 200 }, (_, i) => ({ t: i * 50, x: i === 40 || i === 41 ? null : 0.4, facing: true })).filter((p) => p.t !== 1000 && p.t !== 1050);
+    const t = traceOf([{ from: 0, to: 10_000 }], pictures, shown, true);
+    expect(t.eyes![10]).toBe(40);
+    expect(t.eyes!.flatMap((x, i) => (x === null ? [i] : []))).toEqual([20]);
+  });
+  it("no left and right without a good dot check, or where nothing on the screen says where to look", () => {
+    for (const r of [readGame(null, eyes(50, watch), items, SHIFT), readGame({ ...cal, error: 0.14 }, eyes(50, watch), items, SHIFT), readGame(cal, eyes(50, watch), { ...items, items: [] }, SHIFT)]) {
+      expect(r.trace).toMatchObject({ eyes: null, items: [], searches: [], line: [] });
+      expect(r.trace!.facing).toEqual(Array(40).fill(2));
+      expect(heatOf(r.trace!)).toBeNull();
+    }
+    expect(readGame(cal, eyes(50, watch, () => ({ face: false })), items, SHIFT).trace).toBeUndefined();
+  });
+  it("the heat map counts only the searches where there are any", () => {
+    const search: EyeLog = { ...EMPTY, play: [{ from: 0, to: 40_000 }], marks: [{ from: 0, to: 2000 }], searches: [{ from: 10_000, to: 40_000 }] };
+    const h = heatOf(readGame(cal, eyes(40, (t) => (t < 10_000 ? 0.5 : 0.22)), search, SHIFT).trace!)!;
+    expect(h.searching).toBe(true);
+    expect(h.shares.reduce((a, b) => a + b)).toBeCloseTo(1, 5);
+    expect(h.shares.slice(2, 7).reduce((a, b) => a + b)).toBeGreaterThan(0.95);
+    expect(heatOf(readGame(cal, eyes(50, watch), items, SHIFT).trace!)).toMatchObject({ searching: false });
+  });
+  it("a ride: the line first, then the ride without its pit stops", () => {
+    const line = Array.from({ length: 300 }, (_, i) => [i * 100 - 40_000, 0.5 + 0.3 * Math.sin(i / 15)] as [number, number]);
+    const where = (t: number) => (t < -10_000 ? line[Math.min(299, Math.max(0, Math.round((t + 40_000) / 100)))]![1] : 0.5);
+    const r = readRide(cal, [...eyes(40, (t) => where(t - 40_000)).map((s) => ({ ...s, t: s.t - 40_000 })), ...ride(looker([-1, 1]))], { ...log, line }, SHIFT), t = r.trace!;
+    expect(t.line_from).toBe(0);
+    expect(t.line).toHaveLength(300);
+    expect(t.line).not.toContain(null);
+    // The road turned at 30 and 80 s, which is no pause.
+    expect(t.cuts).toEqual([29_900]);
+    expect(t.items[0]).toEqual([33_900, 35_900, 15]);
+    for (const i of [20, 100, 200]) expect(Math.abs(t.eyes![i]! - t.line[i]!)).toBeLessThan(8);
+  });
+  it("the longest game fits in what the server takes", () => {
+    const ms = 1_200_000, k = Array.from({ length: 600 }, (_, i) => i * 2000);
+    const t = traceOf([{ from: 0, to: ms }], Array.from({ length: ms / 40 }, (_, i) => ({ t: i * 40, x: 1, facing: true })), { items: k.map((from) => ({ from, to: from + 2000, x: 1 })), searches: [], line: Array.from({ length: 600 }, (_, i) => [i * 100, 1] as const) }, true);
+    expect(t.eyes!.length).toBeLessThanOrEqual(MOST_MOMENTS);
+    expect(JSON.stringify(t).length).toBeLessThan(40_000);
+  });
 });
