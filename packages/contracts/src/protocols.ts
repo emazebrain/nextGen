@@ -121,6 +121,11 @@ export const templateInput = z
      * it), or take it back. Left out: no change. Only for a template made in an organisation.
      */
     general: z.boolean().optional(),
+    /**
+     * Editing only: the running protocols the editor was shown before saving, which the edit will change (ADR 0066).
+     * The server saves nothing when others have the template by then.
+     */
+    reach: z.array(z.string().uuid()).max(5000).optional(),
     steps: z.array(stepInput).min(1).max(12),
   })
   .superRefine((v, ctx) => {
@@ -173,6 +178,26 @@ export interface TemplateSummary {
   games: string[];
   /** Every step in order, games and videos. */
   items: StepItem[];
+}
+
+/** What an edit of a template would change: the running protocols given from it (ADR 0066). */
+export interface TemplateReach {
+  /** Of patients the editor treats. A patient with one for the office and one for home is there twice. */
+  protocols: Array<{
+    assignment_id: string;
+    patient_id: string;
+    given_name: string;
+    family_name: string;
+    setting: "clinic" | "home" | "mixed";
+    status: "active" | "paused";
+    /** A session is under way: it finishes with the steps it started with. */
+    session_open: boolean;
+    /** Its activities are not the template's: adjusted for the patient, or from an earlier version. */
+    differs: boolean;
+    therapists: string[];
+  }>;
+  /** Running protocols of patients the editor may not see: a number only. The edit leaves them as they are. */
+  others: number;
 }
 
 export type GeneralStatus = "pending" | "approved" | "changes_requested" | "declined";
@@ -229,6 +254,10 @@ export interface AssignmentView {
   setting: "clinic" | "home" | "mixed";
   status: "active" | "paused" | "completed" | "cancelled";
   assigned_by_name: string | null;
+  /** The reader may edit the template it came from (left out by servers from before 0080). */
+  can_edit_template?: boolean;
+  /** The last time an edit of the template changed this protocol. */
+  last_change?: { at: string; by: string | null } | null;
   steps: AssignmentStepView[];
   sessions: PlannedSessionView[];
 }

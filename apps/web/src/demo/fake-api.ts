@@ -626,7 +626,7 @@ function listItem(p: Patient): PatientListItem {
 function assignmentView(a: Assignment | undefined): AssignmentView | null {
   if (!a) return null;
   const { patient_id: _p, clinic_id: _c, ...view } = a;
-  return view;
+  return { ...view, can_edit_template: !!a.template_id };
 }
 const runningAll = (db: Db, pid: string) => db.assignments.filter((a) => a.patient_id === pid && (a.status === "active" || a.status === "paused"));
 /** The running protocols as the API sends them (ADR 0065). */
@@ -1049,9 +1049,30 @@ async function handle(path: string, method: string, q: URLSearchParams, body: Re
       db.templates = db.templates.filter((x) => x.id !== t.id);
       return done(json({ ok: true }));
     }
+    const given = db.assignments.filter((x) => x.template_id === t.id && (x.status === "active" || x.status === "paused"));
+    if (r2 === "reach") {
+      const key = (xs: StepInput[]) => JSON.stringify(xs.map((s) => (isGameStep(s) ? [s.game_id, s.hemisphere, s.duration_s, s.lives] : isVideoStep(s) ? s.video_id : [s.region_id, s.object])));
+      return json({
+        reach: {
+          protocols: given.flatMap((x) => {
+            const p = db.patients.find((y) => y.id === x.patient_id);
+            return p ? [{ assignment_id: x.id, patient_id: p.id, given_name: p.given_name, family_name: p.family_name, setting: x.setting, status: x.status, session_open: x.sessions.some((z) => z.status === "in_progress"), differs: key(x.steps) !== key(t.steps), therapists: ["Yael Bar"] }] : [];
+          }),
+          others: 1,
+        },
+      });
+    }
     if (method === "PUT") {
       const steps = (body.steps as StepInput[]).map((s, i) => ({ ...s, id: uid(), ordinal: i + 1 }));
       Object.assign(t, { name: body.name, description: body.description ?? null, weeks: body.weeks, sessions_per_week: body.sessions_per_week, setting: body.setting, visibility: body.visibility, version: t.version + 1, steps, games: steps.flatMap((s) => (isGameStep(s) ? [s.game_id] : [])), items: itemsOf(db, steps) });
+      // Running protocols follow the edit and keep the patient's level in the games that stay (ADR 0066).
+      for (const x of given) {
+        x.steps = steps.map((s) => {
+          const was = isGameStep(s) ? x.steps.find((o) => isGameStep(o) && o.game_id === s.game_id && o.hemisphere === s.hemisphere) : undefined;
+          return { ...s, id: was?.id ?? uid(), current_difficulty: was?.current_difficulty ?? (isGameStep(s) ? s.difficulty_start : 3), sessions_completed: was?.sessions_completed ?? 0 };
+        });
+        x.last_change = { at: new Date().toISOString(), by: a.name };
+      }
       return done(json({ template: t }));
     }
     return json({ template: { ...t, items: itemsOf(db, t.steps) } });

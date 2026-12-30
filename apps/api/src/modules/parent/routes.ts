@@ -359,6 +359,7 @@ export function parentRoutes(servicePool: pg.Pool, tickets?: TicketSigner) {
 
       const { rows } = await db.query(
         `SELECT ps.id, ps.seq, ps.week, ps.status, ps.location, to_char(ps.planned_date, 'YYYY-MM-DD') AS planned_date,
+                COALESCE(ps.steps_as_of, ps.started_at)::text AS steps_as_of,
                 a.id AS assignment_id, a.name AS assignment_name, a.status AS assignment_status, a.setting,
                 (SELECT count(*)::int FROM app.planned_session x WHERE x.assignment_id = a.id AND x.status <> 'cancelled') AS total,
                 COALESCE(ps.id = ${NEXT_HOME_SQL}, false) AS is_next,
@@ -393,8 +394,9 @@ export function parentRoutes(servicePool: pg.Pool, tickets?: TicketSigner) {
                 CASE WHEN s.step_type IN ('video', 'opk')
                      THEN EXISTS (SELECT 1 FROM app.video_view w WHERE w.planned_session_id = $2 AND w.assignment_step_id = s.id)
                      ELSE EXISTS (SELECT 1 FROM app.game_session g WHERE g.planned_session_id = $2 AND g.assignment_step_id = s.id) END AS done
-           FROM app.assignment_step s WHERE s.assignment_id = $1 AND s.removed_at IS NULL ORDER BY s.ordinal`,
-        [row.assignment_id, sessionId],
+           FROM app.assignment_step s WHERE s.assignment_id = $1 AND app.step_in_session(s.added_at, s.removed_at, s.superseded_at, $3) ORDER BY s.ordinal, s.id`,
+        // A session that was already started finishes with the steps it started with (ADR 0066).
+        [row.assignment_id, sessionId, row.steps_as_of],
       );
 
       // Everything in it was already played but the session never closed (for example the last result is waiting
@@ -425,7 +427,7 @@ export function parentRoutes(servicePool: pg.Pool, tickets?: TicketSigner) {
 
       const regions = steps.rows.some((s) => s.region_id) ? await loadRegionCatalog(db) : undefined;
 
-      await db.query(`UPDATE app.planned_session SET status = 'in_progress', started_at = COALESCE(started_at, now()) WHERE id = $1 AND status = 'planned'`, [sessionId]);
+      await db.query(`UPDATE app.planned_session SET status = 'in_progress', started_at = COALESCE(started_at, now()), steps_as_of = COALESCE(steps_as_of, now()) WHERE id = $1 AND status = 'planned'`, [sessionId]);
 
       // Uploaded music for this child, looked up as the guardian (the database checks the link once more).
       const musicTracks = row.music_enabled && side

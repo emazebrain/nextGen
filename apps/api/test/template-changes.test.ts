@@ -63,10 +63,9 @@ describe.skipIf(!ADMIN_URL)("template changes reach protocols", () => {
     expect((await yael(`/v1/admin/templates/${templateId}/impact`)).status).toBe(403);
   });
 
-  it("a therapist's own edit changes the template only", async () => {
+  it("a therapist's own edit needs the warning first (ADR 0066), and sends no message to the admin's list", async () => {
     const res = await yael(`/v1/templates/${templateId}`, { method: "PUT", body: template({ steps: [step({ difficulty_start: 4 })] }) });
-    expect(res.status, JSON.stringify(res.body)).toBe(200);
-    expect(res.body.change).toBeNull();
+    expect(res.status, JSON.stringify(res.body)).toBe(409);
     expect((await steps()).map((s) => s.difficulty_start)).toEqual([2, 3]);
   });
 

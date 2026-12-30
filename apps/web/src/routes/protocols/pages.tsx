@@ -7,10 +7,10 @@ import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "re
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { useIntl } from "react-intl";
 import { ArrowLeft, Copy, FilePlus2, Pencil, Plus, Route as RouteIcon, Search, Trash2, UserPlus } from "lucide-react";
-import { isGameStep, isOpkStep, type StepInput, type StepItem, type TemplateDetail, type TemplateSummary } from "@emb/contracts";
+import { isGameStep, isOpkStep, type StepInput, type StepItem, type TemplateDetail, type TemplateReach, type TemplateSummary } from "@emb/contracts";
 import { Alert, Button, Card, CheckboxField, Chip, ConfirmDialog, EmptyState, MazeLoader, PageHeader, Segmented, SelectField, TextAreaField, TextField } from "@emb/ui";
 import { ApiError } from "../../api/http.ts";
-import { useAssign, useRunningAssignments, useDeleteTemplate, useMe, usePatient, usePatients, useSaveTemplate, useTemplate, useTemplates, templateImpact, type TemplateImpact } from "../../api/queries.ts";
+import { useAssign, useRunningAssignments, useDeleteTemplate, useMe, usePatient, usePatients, useSaveTemplate, useTemplate, useTemplates, templateImpact, templateReach, type TemplateImpact } from "../../api/queries.ts";
 import { useAdminOrgs, useAdminClinics, type AdminOrg, type AdminClinic } from "../../api/admin.ts";
 import { findGame, localText } from "../../games/registry.ts";
 import { useT, usePrefs, type MessageId } from "../../i18n/index.tsx";
@@ -19,6 +19,7 @@ import { calendarDate, matchesQuery } from "../../lib/format.ts";
 import { collapseRepeats, joinSteps } from "../../lib/steps.ts";
 import { useTitle } from "../../lib/title.ts";
 import { fullName, LoadError } from "../shared.tsx";
+import { AffectsDialog } from "./affects.tsx";
 import { StepList, stepProblems } from "./steps.tsx";
 import { NeedsConnection, useNeedsConnection } from "../../device/OfflineBanner.tsx";
 import { HomeAccountNotice } from "../billing.tsx";
@@ -465,10 +466,32 @@ function Builder({ existing, copyOf, onSaved }: { existing?: TemplateDetail | un
         setChecking(false);
       }
     }
-    await doSave(false);
+    if (!isAdmin && existing) {
+      setChecking(true);
+      try {
+        const r = await warnFirst(false);
+        if (r?.protocols.length) return;
+      } catch {
+        return setError("errors.generic");
+      } finally {
+        setChecking(false);
+      }
+    }
+    await doSave(false, null);
   };
 
-  const doSave = async (withNotify: boolean) => {
+  // A therapist's or manager's edit changes the running protocols of their patients who have it: they see who that is,
+  // by name, before it is saved (ADR 0066).
+  const [affects, setAffects] = useState<TemplateReach | null>(null);
+  const [affectsChanged, setAffectsChanged] = useState(false);
+  const warnFirst = async (again: boolean): Promise<TemplateReach | null> => {
+    const r = await templateReach(existing!.id);
+    setAffectsChanged(again);
+    setAffects(r.protocols.length ? r : null);
+    return r;
+  };
+
+  const doSave = async (withNotify: boolean, warned: TemplateReach | null = affects) => {
     try {
       if (isAdmin) {
         // Admin scope: derive clinic_id, organization_id and visibility from scope
@@ -477,12 +500,22 @@ function Builder({ existing, copyOf, onSaved }: { existing?: TemplateDetail | un
         const effVisibility = scope.kind === "clinic" ? visibility : "platform";
         await save.mutateAsync({ clinic_id: effClinicId, organization_id: effOrgId, ...plan, description: plan.description.trim() || null, visibility: effVisibility, steps, notify: withNotify });
       } else {
-        await save.mutateAsync({ clinic_id: existing?.clinic_id ?? clinicId!, ...plan, description: plan.description.trim() || null, visibility, general, steps });
+        await save.mutateAsync({ clinic_id: existing?.clinic_id ?? clinicId!, ...plan, description: plan.description.trim() || null, visibility, general, steps, ...(existing ? { reach: warned?.protocols.map((p) => p.assignment_id) ?? [] } : {}) });
       }
       setReach(null);
+      setAffects(null);
       onSaved();
     } catch (err) {
       setReach(null);
+      // Someone else got this template, or stopped it, since the list was shown: show it again before saving.
+      if (err instanceof ApiError && err.code === "reach_changed") {
+        try {
+          if ((await warnFirst(true))?.protocols.length) return;
+        } catch {
+          // falls through to the general message
+        }
+      }
+      setAffects(null);
       setError(err instanceof ApiError && err.status === 400 ? "errors.fieldsInvalid" : err instanceof ApiError && err.status === 403 ? "errors.forbidden" : "errors.generic");
     }
   };
@@ -553,6 +586,7 @@ function Builder({ existing, copyOf, onSaved }: { existing?: TemplateDetail | un
         </div>
       </form>
       {reachDialog}
+      <AffectsDialog reach={affects} name={existing?.name ?? ""} changed={affectsChanged} busy={save.isPending} onCancel={() => setAffects(null)} onConfirm={() => void doSave(false)} />
     </div>
   );
 }

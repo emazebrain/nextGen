@@ -151,7 +151,7 @@ export type LaunchRows = {
 /** What a launch needs for one planned session, checked (care, consent, active, open); changes nothing. */
 export async function loadLaunchRows(db: pg.PoolClient, id: string): Promise<LaunchRows | { error: "not_found" | "forbidden" | "therapists_only" | "home_only" | "clinic_paused" | "consent_required" | "protocol_not_active" | "session_closed" }> {
   const { rows } = await db.query(
-    `SELECT ps.id, ps.seq, ps.week, ps.status, ps.location, to_char(ps.planned_date, 'YYYY-MM-DD') AS planned_date, a.id AS assignment_id, a.name AS assignment_name, a.status AS assignment_status,
+    `SELECT ps.id, ps.seq, ps.week, ps.status, ps.location, COALESCE(ps.steps_as_of, ps.started_at)::text AS steps_as_of, to_char(ps.planned_date, 'YYYY-MM-DD') AS planned_date, a.id AS assignment_id, a.name AS assignment_name, a.status AS assignment_status,
             (SELECT count(*)::int FROM app.planned_session x WHERE x.assignment_id = a.id AND x.status <> 'cancelled') AS total,
             p.id AS patient_id, p.given_name, p.family_name, p.preferred_locale, p.alert, p.colour_vision_deficiency,
             to_char(p.date_of_birth, 'YYYY-MM-DD') AS date_of_birth, p.tone_age_group, p.tones_enabled, p.music_enabled, p.work_side,
@@ -187,8 +187,9 @@ export async function loadLaunchRows(db: pg.PoolClient, id: string): Promise<Lau
             CASE WHEN s.step_type IN ('video', 'opk')
                  THEN EXISTS (SELECT 1 FROM app.video_view w WHERE w.planned_session_id = $2 AND w.assignment_step_id = s.id)
                  ELSE EXISTS (SELECT 1 FROM app.game_session g WHERE g.planned_session_id = $2 AND g.assignment_step_id = s.id) END AS done
-       FROM app.assignment_step s WHERE s.assignment_id = $1 AND s.removed_at IS NULL ORDER BY s.ordinal`,
-    [row.assignment_id, id],
+       FROM app.assignment_step s WHERE s.assignment_id = $1 AND app.step_in_session(s.added_at, s.removed_at, s.superseded_at, $3) ORDER BY s.ordinal, s.id`,
+    // A session that was already started finishes with the steps it started with (ADR 0066).
+    [row.assignment_id, id, row.steps_as_of],
   );
   // Videos are played by the app itself: no ticket, just what it needs to show (and later keep) the file.
   const videoIds = steps.rows.filter((s) => s.step_type === "video").map((s) => s.video_id!);
@@ -270,7 +271,7 @@ export function sessionRoutes(pool: pg.Pool, tickets: TicketSigner) {
           : undefined;
       const { row, steps, videos } = loaded;
       const regions = steps.some((s) => s.region_id) ? await loadRegionCatalog(db) : undefined;
-      await db.query(`UPDATE app.planned_session SET status = 'in_progress', started_at = COALESCE(started_at, now()) WHERE id = $1 AND status = 'planned'`, [id]);
+      await db.query(`UPDATE app.planned_session SET status = 'in_progress', started_at = COALESCE(started_at, now()), steps_as_of = COALESCE(steps_as_of, now()) WHERE id = $1 AND status = 'planned'`, [id]);
       // Tones and music: from the patient's settings and the side chosen on the patient (ADR 0039). No side, no sound.
       const side = patientSide(row.work_side);
       const sessionTones = row.tones_enabled && row.date_of_birth && side
@@ -497,7 +498,7 @@ export function sessionRoutes(pool: pg.Pool, tickets: TicketSigner) {
             }
           : undefined;
       await db.query(`SELECT app.ingest_video_view($1::jsonb)`, [JSON.stringify({ ...view, patient_id: session.patient_id, review_reason: reason, ...(opk ? { opk } : {}) })]);
-      const status = reason ? session.status : await closeIfComplete(db, v.planned_session_id);
+      const status = reason ? session.status : await closeIfComplete(db, v.planned_session_id, claims?.iat);
       await asUploader();
       await log(db, reason ? "kept_for_review" : "accepted", reason, extra);
       return { outcome: reason ? "kept_for_review" : "accepted", planned_session_status: status, review_reason: reason };
@@ -784,6 +785,7 @@ async function ingest(
       const d = decide(s.progression, history.rows, s.current_difficulty);
       progression = { action: d.action, from: d.from, to: d.to };
       if (d.action !== "hold") await db.query(`UPDATE app.assignment_step SET current_difficulty = $2 WHERE id = $1`, [claims.asid, d.to]);
+      await carryLevel(db, claims.asid, d.to, claims.iat);
       if (s.progression) {
         await db.query(
           `INSERT INTO app.progression_decision (assignment_step_id, patient_id, game_session_id, action, from_difficulty, to_difficulty, inputs, reason)
@@ -793,10 +795,27 @@ async function ingest(
       }
     }
   }
-  const status = reason ? await sessionStatus() : await closeIfComplete(db, claims.psid);
+  const status = reason ? await sessionStatus() : await closeIfComplete(db, claims.psid, claims.iat);
   await asUploader();
   await record(db, reason ? "kept_for_review" : "accepted", reason, extra);
   return { outcome: reason ? "kept_for_review" : "accepted", session_id: e.session_id, progression, planned_session_status: status, review_reason: reason };
+}
+
+/**
+ * The protocol was edited while this session was being played, and the step it played was replaced by one with other
+ * settings: the level it earned goes on to that step, unless it was played or set by hand since (ADR 0066).
+ */
+async function carryLevel(db: pg.PoolClient, stepId: string, level: number, ticketIat: number): Promise<void> {
+  await db.query(
+    `WITH RECURSIVE chain AS (
+       SELECT s.id, s.replaced_by FROM app.assignment_step s WHERE s.id = $1
+       UNION ALL SELECT n.id, n.replaced_by FROM app.assignment_step n JOIN chain c ON n.id = c.replaced_by)
+     UPDATE app.assignment_step s SET current_difficulty = $2, sessions_completed = s.sessions_completed + 1
+      WHERE s.id IN (SELECT id FROM chain WHERE replaced_by IS NULL AND id <> $1)
+        AND (s.difficulty_set_at IS NULL OR s.difficulty_set_at <= to_timestamp($3))
+        AND NOT EXISTS (SELECT 1 FROM app.game_session g WHERE g.assignment_step_id = s.id)`,
+    [stepId, level, ticketIat],
+  );
 }
 
 /** Whether the step's defining settings differ now from what an offline ticket allowed (edited while the device was away). */
@@ -825,13 +844,16 @@ async function stepChanged(db: pg.PoolClient, claims: TicketClaimsV2): Promise<b
   return keys.some((k) => JSON.stringify((now as Record<string, unknown>)[k] ?? null) !== JSON.stringify(exact[k] ?? null));
 }
 
-/** The planned session is done once every game has a result and every video a view. Returns its status. */
-async function closeIfComplete(db: pg.PoolClient, psid: string): Promise<string | null> {
+/**
+ * The planned session is done once every game has a result and every video a view. Returns its status.
+ * Played offline, the server never saw it start: it used the steps of when its ticket was issued (ADR 0066).
+ */
+async function closeIfComplete(db: pg.PoolClient, psid: string, ticketIat?: number): Promise<string | null> {
   const ps = await db.query<{ status: string }>(
     `WITH missing AS (
        SELECT count(*) AS n FROM app.assignment_step s
         JOIN app.planned_session x ON x.assignment_id = s.assignment_id AND x.id = $1
-        WHERE s.removed_at IS NULL -- a step taken out of the protocol (its video was deleted) is not waited for
+        WHERE app.step_in_session(s.added_at, s.removed_at, s.superseded_at, COALESCE(x.steps_as_of, x.started_at, to_timestamp($2::float8)))
           AND ((s.step_type = 'game'  AND NOT EXISTS (SELECT 1 FROM app.game_session g WHERE g.planned_session_id = $1 AND g.assignment_step_id = s.id))
             OR (s.step_type = 'video' AND NOT EXISTS (SELECT 1 FROM app.video_view w WHERE w.planned_session_id = $1 AND w.assignment_step_id = s.id))
             -- An OPK step is waited for only while OPK is on for the patient: otherwise sessions leave it out (ADR 0044).
@@ -839,10 +861,11 @@ async function closeIfComplete(db: pg.PoolClient, psid: string): Promise<string 
                 AND NOT EXISTS (SELECT 1 FROM app.video_view w WHERE w.planned_session_id = $1 AND w.assignment_step_id = s.id))))
      UPDATE app.planned_session ps
         SET status = CASE WHEN (SELECT n FROM missing) = 0 THEN 'done' ELSE 'in_progress' END,
+            steps_as_of = COALESCE(ps.steps_as_of, ps.started_at, to_timestamp($2::float8), now()),
             completed_at = CASE WHEN (SELECT n FROM missing) = 0 THEN now() ELSE NULL END
       WHERE ps.id = $1 AND ps.status IN ('planned', 'in_progress')
       RETURNING status`,
-    [psid],
+    [psid, ticketIat ?? null],
   );
   return ps.rows[0]?.status ?? null;
 }

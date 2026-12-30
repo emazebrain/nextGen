@@ -159,12 +159,13 @@ describe.skipIf(!ADMIN_URL)("protocols API", () => {
     expect([twice.status, twice.body.error]).toEqual([409, "already_assigned"]);
   });
 
-  it("editing the template later bumps its version but leaves the patient's copy alone", async () => {
-    const res = await yael(`/v1/templates/${templateId}`, { method: "PUT", body: template({ steps: [step({ difficulty_start: 5 })] }) });
+  it("editing the template later bumps its version and changes the patient's running protocol, keeping its level (ADR 0066)", async () => {
+    const reach = (await yael(`/v1/templates/${templateId}/reach`)).body.reach.protocols.map((p: { assignment_id: string }) => p.assignment_id);
+    const res = await yael(`/v1/templates/${templateId}`, { method: "PUT", body: template({ steps: [step({ difficulty_start: 5 })], reach }) });
     expect(res.body.template.version).toBe(2);
     const a = (await yael(`/v1/patients/${ids.patient}/assignment`)).body.assignment;
-    expect(a.steps).toHaveLength(2);
-    expect(a.steps[0].difficulty_start).toBe(2);
+    expect(a.steps).toHaveLength(1);
+    expect(a.steps[0].current_difficulty).toBe(2);
   });
 
   it("pauses, resumes and stops; stopping cancels what hasn't happened", async () => {

@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import { useIntl } from "react-intl";
-import { Pause, Play, Plus, Square } from "lucide-react";
+import { Pause, Pencil, Play, Plus, Square } from "lucide-react";
 import { Button, Card, Chip, ConfirmDialog, MazeLoader, SelectField } from "@emb/ui";
 import { useRunningAssignments, useUpdateAssignment, useVideo } from "../../api/queries.ts";
 import { ApiError } from "../../api/http.ts";
@@ -109,6 +109,7 @@ function Program({ a, patientId, archived, canPlay }: { a: AssignmentView; patie
       <p className="app-muted">
         {next ? t("protocol.next", { date: intl.formatDate(calendarDate(next.planned_date), { weekday: "long", day: "numeric", month: "long" }) }) : t("protocol.noneLeft")}
       </p>
+      {a.last_change && <p className="app-muted">{t("protocol.lastChange", { date: intl.formatDate(a.last_change.at, { day: "numeric", month: "long", year: "numeric" }), name: a.last_change.by ?? "—" })}</p>}
       <ol className="psteps">
         {a.steps.map((s) => (
           <li key={s.id}>
@@ -160,6 +161,12 @@ function Program({ a, patientId, archived, canPlay }: { a: AssignmentView; patie
             <Button variant="secondary" icon={<Play size={18} aria-hidden="true" />} loading={update.isPending} onClick={() => update.mutate({ id: a.id, status: "active" })}>
               {t("protocol.resume")}
             </Button>
+          )}
+          {a.can_edit_template && a.template_id && (
+            <Link to={`/protocols/${a.template_id}/edit`} className="emb-btn emb-btn--ghost">
+              <Pencil size={18} aria-hidden="true" />
+              <span>{t("protocol.edit")}</span>
+            </Link>
           )}
           <Button variant="ghost" icon={<Square size={18} aria-hidden="true" />} onClick={() => setStopping(true)}>
             {t("protocol.stop")}
