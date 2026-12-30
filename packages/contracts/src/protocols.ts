@@ -136,7 +136,15 @@ export const assignInput = z.object({
   start_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   steps: z.array(stepInput).min(1).max(12),
 });
+/** `setting: "mixed"` (both) makes two separate protocols, one for the clinic and one for home (ADR 0065). */
 export type AssignInput = z.input<typeof assignInput>;
+
+/** The running protocols of a patient: each has its own sessions, progress and levels. */
+export interface RunningAssignments {
+  /** The first of them, or null. Kept for apps from before 0079, which know only one. */
+  assignment: AssignmentView | null;
+  assignments: AssignmentView[];
+}
 
 export interface TemplateSummary {
   id: string;
@@ -207,11 +215,17 @@ export interface PlannedSessionView {
 
 export interface AssignmentView {
   id: string;
+  /** Whose it is (left out by servers from before 0079). */
+  patient_id?: string;
   name: string;
   template_id: string | null;
   start_date: string;
   weeks: number;
   sessions_per_week: number;
+  /**
+   * Where its sessions happen: "clinic" (started by a therapist only) or "home" (started from the parent portal only).
+   * "mixed" is one shared list for both, from before 0079; no new ones are made (ADR 0065).
+   */
   setting: "clinic" | "home" | "mixed";
   status: "active" | "paused" | "completed" | "cancelled";
   assigned_by_name: string | null;

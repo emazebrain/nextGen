@@ -356,7 +356,8 @@ function EventCard({ event: ev, showTherapist, onEdit }: { event: CalendarEvent;
         {isAppt ? (ev.title || t("calendar.appointment")) : `${ev.assignment_name} · ${t("calendar.sessionLabel", { seq: ev.seq, week: ev.week })}`}
         {showTherapist && ev.therapist_name && <> · <bdi>{ev.therapist_name}</bdi></>}
       </div>
-      {!isAppt && ev.status === "planned" && canRunSessions && (
+      {/* A home session is started by the family, never here (ADR 0065). */}
+      {!isAppt && ev.status === "planned" && ev.location !== "home" && canRunSessions && (
         <Link to={`/session/${ev.id}`} className="cal-event__start" onClick={(e) => e.stopPropagation()}>
           <Play size={12} /> {t("calendar.start")}
         </Link>
@@ -503,7 +504,7 @@ function RescheduleDialog({ event, onClose }: { event: CalendarEvent; onClose: (
           <div className="calendar-dialog__session">
             <SessionItems items={event.items ?? []} label={t("calendar.inSession")} />
             {event.location === "home" && <p className="app-muted">{t("calendar.homeSession")}</p>}
-            {canRunSessions && (
+            {canRunSessions && event.location !== "home" && (
               <Link to={`/session/${event.id}`} className="calendar-dialog__start">
                 <Play size={18} aria-hidden="true" />
                 {t("calendar.startSession")}

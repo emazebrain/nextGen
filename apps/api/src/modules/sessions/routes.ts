@@ -149,9 +149,9 @@ export type LaunchRows = {
 };
 
 /** What a launch needs for one planned session, checked (care, consent, active, open); changes nothing. */
-export async function loadLaunchRows(db: pg.PoolClient, id: string): Promise<LaunchRows | { error: "not_found" | "forbidden" | "therapists_only" | "clinic_paused" | "consent_required" | "protocol_not_active" | "session_closed" }> {
+export async function loadLaunchRows(db: pg.PoolClient, id: string): Promise<LaunchRows | { error: "not_found" | "forbidden" | "therapists_only" | "home_only" | "clinic_paused" | "consent_required" | "protocol_not_active" | "session_closed" }> {
   const { rows } = await db.query(
-    `SELECT ps.id, ps.seq, ps.week, ps.status, to_char(ps.planned_date, 'YYYY-MM-DD') AS planned_date, a.id AS assignment_id, a.name AS assignment_name, a.status AS assignment_status,
+    `SELECT ps.id, ps.seq, ps.week, ps.status, ps.location, to_char(ps.planned_date, 'YYYY-MM-DD') AS planned_date, a.id AS assignment_id, a.name AS assignment_name, a.status AS assignment_status,
             (SELECT count(*)::int FROM app.planned_session x WHERE x.assignment_id = a.id AND x.status <> 'cancelled') AS total,
             p.id AS patient_id, p.given_name, p.family_name, p.preferred_locale, p.alert, p.colour_vision_deficiency,
             to_char(p.date_of_birth, 'YYYY-MM-DD') AS date_of_birth, p.tone_age_group, p.tones_enabled, p.music_enabled, p.work_side,
@@ -172,6 +172,9 @@ export async function loadLaunchRows(db: pg.PoolClient, id: string): Promise<Lau
   // not run sessions (they hold no therapist licence, see docs/adr/0024); one who also treats holds the therapist
   // role in the clinic as well.
   if (!row.is_therapist) return { error: "therapists_only" as const };
+  // A home session is never run by staff: home play is not charged by the minute, clinic play is (ADR 0065). It starts
+  // from the parent portal only. Every way staff start a session, offline packages included, goes through here.
+  if (row.location === "home") return { error: "home_only" as const };
   // A suspended clinic starts no sessions (migration 0056). Results of sessions already played are still accepted.
   if (row.account === "suspended") return { error: "clinic_paused" as const };
   // Consent for clinic sessions must be in place (§11.3). Checked again here, not only in the app.
@@ -321,7 +324,7 @@ export function sessionRoutes(pool: pg.Pool, tickets: TicketSigner) {
       return pkg;
     });
     if ("error" in result) {
-      const status = result.error === "not_found" ? 404 : result.error === "forbidden" || result.error === "therapists_only" ? 403 : 409;
+      const status = result.error === "not_found" ? 404 : result.error === "forbidden" || result.error === "therapists_only" || result.error === "home_only" ? 403 : 409;
       return c.json({ error: result.error }, status);
     }
     return c.json({ launch: result });

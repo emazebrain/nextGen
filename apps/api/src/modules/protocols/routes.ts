@@ -15,6 +15,7 @@ import {
   scheduleDates,
   templateInput,
   type AssignmentView,
+  type RunningAssignments,
   type GameStepInput,
   type StepItem,
   type StepInput,
@@ -163,16 +164,29 @@ async function loadTemplate(db: pg.PoolClient, id: string, lang = "en"): Promise
   return { ...rows[0], items: toItems(rows[0].items, lang), steps: steps.rows.map(cleanStep) };
 }
 
-export async function loadAssignment(db: pg.PoolClient, patientId: string): Promise<AssignmentView | null> {
+/** Every running (active or paused) protocol of a patient, in the order they were assigned (ADR 0065). */
+export async function loadAssignments(db: pg.PoolClient, patientId: string): Promise<AssignmentView[]> {
   const { rows } = await db.query(
-    `SELECT a.id, a.name, a.template_id, to_char(a.start_date, 'YYYY-MM-DD') AS start_date, a.weeks, a.sessions_per_week, a.setting, a.status,
+    `SELECT a.id, a.patient_id, a.name, a.template_id, to_char(a.start_date, 'YYYY-MM-DD') AS start_date, a.weeks, a.sessions_per_week, a.setting, a.status,
             u.full_name AS assigned_by_name
        FROM app.protocol_assignment a LEFT JOIN app.app_user u ON u.id = a.assigned_by
-      WHERE a.patient_id = $1 AND a.status IN ('active', 'paused')`,
+      WHERE a.patient_id = $1 AND a.status IN ('active', 'paused')
+      -- The two that "both" makes share a moment: the clinic's comes first.
+      ORDER BY a.created_at, (a.setting = 'home'), a.id`,
     [patientId],
   );
-  const a = rows[0];
-  if (!a) return null;
+  const out: AssignmentView[] = [];
+  for (const a of rows) out.push(await withStepsAndSessions(db, a));
+  return out;
+}
+
+/** The running protocols as clients get them: the list, and its first one for apps that know only one. */
+const runningOf = async (db: pg.PoolClient, patientId: string): Promise<RunningAssignments> => {
+  const assignments = await loadAssignments(db, patientId);
+  return { assignment: assignments[0] ?? null, assignments };
+};
+
+async function withStepsAndSessions(db: pg.PoolClient, a: Omit<AssignmentView, "steps" | "sessions">): Promise<AssignmentView> {
   const [steps, sessions] = await Promise.all([
     db.query(`SELECT id, ordinal, ${STEP_COLUMNS}, current_difficulty, sessions_completed FROM app.assignment_step WHERE assignment_id = $1 AND removed_at IS NULL ORDER BY ordinal`, [a.id]).then((r) => ({ rows: r.rows.map(cleanStep) })),
     // days_late: for a finished or skipped session, how many days after its planned day that happened (the clinic's calendar).
@@ -232,7 +246,8 @@ export async function todayItems(db: pg.PoolClient, clinic: string | null, date:
         AND ($3::text = 'all' OR EXISTS (SELECT 1 FROM app.patient_care_team t WHERE t.patient_id = p.id AND t.user_id = COALESCE($3::uuid, app.current_user_id()) AND t.ended_at IS NULL))
         AND NOT ($4::boolean AND ps.status = 'in_progress'
                  AND COALESCE(ps.started_at::date = COALESCE($2::date, current_date), ps.planned_date = COALESCE($2::date, current_date)))
-        -- one item per patient: their earliest open session
+        -- one item per running clinic protocol: its earliest open session. A patient with several has several, and the
+        -- therapist chooses. Home protocols are never here (ADR 0065).
         AND ps.seq = (SELECT min(y.seq) FROM app.planned_session y WHERE y.assignment_id = a.id AND y.status IN ('planned', 'in_progress'))
       ORDER BY ps.planned_date, ps.planned_time NULLS LAST, p.family_name, p.given_name`,
     [clinic, date, therapist, dropStarted],
@@ -240,6 +255,12 @@ export async function todayItems(db: pg.PoolClient, clinic: string | null, date:
   if (rows.length) await db.query(`SELECT app.record_audit('list', 'planned_session', NULL)`);
   return rows.map((r) => ({ ...r, games: r.games ?? [], items: toItems((r as unknown as { items: RawItem[] }).items, lang) }));
 }
+
+/** Two requests at the same moment (a double click): the database's own rule turned the second one away (0079). */
+const sameTemplateTwice = (err: unknown) => {
+  if ((err as { constraint?: string } | null)?.constraint === "assignment_template_place_uq") return "already_assigned" as const;
+  throw err;
+};
 
 export function protocolRoutes(pool: pg.Pool, mailer?: Mailer, appUrl?: string) {
   const r = new Hono<Env>();
@@ -517,10 +538,10 @@ export function protocolRoutes(pool: pg.Pool, mailer?: Mailer, appUrl?: string) 
     const result = await run(c, async (db) => {
       const seen = await db.query(`SELECT 1 FROM app.patient WHERE id = $1`, [id]);
       if (!seen.rowCount) return undefined;
-      return loadAssignment(db, id);
+      return runningOf(db, id);
     });
     if (result === undefined) return notFound(c);
-    return c.json({ assignment: result });
+    return c.json(result);
   });
 
   r.post("/patients/:id/assignment", async (c) => {
@@ -535,8 +556,16 @@ export function protocolRoutes(pool: pg.Pool, mailer?: Mailer, appUrl?: string) 
     const result = await run(c, async (db) => {
       const p = await db.query(`SELECT clinic_id FROM app.patient WHERE id = $1 AND deleted_at IS NULL`, [id]);
       if (!p.rows[0]) return "not_found" as const;
-      const running = await db.query(`SELECT 1 FROM app.protocol_assignment WHERE patient_id = $1 AND status IN ('active', 'paused')`, [id]);
-      if (running.rowCount) return "already_assigned" as const;
+      // "Both" is two protocols, each with its own sessions, progress and levels (ADR 0065).
+      const places = input.setting === "mixed" ? (["clinic", "home"] as const) : ([input.setting] as const);
+      // Several protocols may run at once, but not the same template twice in one place (0079 enforces it too).
+      if (input.template_id) {
+        const running = await db.query(
+          `SELECT 1 FROM app.protocol_assignment WHERE patient_id = $1 AND template_id = $2 AND status IN ('active', 'paused') AND (setting = ANY($3::text[]) OR setting = 'mixed')`,
+          [id, input.template_id, [...places]],
+        );
+        if (running.rowCount) return "already_assigned" as const;
+      }
       // A clinic whose account is restricted or suspended takes no new protocols (migration 0056).
       if ((await db.query<{ s: string }>(`SELECT app.clinic_account_state($1) AS s`, [p.rows[0].clinic_id])).rows[0]!.s !== "active") return "clinic_restricted" as const;
       // Videos the chosen template already has may stay even if archived since (same rule as editing it).
@@ -553,32 +582,37 @@ export function protocolRoutes(pool: pg.Pool, mailer?: Mailer, appUrl?: string) 
         version = t.rows[0].version;
       }
       const clinicId = p.rows[0].clinic_id;
-      const aid = uuidv7();
-      await db.query(
-        `INSERT INTO app.protocol_assignment (id, patient_id, clinic_id, template_id, template_version, assigned_by, name, start_date, weeks, sessions_per_week, setting)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-        [aid, id, clinicId, input.template_id, version, me, input.name, input.start_date, input.weeks, input.sessions_per_week, input.setting],
-      );
-      for (const [i, s] of input.steps.entries()) {
+      const created: string[] = [];
+      for (const setting of places) {
+        const aid = uuidv7();
         await db.query(
-          `INSERT INTO app.assignment_step (assignment_id, patient_id, ordinal, ${STEP_COLUMNS}, current_difficulty)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$8)`,
-          [aid, id, i + 1, ...stepValues(s)],
+          `INSERT INTO app.protocol_assignment (id, patient_id, clinic_id, template_id, template_version, assigned_by, name, start_date, weeks, sessions_per_week, setting)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+          [aid, id, clinicId, input.template_id, version, me, input.name, input.start_date, input.weeks, input.sessions_per_week, setting],
         );
+        for (const [i, s] of input.steps.entries()) {
+          await db.query(
+            `INSERT INTO app.assignment_step (assignment_id, patient_id, ordinal, ${STEP_COLUMNS}, current_difficulty)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$8)`,
+            [aid, id, i + 1, ...stepValues(s)],
+          );
+        }
+        for (const s of scheduleDates(input.start_date, input.weeks, input.sessions_per_week)) {
+          await db.query(
+            `INSERT INTO app.planned_session (assignment_id, patient_id, clinic_id, seq, week, planned_date, location) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+            [aid, id, clinicId, s.seq, s.week, s.date, setting],
+          );
+        }
+        created.push(aid);
       }
-      const location = input.setting === "home" ? "home" : "clinic";
-      for (const s of scheduleDates(input.start_date, input.weeks, input.sessions_per_week)) {
-        await db.query(
-          `INSERT INTO app.planned_session (assignment_id, patient_id, clinic_id, seq, week, planned_date, location) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-          [aid, id, clinicId, s.seq, s.week, s.date, location],
-        );
-      }
-      return loadAssignment(db, id);
-    });
+      const { assignments } = await runningOf(db, id);
+      // `assignment` is the one just made (the clinic's when there are two).
+      return { assignment: assignments.find((x) => x.id === created[0]) ?? null, assignments, created };
+    }).catch(sameTemplateTwice);
     if (typeof result === "object" && result && "issues" in result) return c.json({ error: "invalid", issues: result.issues }, 400);
     if (result === "not_found" || result === "template_not_found") return notFound(c);
     if (result === "already_assigned" || result === "clinic_restricted") return c.json({ error: result }, 409);
-    return c.json({ assignment: result }, 201);
+    return c.json(result, 201);
   });
 
   // Pause, resume or stop a running protocol, or change where its remaining sessions happen.
@@ -590,8 +624,16 @@ export function protocolRoutes(pool: pg.Pool, mailer?: Mailer, appUrl?: string) 
     const status = body?.status;
     const setting = body?.setting;
     if (setting !== undefined) {
-      if (setting !== "clinic" && setting !== "home" && setting !== "mixed") return c.json({ error: "invalid", issues: [{ path: "setting", code: "invalid_value" }] }, 400);
+      // Only one place or the other: a shared list for both is not made any more (ADR 0065).
+      if (setting !== "clinic" && setting !== "home") return c.json({ error: "invalid", issues: [{ path: "setting", code: "invalid_value" }] }, 400);
       const moved = await run(c, async (db) => {
+        const twin = await db.query(
+          `SELECT 1 FROM app.protocol_assignment a JOIN app.protocol_assignment b
+               ON b.patient_id = a.patient_id AND b.template_id = a.template_id AND b.id <> a.id AND b.setting IN ($2, 'mixed') AND b.status IN ('active', 'paused')
+            WHERE a.id = $1`,
+          [id, setting],
+        );
+        if (twin.rowCount) return "already_assigned" as const;
         const res = await db.query<{ patient_id: string }>(
           `UPDATE app.protocol_assignment SET setting = $2 WHERE id = $1 AND status IN ('active', 'paused') RETURNING patient_id`,
           [id, setting],
@@ -599,9 +641,10 @@ export function protocolRoutes(pool: pg.Pool, mailer?: Mailer, appUrl?: string) 
         const row = res.rows[0];
         if (!row) return null;
         // Sessions still open move with the protocol; finished ones keep where they happened.
-        await db.query(`UPDATE app.planned_session SET location = $2 WHERE assignment_id = $1 AND status IN ('planned', 'in_progress')`, [id, setting === "home" ? "home" : "clinic"]);
-        return { patient_id: row.patient_id, assignment: await loadAssignment(db, row.patient_id) };
-      });
+        await db.query(`UPDATE app.planned_session SET location = $2 WHERE assignment_id = $1 AND status IN ('planned', 'in_progress')`, [id, setting]);
+        return { patient_id: row.patient_id, ...(await runningOf(db, row.patient_id)) };
+      }).catch(sameTemplateTwice);
+      if (moved === "already_assigned") return c.json({ error: moved }, 409);
       return moved ? c.json(moved) : notFound(c);
     }
     if (status !== "active" && status !== "paused" && status !== "cancelled") return c.json({ error: "invalid", issues: [{ path: "status", code: "invalid_value" }] }, 400);
@@ -613,7 +656,7 @@ export function protocolRoutes(pool: pg.Pool, mailer?: Mailer, appUrl?: string) 
       const row = res.rows[0];
       if (!row) return null;
       if (status === "cancelled") await db.query(`UPDATE app.planned_session SET status = 'cancelled' WHERE assignment_id = $1 AND status = 'planned'`, [id]);
-      return { patient_id: row.patient_id, assignment: await loadAssignment(db, row.patient_id) };
+      return { patient_id: row.patient_id, ...(await runningOf(db, row.patient_id)) };
     });
     return result ? c.json(result) : notFound(c);
   });

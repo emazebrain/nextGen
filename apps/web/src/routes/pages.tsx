@@ -409,6 +409,7 @@ function NextUp({ therapist }: { therapist: string | null }) {
   const entries: Entry[] = [
     ...sessions.map((it): Entry => {
       const games = it.items ? it.items.map((i) => (i.kind === "video" ? `▶ ${i.title}` : i.kind === "opk" ? t("opk.name") : gameName(i.game_id))) : [...new Set(it.games)].map(gameName);
+      const several = sessions.filter((x) => x.patient.id === it.patient.id).length > 1;
       const overdue = it.planned_date < todayIso;
       const time = overdue ? null : hhmm(it.planned_time);
       // Today's time has passed and the session was not started: not run yet, or the patient did not come.
@@ -429,6 +430,8 @@ function NextUp({ therapist }: { therapist: string | null }) {
                 {time && <strong className="nextup__time emb-tnum">{clock(time)}</strong>}
                 {age(it.patient.date_of_birth)} · {t("today.session", { week: it.week, seq: it.seq, total: it.total })}
               </p>
+              {/* Several protocols due for one patient: their names tell the entries apart. */}
+              {several && <p className="nextup__protocol"><bdi>{it.assignment.name}</bdi></p>}
               <p className="nextup__games">{joinSteps(collapseRepeats(games), locale)}</p>
               {passed && (
                 <p className="nextup__late">
@@ -439,7 +442,7 @@ function NextUp({ therapist }: { therapist: string | null }) {
               {!it.patient.can_play && <Chip tone="warning">{t("patient.pending.title")}</Chip>}
             </div>
             {it.patient.can_play && canRunSessions && (
-              <Link to={`/session/${it.planned_session_id}`} className="emb-btn emb-btn--primary nextup__start" aria-label={t("run.startFor", { name: fullName(it.patient) })}>
+              <Link to={`/session/${it.planned_session_id}`} className="emb-btn emb-btn--primary nextup__start" aria-label={several ? t("run.startForProtocol", { name: fullName(it.patient), protocol: it.assignment.name }) : t("run.startFor", { name: fullName(it.patient) })}>
                 <Play size={18} aria-hidden="true" />
                 <span aria-hidden="true">{t("run.startShort")}</span>
               </Link>

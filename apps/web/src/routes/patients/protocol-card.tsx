@@ -1,23 +1,75 @@
-/** The patient's running protocol (design doc §5.5): progress, next session, steps, pause/stop. */
+/** The patient's running protocols (design doc §5.5): progress, next session, steps, pause/stop. */
 import { useState } from "react";
 import { Link } from "react-router";
 import { useIntl } from "react-intl";
-import { Pause, Play, Square } from "lucide-react";
+import { Pause, Play, Plus, Square } from "lucide-react";
 import { Button, Card, Chip, ConfirmDialog, MazeLoader, SelectField } from "@emb/ui";
-import { useAssignment, useUpdateAssignment, useVideo } from "../../api/queries.ts";
-import { isOpkStep, isVideoStep } from "@emb/contracts";
+import { useRunningAssignments, useUpdateAssignment, useVideo } from "../../api/queries.ts";
+import { ApiError } from "../../api/http.ts";
+import { isOpkStep, isVideoStep, type AssignmentView } from "@emb/contracts";
 import { formatDuration } from "../admin/videos.tsx";
 import { findGame, localText } from "../../games/registry.ts";
 import { useT, usePrefs } from "../../i18n/index.tsx";
 import { calendarDate } from "../../lib/format.ts";
 import { LoadError } from "../shared.tsx";
-import { NoProtocolCard } from "../protocols/pages.tsx";
 import { useStepSummary } from "../protocols/steps.tsx";
 import { useOpkSummary } from "../protocols/OpkStepEditor.tsx";
 import { useClinic } from "../../lib/clinic.tsx";
 import { HomeAccountNotice } from "../billing.tsx";
 
-export function ProtocolCard({ patientId, archived, canPlay }: { patientId: string; archived: boolean; canPlay: boolean }) {
+type Place = "clinic" | "home";
+
+/**
+ * The patient's running protocols in two sections, office and home (ADR 0065). Each protocol has its own sessions,
+ * progress and levels. Office sessions are started here by a therapist; home sessions only from the parent portal.
+ */
+export function ProtocolCards({ patientId, archived, canPlay }: { patientId: string; archived: boolean; canPlay: boolean }) {
+  const t = useT();
+  const running = useRunningAssignments(patientId);
+  if (running.isPending) return <MazeLoader label={t("common.loading")} />;
+  if (running.isError) return <LoadError error={running.error} retry={() => void running.refetch()} />;
+  const of = (setting: AssignmentView["setting"]) => running.data.filter((a) => a.setting === setting);
+  const shared = of("mixed");
+  const programs = (list: AssignmentView[]) => list.map((a) => <Program key={a.id} a={a} patientId={patientId} archived={archived} canPlay={canPlay} />);
+
+  return (
+    <>
+      {/* From before a protocol could be for one place only: one shared list of sessions, until it is moved or ends. */}
+      {shared.length > 0 && (
+        <Card as="section" labelledBy="p-protocol-mixed">
+          <h2 id="p-protocol-mixed" className="app-cardtitle">
+            {t("protocol.place.mixed")}
+          </h2>
+          <p className="app-muted">{t("protocol.place.mixedHint")}</p>
+          {programs(shared)}
+        </Card>
+      )}
+      {(["clinic", "home"] as const).map((place) => {
+        const list = of(place);
+        if (archived && list.length === 0) return null;
+        return (
+          <Card key={place} as="section" labelledBy={`p-protocol-${place}`}>
+            <div className="app-cardrow">
+              <h2 id={`p-protocol-${place}`} className="app-cardtitle">
+                {t(`protocol.place.${place}`)}
+              </h2>
+              {!archived && (
+                <Link to={`/patients/${patientId}/assign?place=${place}`} className="emb-btn emb-btn--secondary">
+                  <Plus size={18} aria-hidden="true" />
+                  <span>{t(`protocol.assign.${place}`)}</span>
+                </Link>
+              )}
+            </div>
+            <p className="app-muted">{t(`protocol.place.${place}Hint`)}</p>
+            {list.length === 0 ? <p className="protocol-none">{t(`protocol.place.${place}None`)}</p> : programs(list)}
+          </Card>
+        );
+      })}
+    </>
+  );
+}
+
+function Program({ a, patientId, archived, canPlay }: { a: AssignmentView; patientId: string; archived: boolean; canPlay: boolean }) {
   // Only therapists start sessions (a manager manages the plan but does not run it).
   const { canRunSessions } = useClinic();
   const t = useT();
@@ -25,14 +77,8 @@ export function ProtocolCard({ patientId, archived, canPlay }: { patientId: stri
   const { locale } = usePrefs();
   const summary = useStepSummary();
   const opkSummary = useOpkSummary();
-  const assignment = useAssignment(patientId);
   const update = useUpdateAssignment(patientId);
   const [stopping, setStopping] = useState(false);
-
-  if (assignment.isPending) return <MazeLoader label={t("common.loading")} />;
-  if (assignment.isError) return <LoadError error={assignment.error} retry={() => void assignment.refetch()} />;
-  const a = assignment.data;
-  if (!a) return archived ? null : <NoProtocolCard patientId={patientId} />;
 
   const live = a.sessions.filter((s) => s.status !== "cancelled");
   const done = live.filter((s) => s.status === "done").length;
@@ -44,14 +90,11 @@ export function ProtocolCard({ patientId, archived, canPlay }: { patientId: stri
   const worst = Math.max(0, ...lateOnes.map((s) => s.days_late ?? 0));
 
   return (
-    <Card as="section" labelledBy="p-protocol">
+    <section className="program" aria-labelledby={`p-${a.id}`}>
       <div className="app-cardrow">
-        <div>
-          <p className="app-muted">{t("protocol.title")}</p>
-          <h2 id="p-protocol" className="app-cardtitle">
-            {a.name}
-          </h2>
-        </div>
+        <h3 id={`p-${a.id}`} className="program__name">
+          <bdi>{a.name}</bdi>
+        </h3>
         {a.status === "paused" && <Chip tone="warning">{t("protocol.paused")}</Chip>}
       </div>
       <p>{t("protocol.progress", { week, weeks: a.weeks, done, total: live.length })}</p>
@@ -87,18 +130,23 @@ export function ProtocolCard({ patientId, archived, canPlay }: { patientId: stri
       </ol>
       {!archived && (
         <div className="protocol-where">
-          <SelectField label={t("protocol.where")} value={a.setting} disabled={update.isPending} onChange={(e) => update.mutate({ id: a.id, setting: e.target.value as "clinic" | "home" | "mixed" })}>
-            {(["clinic", "home", "mixed"] as const).map((s) => (
+          <SelectField
+            label={t("protocol.where")}
+            value={a.setting}
+            disabled={update.isPending}
+            onChange={(e) => update.mutate({ id: a.id, setting: e.target.value as Place })}
+          >
+            {([...(a.setting === "mixed" ? (["mixed"] as const) : []), "clinic", "home"] as const).map((s) => (
               <option key={s} value={s}>{t("builder.settingValue", { s })}</option>
             ))}
           </SelectField>
-          <p className="app-muted protocol-where__hint">{t("protocol.whereHint")}</p>
-          {a.setting === "clinic" && <HomeAccountNotice patientId={patientId} setting="mixed" before />}
+          {update.isError && <p role="alert" className="protocol-where__hint">{t(update.error instanceof ApiError && update.error.code === "already_assigned" ? "protocol.where.twin" : "errors.generic")}</p>}
+          {a.setting === "clinic" && <HomeAccountNotice patientId={patientId} setting="home" before />}
         </div>
       )}
       {!archived && (
         <div className="pform__actions">
-          {a.status === "active" && next && canPlay && canRunSessions && (
+          {a.status === "active" && a.setting !== "home" && next && canPlay && canRunSessions && (
             <Link to={`/session/${next.id}`} className="emb-btn emb-btn--primary">
               <Play size={18} aria-hidden="true" />
               <span>{t("run.startSession", { seq: next.seq })}</span>
@@ -130,7 +178,7 @@ export function ProtocolCard({ patientId, archived, canPlay }: { patientId: stri
       >
         {t("protocol.stop.body")}
       </ConfirmDialog>
-    </Card>
+    </section>
   );
 }
 

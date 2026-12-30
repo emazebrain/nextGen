@@ -116,12 +116,20 @@ describe.skipIf(!ADMIN_URL)("protocols", () => {
     expect(await counts(ids.yael)).toEqual({ a: 1, s: 1, p: 1 });
     expect(await counts(ids.ronit)).toEqual({ a: 1, s: 1, p: 1 });
     expect(await counts(ids.dana)).toEqual({ a: 0, s: 0, p: 0 });
-    // A second running protocol for the same patient is refused.
+    // Several protocols may run for one patient (0079), but not the same template twice in the same place.
+    const again = (c: pg.PoolClient | pg.Client, template: string, setting: string) =>
+      c.query(`INSERT INTO app.protocol_assignment (patient_id, clinic_id, assigned_by, name, start_date, weeks, sessions_per_week, template_id, setting) VALUES ($1,$2,$3,'Again',current_date,1,1,$4,$5)`, [ids.patient, ids.clinic, ids.yael, template, setting]);
+    const template = (await db.query<{ id: string }>(`INSERT INTO app.protocol_template (organization_id, clinic_id, owner_user_id, name, weeks, sessions_per_week, visibility) SELECT organization_id, id, $2, 'Twice', 1, 1, 'clinic' FROM app.clinic WHERE id = $1 RETURNING id`, [ids.clinic, ids.yael])).rows[0]!.id;
+    await asUser(db, ids.yael, async (c) => {
+      await again(c, template, "clinic");
+      await again(c, template, "home");
+    }, { rollback: true });
     await expect(
-      asUser(db, ids.yael, (c) =>
-        c.query(`INSERT INTO app.protocol_assignment (patient_id, clinic_id, assigned_by, name, start_date, weeks, sessions_per_week) VALUES ($1,$2,$3,'Again',current_date,1,1)`, [ids.patient, ids.clinic, ids.yael]),
-      ),
-    ).rejects.toThrow(/assignment_one_running_uq/);
+      asUser(db, ids.yael, async (c) => {
+        await again(c, template, "clinic");
+        await again(c, template, "clinic");
+      }),
+    ).rejects.toThrow(/assignment_template_place_uq/);
     // Dana can't assign to a patient she can't see.
     await expect(
       asUser(db, ids.dana, (c) =>

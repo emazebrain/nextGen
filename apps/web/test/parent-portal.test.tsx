@@ -18,7 +18,7 @@ const session = (i: number, accuracy: number) => ({
 const RISING = [0.5, 0.5, 0.62, 0.7, 0.78, 0.84].map((a, i) => session(i, a));
 const FALLING = [0.9, 0.9, 0.7, 0.6, 0.5, 0.45].map((a, i) => session(i, a));
 
-function mockApi(over: { sessions?: unknown[]; unread?: number; nothingLeft?: boolean; late?: number } = {}) {
+function mockApi(over: { sessions?: unknown[]; unread?: number; nothingLeft?: boolean; late?: number; second?: boolean } = {}) {
   const calls: string[] = [];
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, "http://localhost");
@@ -46,8 +46,10 @@ function mockApi(over: { sessions?: unknown[]; unread?: number; nothingLeft?: bo
           over.late
             ? { ...base, id: "ps1", seq: 4, week: 2, planned_date: ymd(-over.late), location: "home", startable: true, skippable: true, next_in_line: true, days_late: over.late }
             : { ...base, id: "ps1", seq: 4, week: 2, planned_date: ymd(2), location: "home", startable: true },
-          { ...base, id: "ps2", seq: 5, week: 3, planned_date: ymd(4), location: "clinic", setting: "clinic", startable: false },
+          { ...base, id: "ps2", seq: 5, week: 3, planned_date: ymd(4), location: "home", setting: "home", startable: false },
           { ...base, id: "ps3", seq: 6, week: 3, planned_date: ymd(6), location: "home", startable: false },
+          // Another home protocol, running at the same time.
+          ...(over.second ? [{ ...base, id: "qs1", assignment_id: "a2", assignment_name: "Evening practice", items: [], seq: 1, week: 1, planned_date: ymd(0), location: "home", startable: true }] : []),
         ],
         recent: [],
       });
@@ -153,16 +155,27 @@ describe("parent portal", () => {
     expect(screen.getByText("1 of 3")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Start" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Previous session" })).toBeDisabled();
-    // The arrows look ahead: the clinic session and the later one have no Start, and say why.
+    // The arrows look ahead: later sessions have no Start, and say why.
     await user.click(screen.getByRole("button", { name: "Next session" }));
     expect(screen.getByText("2 of 3")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Start" })).toBeNull();
-    expect(screen.getByText(/set for the clinic/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Next session" }));
     expect(screen.getByText("Opens when the session before it is done")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Next session" })).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "Back to the one to start" }));
     expect(screen.getByRole("button", { name: "Start" })).toBeInTheDocument();
+  });
+
+  it("shows every home protocol with its own next session, each ready to start (ADR 0065)", async () => {
+    const calls = mockApi({ second: true });
+    show("/parent/children/c1");
+    const user = userEvent.setup();
+    expect(await screen.findByText("Evening practice")).toBeInTheDocument();
+    expect(screen.getByText("Visual attention starter")).toBeInTheDocument();
+    const starts = screen.getAllByRole("button", { name: "Start" });
+    expect(starts).toHaveLength(2);
+    await user.click(starts[1]!);
+    expect(calls).toContain("POST /v1/parent/children/c1/sessions/qs1/launch");
   });
 
   it("starts the next home session from the kids page even before its planned day, and stays in the player", async () => {

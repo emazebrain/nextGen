@@ -319,6 +319,7 @@ function AssignmentList({
             <span className="assignment__name">{a.name}</span>
             <span className="assignment__meta">
               <Chip tone={statusTone(a.status)}>{statusLabel(a.status)}</Chip>
+              <span className="app-muted">{t("builder.settingValue", { s: a.setting })}</span>
               <span className="app-muted emb-tnum">{date(a.start_date)}</span>
               <span className="app-muted">{t("progress.assignments.weeks", { weeks: a.weeks, spw: a.sessions_per_week })}</span>
             </span>

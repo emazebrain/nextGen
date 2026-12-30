@@ -78,8 +78,8 @@ test("Tal builds a template from the library and assigns it", async ({ page }) =
   let assigned = false;
   for (let i = 0; i < count && !assigned; i++) {
     await rows.nth(i).click();
-    await expect(page.getByText(/sessions done|Assign a protocol/).first()).toBeVisible();
-    if (await page.getByRole("link", { name: "Assign a protocol" }).isVisible()) {
+    await expect(page.getByText(/sessions done|No office protocol yet/).first()).toBeVisible();
+    if (await page.getByText("No office protocol yet").isVisible()) {
       assigned = true;
       break;
     }
@@ -87,7 +87,7 @@ test("Tal builds a template from the library and assigns it", async ({ page }) =
   }
   expect(assigned).toBe(true);
   const name = (await page.getByRole("heading", { level: 1 }).textContent())!.trim();
-  await page.getByRole("link", { name: "Assign a protocol" }).click();
+  await page.getByRole("link", { name: "Assign for the office" }).click();
   await page.getByRole("button", { name: "Use this template: Attention, both sides" }).click();
   await expect(page.getByText(/Changes here apply to .* only/)).toBeVisible();
   await axe(page, "assign review");

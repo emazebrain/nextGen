@@ -15,7 +15,7 @@ import { sendInParts, type PartProgress } from "./upload.ts";
 import { ApiError, apiGet, apiSend } from "./http.ts";
 import { usePrefs } from "../i18n/index.tsx";
 import type { BrainRegion, VideoInput, VideoSummary } from "@emb/contracts";
-import type { AssignInput, AssignmentView, GameSessionView, LaunchPackage, ProgressionDecisionView, TemplateDetail, TemplateInput, TemplateSummary, TodayItem } from "@emb/contracts";
+import type { AssignInput, AssignmentView, GameSessionView, LaunchPackage, ProgressionDecisionView, RunningAssignments, TemplateDetail, TemplateInput, TemplateSummary, TodayItem } from "@emb/contracts";
 import { useOptionalDevice } from "../device/session.tsx";
 import { offlineOr, setOnlineUser, todayFromBundle } from "../device/bundle.ts";
 
@@ -258,15 +258,20 @@ export function useDeleteTemplate() {
 
 export const assignmentKey = (patientId: string) => ["assignment", patientId] as const;
 
-export function useAssignment(patientId: string) {
+/** The running protocols in an answer. A server from before 0079 sends the only one there can be. */
+const runningIn = (r: { assignment: AssignmentView | null; assignments?: AssignmentView[] }): AssignmentView[] => r.assignments ?? (r.assignment ? [r.assignment] : []);
+
+/** Every running protocol of a patient, for the office and for home (ADR 0065). */
+export function useRunningAssignments(patientId: string) {
   const space = useOptionalDevice()?.space ?? null;
   return useQuery({
     queryKey: assignmentKey(patientId),
     queryFn: ({ signal }) =>
-      offlineOr(space, `assignment:${patientId}`, () => apiGet<{ assignment: AssignmentView | null }>(`/v1/patients/${patientId}/assignment`, { signal }).then((r) => r.assignment), (b) => {
+      offlineOr(space, `assignments:${patientId}`, () => apiGet<RunningAssignments>(`/v1/patients/${patientId}/assignment`, { signal }).then(runningIn), (b) => {
         if (!b.caseload.some((p) => p.id === patientId)) return undefined;
-        const aid = b.packages.find((p) => p.patient.id === patientId)?.assignment.id;
-        return (aid && b.assignments.find((a) => a.id === aid)) || null;
+        // A bundle saved before 0079 does not say whose a protocol is: its session packages do.
+        const packed = new Set(b.packages.filter((p) => p.patient.id === patientId).map((p) => p.assignment.id));
+        return b.assignments.filter((a) => (a.patient_id ? a.patient_id === patientId : packed.has(a.id)));
       }),
     retry,
   });
@@ -275,10 +280,12 @@ export function useAssignment(patientId: string) {
 export function useAssign(patientId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: AssignInput) => apiSend<{ assignment: AssignmentView }>("POST", `/v1/patients/${patientId}/assignment`, body).then((r) => r.assignment),
-    onSuccess: (a) => {
-      qc.setQueryData(assignmentKey(patientId), a);
+    mutationFn: (body: AssignInput) => apiSend<{ assignment: AssignmentView; assignments?: AssignmentView[] }>("POST", `/v1/patients/${patientId}/assignment`, body),
+    onSuccess: (r) => {
+      qc.setQueryData(assignmentKey(patientId), runningIn(r));
+      void qc.invalidateQueries({ queryKey: ["assignments", patientId] });
       void qc.invalidateQueries({ queryKey: ["today"] });
+      void qc.invalidateQueries({ queryKey: ["calendar"] });
     },
   });
 }
@@ -286,10 +293,11 @@ export function useAssign(patientId: string) {
 export function useUpdateAssignment(patientId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, ...change }: { id: string } & ({ status: "active" | "paused" | "cancelled" } | { setting: "clinic" | "home" | "mixed" })) =>
-      apiSend<{ assignment: AssignmentView | null }>("PATCH", `/v1/assignments/${id}`, change).then((r) => r.assignment),
-    onSuccess: (a) => {
-      qc.setQueryData(assignmentKey(patientId), a);
+    mutationFn: ({ id, ...change }: { id: string } & ({ status: "active" | "paused" | "cancelled" } | { setting: "clinic" | "home" })) =>
+      apiSend<RunningAssignments>("PATCH", `/v1/assignments/${id}`, change).then(runningIn),
+    onSuccess: (running) => {
+      qc.setQueryData(assignmentKey(patientId), running);
+      void qc.invalidateQueries({ queryKey: ["assignments", patientId] });
       void qc.invalidateQueries({ queryKey: ["today"] });
       void qc.invalidateQueries({ queryKey: ["calendar"] });
     },
