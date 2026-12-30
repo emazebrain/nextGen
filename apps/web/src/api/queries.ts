@@ -15,7 +15,7 @@ import { sendInParts, type PartProgress } from "./upload.ts";
 import { ApiError, apiGet, apiSend } from "./http.ts";
 import { usePrefs } from "../i18n/index.tsx";
 import type { BrainRegion, VideoInput, VideoSummary } from "@emb/contracts";
-import type { AssignInput, AssignmentView, GameSessionView, LaunchPackage, ProgressionDecisionView, RunningAssignments, TemplateDetail, TemplateInput, TemplateSummary, TodayItem } from "@emb/contracts";
+import type { AssignInput, AssignmentView, GameSessionView, LaunchPackage, ProgressionDecisionView, RunningAssignments, TemplateDetail, TemplateInput, TemplateReach, TemplateSummary, TodayItem } from "@emb/contracts";
 import { useOptionalDevice } from "../device/session.tsx";
 import { offlineOr, setOnlineUser, todayFromBundle } from "../device/bundle.ts";
 
@@ -235,6 +235,8 @@ export function useSaveTemplate(id?: string) {
     onSuccess: (t) => {
       void qc.invalidateQueries({ queryKey: ["templates"] });
       qc.setQueryData(["template", t.id], t);
+      // An edit also changes the running protocols of patients who have it (ADR 0066).
+      if (id) for (const k of ["assignment", "assignments", "today", "calendar"]) void qc.invalidateQueries({ queryKey: [k] });
     },
   });
 }
@@ -247,6 +249,9 @@ export interface TemplateImpact {
   organizations: number;
 }
 export const templateImpact = (id: string) => apiGet<{ impact: TemplateImpact }>(`/v1/admin/templates/${id}/impact`).then((r) => r.impact);
+
+/** Whose running protocols an edit of this template changes, for the warning before it is saved (ADR 0066). */
+export const templateReach = (id: string) => apiGet<{ reach: TemplateReach }>(`/v1/templates/${id}/reach`).then((r) => r.reach);
 
 export function useDeleteTemplate() {
   const qc = useQueryClient();

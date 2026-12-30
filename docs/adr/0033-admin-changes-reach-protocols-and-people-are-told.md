@@ -13,6 +13,7 @@ they open the app.
 
 ## Decision
 
+- _(Edits by therapists and managers: replaced by ADR 0066.)_
 - **What an edit reaches.** When the **system admin** saves a template, every protocol given from it that **nobody
   has started** is rebuilt from the template's new steps. A protocol **already under way keeps the steps it started
   with** (owner's choice: no change mid-course). An edit by anyone else changes the template only.

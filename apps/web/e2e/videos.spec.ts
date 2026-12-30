@@ -114,9 +114,13 @@ test("Videos in sessions: the session plays the video step after the game and re
   await expect(play).toBeVisible({ timeout: 20_000 });
   // The game focuses its own start button once it's ready; take focus back only after that.
   await expect(play).toBeFocused();
-  await page.getByRole("button", { name: "Therapist controls" }).focus();
-  await page.keyboard.press("Enter");
+  // The game may take keyboard focus back while it settles: open the controls until the dialog is really there.
   const controls = page.getByRole("dialog", { name: "Therapist controls" });
+  await expect(async () => {
+    await page.getByRole("button", { name: "Therapist controls" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(controls).toBeVisible({ timeout: 1500 });
+  }).toPass({ timeout: 15_000 });
   await controls.getByLabel("PIN").fill("2468");
   await controls.getByRole("button", { name: "Unlock" }).click();
   await controls.getByRole("button", { name: "Skip to the next game" }).click();

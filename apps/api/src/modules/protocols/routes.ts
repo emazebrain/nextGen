@@ -32,22 +32,9 @@ import { objectAllowed, opkSettingFor } from "@emb/opk";
 import { parseBody } from "../../validate.ts";
 import { UUID } from "../patients/routes.ts";
 import { pick } from "../videos/routes.ts";
-import { timerPositionFor, timerShown } from "@emb/session-rules";
+import { applyEdit, lockReach, templateReach } from "./reach.ts";
+import { cleanStep, STEP_COLUMNS, stepValues } from "./steps.ts";
 import { therapistsOf } from "../patients/therapists.ts";
-
-const STEP_COLUMNS = `game_id, session_mode, duration_s, lives, difficulty_start, hemisphere, timer_position, practice, trial_window_ms, game_params, progression, monochrome, lives_auto, step_type, video_id, region_id, tones_enabled`;
-
-function stepValues(s: StepInput) {
-  // A video step carries no game settings; the not-null game columns get neutral values (ADR 0018).
-  if (isVideoStep(s)) return [null, null, null, null, 3, "left", "hidden", "off", null, "{}", null, false, false, "video", s.video_id, null, s.tones_enabled === true];
-  // An OPK step (ADR 0044): its side, region and length are columns; what moves is kept in game_params.
-  if (isOpkStep(s)) {
-    const params = { "opk.object": s.object, ...(s.bg_type ? { "opk.bg_type": s.bg_type } : {}) };
-    return [null, null, s.duration_s, null, 3, s.hemisphere, "hidden", "off", null, JSON.stringify(params), null, s.monochrome !== false, false, "opk", null, s.region_id, s.tones_enabled === true];
-  }
-  // The timer corner is derived from the hemisphere (ADR 0008); only shown or hidden comes from the client.
-  return [s.game_id, s.session_mode, s.duration_s, s.lives, s.difficulty_start, s.hemisphere, timerPositionFor(s.hemisphere, timerShown(s.timer_position)), s.practice, s.trial_window_ms, JSON.stringify(s.game_params), s.progression ? JSON.stringify(s.progression) : null, s.monochrome === true, s.lives_auto === true, "game", null, s.region_id ?? null, s.tones_enabled === true];
-}
 
 /**
  * Brain-region filters (spec 2026-11-09): a game step's region must be one games can use (a lobe, sub-lobe or Brodmann
@@ -114,26 +101,6 @@ async function videoIssues(db: pg.PoolClient, steps: StepInput[], keep: Set<stri
   return issues;
 }
 
-/** One step as clients see it: a video step is just the video; a game step has no video_id. */
-export function cleanStep<T extends Record<string, unknown>>(row: T): T {
-  if (row.step_type === "video") {
-    const out: Record<string, unknown> = { step_type: "video", video_id: row.video_id };
-    for (const k of ["id", "ordinal", "current_difficulty", "sessions_completed"]) if (k in row) out[k] = row[k];
-    return out as T;
-  }
-  if (row.step_type === "opk") {
-    const params = (row.game_params ?? {}) as Record<string, unknown>;
-    const out: Record<string, unknown> = {
-      step_type: "opk", hemisphere: row.hemisphere, region_id: row.region_id, duration_s: row.duration_s, object: params["opk.object"], bg_type: params["opk.bg_type"] ?? null,
-      monochrome: row.monochrome, tones_enabled: row.tones_enabled,
-    };
-    for (const k of ["id", "ordinal", "current_difficulty", "sessions_completed"]) if (k in row) out[k] = row[k];
-    return out as T;
-  }
-  const { video_id: _v, ...rest } = row;
-  return rest as unknown as T;
-}
-
 type RawItem = { kind: "game" | "video" | "opk"; game_id: string | null; video_id: string | null; titles: Record<string, string> | null; object: string | null; region_id: string | null };
 export const ITEMS_SQL = (table: "template_step" | "assignment_step", key: string, owner: string) => `
   COALESCE((SELECT json_agg(json_build_object('kind', s.step_type, 'game_id', s.game_id, 'video_id', s.video_id, 'object', s.game_params ->> 'opk.object', 'region_id', s.region_id,
@@ -168,7 +135,9 @@ async function loadTemplate(db: pg.PoolClient, id: string, lang = "en"): Promise
 export async function loadAssignments(db: pg.PoolClient, patientId: string): Promise<AssignmentView[]> {
   const { rows } = await db.query(
     `SELECT a.id, a.patient_id, a.name, a.template_id, to_char(a.start_date, 'YYYY-MM-DD') AS start_date, a.weeks, a.sessions_per_week, a.setting, a.status,
-            u.full_name AS assigned_by_name
+            u.full_name AS assigned_by_name, (a.template_id IS NOT NULL AND app.can_edit_template(a.template_id)) AS can_edit_template,
+            (SELECT json_build_object('at', h.changed_at, 'by', hu.full_name) FROM app.protocol_change h LEFT JOIN app.app_user hu ON hu.id = h.changed_by
+              WHERE h.assignment_id = a.id ORDER BY h.changed_at DESC, h.id DESC LIMIT 1) AS last_change
        FROM app.protocol_assignment a LEFT JOIN app.app_user u ON u.id = a.assigned_by
       WHERE a.patient_id = $1 AND a.status IN ('active', 'paused')
       -- The two that "both" makes share a moment: the clinic's comes first.
@@ -334,7 +303,16 @@ export function protocolRoutes(pool: pg.Pool, mailer?: Mailer, appUrl?: string) 
     return result ? c.json({ template: result }, 201) : c.json({ error: "forbidden" }, 403);
   });
 
-  // Saving an edited template bumps its version. Patients already on it keep their own copy of the steps.
+  // Who has this template running, for the warning before an edit is saved (ADR 0066). Those who may edit it only.
+  r.get("/templates/:id/reach", async (c) => {
+    const id = c.req.param("id");
+    if (!UUID.test(id)) return notFound(c);
+    const reach = await run(c, (db) => templateReach(db, id));
+    return reach ? c.json({ reach }) : notFound(c);
+  });
+
+  // Saving an edited template bumps its version, and brings the running protocols of the editor's patients in line
+  // (ADR 0066). `reach` lists the protocols the editor was warned about; if others have it by now, nothing is saved.
   r.put("/templates/:id", async (c) => {
     const id = c.req.param("id");
     if (!UUID.test(id)) return notFound(c);
@@ -343,8 +321,15 @@ export function protocolRoutes(pool: pg.Pool, mailer?: Mailer, appUrl?: string) 
     const input = body.data;
     const issues = gameIssues(input.steps);
     if (issues.length) return c.json({ error: "invalid", issues }, 400);
+    const me = c.get("user").id;
     const out: { changed: Recorded | null; asked: string | null } = { changed: null, asked: null };
     const result = await run(c, async (db) => {
+      const actsAsAdmin = (await db.query<{ a: boolean }>(`SELECT app.is_platform_admin() AS a`)).rows[0]!.a;
+      const before = (await db.query<{ name: string; can_edit: boolean }>(`SELECT name, app.can_edit_template(id) AS can_edit FROM app.protocol_template WHERE id = $1 AND deleted_at IS NULL`, [id])).rows[0];
+      if (!before?.can_edit) return null;
+      const reached = actsAsAdmin ? [] : await lockReach(db, id);
+      const warned = new Set(actsAsAdmin ? [] : input.reach);
+      if (reached.length !== warned.size || reached.some((a) => !warned.has(a))) return "reach_changed" as const;
       const had = await db.query<{ video_id: string }>(`SELECT video_id FROM app.template_step WHERE template_id = $1 AND video_id IS NOT NULL`, [id]);
       input.steps = await carryRegions(db, "template_step", id, input.steps);
       const vIssues = [...(await videoIssues(db, input.steps, new Set(had.rows.map((r) => r.video_id)))), ...(await regionIssues(db, input.steps)), ...(await opkIssues(db, input.steps))];
@@ -371,7 +356,6 @@ export function protocolRoutes(pool: pg.Pool, mailer?: Mailer, appUrl?: string) 
       // Being made general (0065). The maker puts it forward or takes it back; any edit of theirs to a template
       // that was already put forward sends it back to the system admin, because what was approved has changed.
       // The admin's own edits leave where it stands.
-      const actsAsAdmin = (await db.query<{ a: boolean }>(`SELECT app.is_platform_admin() AS a`)).rows[0]!.a;
       if (!actsAsAdmin && input.clinic_id) {
         const was = (await db.query<{ general_status: string | null }>(`SELECT general_status FROM app.protocol_template WHERE id = $1`, [id])).rows[0]!.general_status;
         const want = input.general ?? was !== null;
@@ -386,14 +370,14 @@ export function protocolRoutes(pool: pg.Pool, mailer?: Mailer, appUrl?: string) 
       await insertTemplateSteps(db, id, input.steps);
 
       // A system admin's edit reaches protocols already given out that nobody has started: their steps are rebuilt
-      // from the template. Protocols under way keep the steps they started with. Anyone else's edit changes the
-      // template only (ADR 0033).
-      const isAdmin = (await db.query<{ a: boolean }>(`SELECT app.is_platform_admin() AS a`)).rows[0]!.a;
-      const recorded = isAdmin ? await rebuildUnstarted(db, id) : null;
-      out.changed = recorded;
+      // from the template, and protocols under way keep the steps they started with (ADR 0033). A therapist's or
+      // manager's edit reaches every running protocol of the patients they treat (ADR 0066).
+      if (actsAsAdmin) out.changed = await rebuildUnstarted(db, id);
+      else await applyEdit(db, id, me, reached, before);
 
       return loadTemplate(db, id, langOf(c));
     });
+    if (result === "reach_changed") return c.json({ error: result }, 409);
     if (result && "issues" in result) return c.json({ error: "invalid", issues: result.issues }, 400);
     if (!result) return notFound(c);
     // The change is saved; the emails follow only if the admin asked for them. The one-time message is always left.

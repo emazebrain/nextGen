@@ -12,7 +12,7 @@ import { useT } from "../i18n/index.tsx";
 
 export interface ChangeNotice {
   id: string;
-  kind: "template_changed" | "video_changed" | "video_removed" | "template_approved" | "template_changes_requested" | "template_declined" | "patients_need_therapist" | "patient_deletion_requested" | "patient_deletion_approved" | "patient_deletion_declined";
+  kind: "template_changed" | "video_changed" | "video_removed" | "template_approved" | "template_changes_requested" | "template_declined" | "protocol_edited" | "patients_need_therapist" | "patient_deletion_requested" | "patient_deletion_approved" | "patient_deletion_declined";
   subject: string;
   protocols: number;
   templates?: number;
@@ -50,7 +50,7 @@ export function ChangeNotices() {
       }}
     >
       <h2 id={titleId} className="emb-dialog__title">
-        {t("notices.title", { count: notices.length })}
+        {t(notices.some((n) => n.kind === "protocol_edited") ? "notices.titlePlain" : "notices.title", { count: notices.length })}
       </h2>
       {open && (
         <ul className="plainlist change-notices__list">
@@ -59,6 +59,7 @@ export function ChangeNotices() {
               <p className="change-notices__what">{n.kind === "patients_need_therapist" ? t("notices.patients_need_therapist", { count: n.protocols }) : t(`notices.${n.kind}`, { name: n.subject })}</p>
               {n.kind === "patients_need_therapist" && <p className="app-muted">{t("notices.needTherapistWhy", { name: n.subject })}</p>}
               {n.kind === "template_changed" && <p className="app-muted">{t("notices.protocols", { count: n.protocols })} {t("notices.kept")}</p>}
+              {n.kind === "protocol_edited" && <p className="app-muted">{t("notices.protocolEditedWhat", { count: n.protocols })}</p>}
               {n.kind === "video_changed" && <p className="app-muted">{t("notices.videoUses", { count: n.protocols })}</p>}
               {n.kind.startsWith("template_") && n.kind !== "template_changed" && <p className="app-muted">{t("notices.templateAnswer")}</p>}
               {n.kind === "video_removed" && (
