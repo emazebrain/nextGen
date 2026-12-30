@@ -628,7 +628,12 @@ function assignmentView(a: Assignment | undefined): AssignmentView | null {
   const { patient_id: _p, clinic_id: _c, ...view } = a;
   return view;
 }
-const running = (db: Db, pid: string) => db.assignments.find((a) => a.patient_id === pid && (a.status === "active" || a.status === "paused"));
+const runningAll = (db: Db, pid: string) => db.assignments.filter((a) => a.patient_id === pid && (a.status === "active" || a.status === "paused"));
+/** The running protocols as the API sends them (ADR 0065). */
+const runningView = (db: Db, pid: string) => {
+  const assignments = runningAll(db, pid).map((a) => assignmentView(a)!);
+  return { assignment: assignments[0] ?? null, assignments };
+};
 
 type GameAssignmentStep = GameStepInput & { id: string; ordinal: number; current_difficulty: number; sessions_completed: number };
 
@@ -757,7 +762,7 @@ async function handle(path: string, method: string, q: URLSearchParams, body: Re
     const today = ymd(now);
     const counted = (pid: string) => db.games.filter((g) => g.patient_id === pid && g.counts !== false);
     const plannedOf = (pid: string) =>
-      db.assignments.filter((x) => x.patient_id === pid).flatMap((x) => x.sessions.map((ps) => ({ planned_date: ps.planned_date, location: "clinic" as const, status: ps.status as PlannedInput["status"] })));
+      db.assignments.filter((x) => x.patient_id === pid).flatMap((x) => x.sessions.map((ps) => ({ planned_date: ps.planned_date, location: x.setting === "home" ? ("home" as const) : ("clinic" as const), status: ps.status as PlannedInput["status"] })));
     if (r1 === "caseload") {
       const patients = mine
         .map((p) => {
@@ -839,7 +844,7 @@ async function handle(path: string, method: string, q: URLSearchParams, body: Re
     const t = today();
     const from = isoDay(Date.now() - 7 * DAY);
     const items: TodayItem[] = [];
-    for (const asg of db.assignments.filter((x) => x.status === "active" && (!clinic || x.clinic_id === clinic))) {
+    for (const asg of db.assignments.filter((x) => x.status === "active" && x.setting !== "home" && (!clinic || x.clinic_id === clinic))) {
       const p = findP(asg.patient_id);
       if (!p || p.archived) continue;
       const next = asg.sessions.filter((s) => s.status === "planned" || s.status === "in_progress").sort((x, y) => x.seq - y.seq)[0];
@@ -980,12 +985,13 @@ async function handle(path: string, method: string, q: URLSearchParams, body: Re
     }
     if (r2 === "assignment") {
       if (method === "POST") {
-        if (running(db, p.id)) return json({ error: "already_assigned" }, 409);
+        const places = body.setting === "mixed" ? (["clinic", "home"] as const) : ([body.setting === "home" ? "home" : "clinic"] as const);
+        if (body.template_id && runningAll(db, p.id).some((a) => a.template_id === body.template_id && (a.setting === "mixed" || (places as readonly string[]).includes(a.setting)))) return json({ error: "already_assigned" }, 409);
         const steps = (body.steps as StepInput[]) ?? [];
-        const asg = assign(db, p, { id: (body.template_id as string) ?? null, name: String(body.name), weeks: Number(body.weeks), sessions_per_week: Number(body.sessions_per_week), setting: (body.setting as Assignment["setting"]) ?? "clinic", steps }, String(body.start_date));
-        return done(json({ assignment: assignmentView(asg) }, 201));
+        const made = places.map((setting) => assign(db, p, { id: (body.template_id as string) ?? null, name: String(body.name), weeks: Number(body.weeks), sessions_per_week: Number(body.sessions_per_week), setting, steps }, String(body.start_date)));
+        return done(json({ ...runningView(db, p.id), assignment: assignmentView(made[0]), created: made.map((a) => a.id) }, 201));
       }
-      return json({ assignment: assignmentView(running(db, p.id)) });
+      return json(runningView(db, p.id));
     }
     if (r2 === "sessions") {
       return json({ sessions: db.games.filter((g) => g.patient_id === p.id).sort((x, y) => y.ended_at.localeCompare(x.ended_at)).map(({ patient_id: _p, assignment_step_id: _s, ...g }) => g) });
@@ -1000,12 +1006,14 @@ async function handle(path: string, method: string, q: URLSearchParams, body: Re
     const asg = db.assignments.find((x) => x.id === r1 && (x.status === "active" || x.status === "paused"));
     if (!asg) return notFound();
     if (body.setting) {
-      asg.setting = body.setting as Assignment["setting"];
-      return done(json({ patient_id: asg.patient_id, assignment: assignmentView(running(db, asg.patient_id)) }));
+      if (body.setting !== "clinic" && body.setting !== "home") return json({ error: "invalid", issues: [{ path: "setting", code: "invalid_value" }] }, 400);
+      if (asg.template_id && runningAll(db, asg.patient_id).some((a) => a.id !== asg.id && a.template_id === asg.template_id && (a.setting === body.setting || a.setting === "mixed"))) return json({ error: "already_assigned" }, 409);
+      asg.setting = body.setting;
+      return done(json({ patient_id: asg.patient_id, ...runningView(db, asg.patient_id) }));
     }
     asg.status = body.status as Assignment["status"];
     if (asg.status === "cancelled") asg.sessions.forEach((s) => s.status === "planned" && (s.status = "cancelled"));
-    return done(json({ patient_id: asg.patient_id, assignment: assignmentView(running(db, asg.patient_id)) }));
+    return done(json({ patient_id: asg.patient_id, ...runningView(db, asg.patient_id) }));
   }
 
   // ---- templates
@@ -1178,6 +1186,7 @@ async function handle(path: string, method: string, q: URLSearchParams, body: Re
     const ps = asg?.sessions.find((s) => s.id === r1);
     const p = findP(asg?.patient_id);
     if (!asg || !ps || !p) return notFound();
+    if (asg.setting === "home") return json({ error: "home_only" }, 403);
     if (!canPlay(db, p)) return json({ error: "consent_required" }, 409);
     if (asg.status !== "active") return json({ error: "protocol_not_active" }, 409);
     if (ps.status !== "planned" && ps.status !== "in_progress") return json({ error: "session_closed" }, 409);

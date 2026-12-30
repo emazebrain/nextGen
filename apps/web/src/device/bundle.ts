@@ -75,16 +75,17 @@ const localToday = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
 
-/** Today from the packages, like the server: each patient's earliest open session planned up to today (7 days late at most). */
+/** Today from the packages, like the server: the earliest open session of each protocol, planned up to today (7 days late at most). */
 export function todayFromBundle(b: OfflineBundle, done: Set<string>, today = localToday()): TodayItem[] {
-  const byPatient = new Map<string, OfflineBundle["packages"]>();
+  const byProtocol = new Map<string, OfflineBundle["packages"]>();
   for (const p of b.packages) {
     if (done.has(p.planned_session_id)) continue;
-    byPatient.set(p.patient.id, [...(byPatient.get(p.patient.id) ?? []), p]);
+    byProtocol.set(p.assignment.id, [...(byProtocol.get(p.assignment.id) ?? []), p]);
   }
   const out: TodayItem[] = [];
-  for (const [pid, list] of byPatient) {
+  for (const list of byProtocol.values()) {
     const first = [...list].sort((x, y) => x.seq - y.seq)[0]!;
+    const pid = first.patient.id;
     if (first.planned_date > today || first.planned_date < addDays(today, -7)) continue;
     const patient = b.caseload.find((c) => c.id === pid);
     const assignment = b.assignments.find((a) => a.id === first.assignment.id);

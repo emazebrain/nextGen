@@ -1,4 +1,5 @@
 /** Reading from the device when there's no connection (offline devices spec §7.3, §5.3 offline banner). */
+import { todayFromBundle } from "../src/device/bundle.ts";
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
@@ -82,6 +83,14 @@ describe("offline data", () => {
     // Other live regions (a loader for a later request) may be on screen at the same time.
     expect(screen.getAllByRole("status").map((el) => el.textContent)).toContainEqual(expect.stringMatching(/Showing saved data from/));
     expect(screen.getByRole("heading", { level: 1 }).textContent).toMatch(/Tamar/);
+  });
+
+  it("offline, Today has one entry per office protocol, as the server does (ADR 0065)", () => {
+    const [p] = bundle().packages;
+    const pack = (id: string, protocol: string, seq: number) => ({ ...p!, planned_session_id: id, seq, assignment: { id: protocol, name: protocol } });
+    const b = bundle({ packages: [pack("a2", "A", 2), pack("a1", "A", 1), pack("b7", "B", 7)] });
+    expect(todayFromBundle(b, new Set()).map((i) => i.planned_session_id).sort()).toEqual(["a1", "b7"]);
+    expect(todayFromBundle(b, new Set(["a1"])).map((i) => i.planned_session_id).sort()).toEqual(["a2", "b7"]);
   });
 
   it("offline, the app stays up instead of looping on failed requests", async () => {

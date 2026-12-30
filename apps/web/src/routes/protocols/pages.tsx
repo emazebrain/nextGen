@@ -10,7 +10,7 @@ import { ArrowLeft, Copy, FilePlus2, Pencil, Plus, Route as RouteIcon, Search, T
 import { isGameStep, isOpkStep, type StepInput, type StepItem, type TemplateDetail, type TemplateSummary } from "@emb/contracts";
 import { Alert, Button, Card, CheckboxField, Chip, ConfirmDialog, EmptyState, MazeLoader, PageHeader, Segmented, SelectField, TextAreaField, TextField } from "@emb/ui";
 import { ApiError } from "../../api/http.ts";
-import { useAssign, useDeleteTemplate, useMe, usePatient, usePatients, useSaveTemplate, useTemplate, useTemplates, templateImpact, type TemplateImpact } from "../../api/queries.ts";
+import { useAssign, useRunningAssignments, useDeleteTemplate, useMe, usePatient, usePatients, useSaveTemplate, useTemplate, useTemplates, templateImpact, type TemplateImpact } from "../../api/queries.ts";
 import { useAdminOrgs, useAdminClinics, type AdminOrg, type AdminClinic } from "../../api/admin.ts";
 import { findGame, localText } from "../../games/registry.ts";
 import { useT, usePrefs, type MessageId } from "../../i18n/index.tsx";
@@ -570,6 +570,9 @@ export function AssignPage() {
   const [chosen, setChosen] = useState<string | "blank" | null>(() => search.get("template"));
   const [query, setQuery] = useState("");
   const matches = useTemplateFilter(query);
+  // Coming from the patient's Office or Home section: that place is already chosen (it can still be changed).
+  const asked = search.get("place");
+  const place = asked === "clinic" || asked === "home" ? asked : null;
   useTitle(t("assign.title"));
   if (patient.isPending || templates.isPending) return <MazeLoader label={t("common.loading")} />;
   if (patient.isError) return <LoadError error={patient.error} retry={() => void patient.refetch()} />;
@@ -607,24 +610,27 @@ export function AssignPage() {
           </ul>
         </Card>
       ) : (
-        <AssignReview patientId={p.id} patientName={p.given_name} side={p.work_side} level={p.difficulty_level} opkOff={p.opk_speed_hz === null} templateId={chosen === "blank" ? null : chosen} onBack={() => setChosen(null)} />
+        <AssignReview patientId={p.id} patientName={p.given_name} side={p.work_side} level={p.difficulty_level} opkOff={p.opk_speed_hz === null} templateId={chosen === "blank" ? null : chosen} place={place} onBack={() => setChosen(null)} />
       )}
     </div>
   );
 }
 
-function AssignReview({ patientId, patientName, side, level, opkOff, templateId, onBack }: { patientId: string; patientName: string; side: "left" | "right" | null; level: number | null; opkOff: boolean; templateId: string | null; onBack: () => void }) {
+function AssignReview({ patientId, patientName, side, level, opkOff, templateId, place, onBack }: { place: "clinic" | "home" | null; patientId: string; patientName: string; side: "left" | "right" | null; level: number | null; opkOff: boolean; templateId: string | null; onBack: () => void }) {
   const tpl = useTemplate(templateId);
   const t = useT();
   if (templateId && tpl.isPending) return <MazeLoader label={t("common.loading")} />;
   if (templateId && tpl.isError) return <LoadError error={tpl.error} retry={() => void tpl.refetch()} />;
-  return <AssignForm key={templateId ?? "blank"} patientId={patientId} patientName={patientName} side={side} level={level} opkOff={opkOff} template={tpl.data ?? null} onBack={onBack} />;
+  return <AssignForm key={templateId ?? "blank"} patientId={patientId} patientName={patientName} side={side} level={level} opkOff={opkOff} template={tpl.data ?? null} place={place} onBack={onBack} />;
 }
 
 /** The patient's difficulty level (Resilience) is where the games of their protocol start; each step stays editable. */
 export const withPatientLevel = (steps: StepInput[], level: number | null): StepInput[] => (level === null ? steps : steps.map((s) => (isGameStep(s) ? { ...s, difficulty_start: level } : s)));
 
-function AssignForm({ patientId, patientName, side, level, opkOff, template, onBack }: { patientId: string; patientName: string; side: "left" | "right" | null; level: number | null; opkOff: boolean; template: TemplateDetail | null; onBack: () => void }) {
+/** From this many protocols running in one place on, assigning another shows a reminder (no limit, ADR 0065). */
+const MANY = 2;
+
+function AssignForm({ patientId, patientName, side, level, opkOff, template, place, onBack }: { place: "clinic" | "home" | null; patientId: string; patientName: string; side: "left" | "right" | null; level: number | null; opkOff: boolean; template: TemplateDetail | null; onBack: () => void }) {
   const offline = useNeedsConnection();
   const t = useT();
   const intl = useIntl();
@@ -635,8 +641,13 @@ function AssignForm({ patientId, patientName, side, level, opkOff, template, onB
     description: template?.description ?? "",
     weeks: template?.weeks ?? 6,
     sessions_per_week: template?.sessions_per_week ?? 2,
-    setting: template?.setting ?? "clinic",
+    setting: place ?? template?.setting ?? "clinic",
   });
+  const running = useRunningAssignments(patientId).data ?? [];
+  const crowded = (["clinic", "home"] as const)
+    .filter((p) => plan.setting === p || plan.setting === "mixed")
+    .map((p) => ({ place: p, n: running.filter((a) => a.setting === p || a.setting === "mixed").length }))
+    .filter((x) => x.n >= MANY);
   const [start, setStart] = useState(() => new Date().toLocaleDateString("en-CA"));
   const [steps, setSteps] = useState<StepInput[]>(template ? withPatientLevel(stripIds(template.steps), level) : []);
   const [error, setError] = useState<string | null>(null);
@@ -646,7 +657,7 @@ function AssignForm({ patientId, patientName, side, level, opkOff, template, onB
     if (!plan.name.trim() || steps.length === 0 || stepProblems(steps).length || !/^\d{4}-\d{2}-\d{2}$/.test(start)) return setError(t("errors.fieldsInvalid"));
     setError(null);
     try {
-      const a = await assign.mutateAsync({ template_id: template?.id ?? null, ...plan, description: plan.description.trim() || null, start_date: start, steps });
+      const { assignment: a } = await assign.mutateAsync({ template_id: template?.id ?? null, ...plan, description: plan.description.trim() || null, start_date: start, steps });
       const first = a.sessions[0]?.planned_date;
       navigate(`/patients/${patientId}`, {
         state: { flashText: t("assign.done", { date: first ? intl.formatDate(calendarDate(first), { weekday: "long", day: "numeric", month: "long" }) : "" }) },
@@ -671,6 +682,9 @@ function AssignForm({ patientId, patientName, side, level, opkOff, template, onB
           <TextField label={t("assign.start")} type="date" value={start} onChange={(e) => setStart(e.target.value)} />
           <PlanFields plan={plan} onChange={setPlan} />
           <HomeAccountNotice patientId={patientId} setting={plan.setting} />
+          {crowded.map((x) => (
+            <Alert key={x.place} tone="warning">{t("assign.many", { name: patientName, n: x.n, place: x.place })}</Alert>
+          ))}
         </div>
       </Card>
       <Card as="section" labelledBy="a-steps">
@@ -705,24 +719,4 @@ export function useFlash(): string | null {
     navigate(location.pathname + location.search, { replace: true, state: null });
   }, [location.state, location.pathname, location.search, navigate, t]);
   return flash;
-}
-
-export function NoProtocolCard({ patientId }: { patientId: string }) {
-  const t = useT();
-  return (
-    <Card as="section">
-      <EmptyState
-        icon={<RouteIcon size={28} aria-hidden="true" />}
-        title={t("patient.protocol.title")}
-        action={
-          <Link to={`/patients/${patientId}/assign`} className="emb-btn emb-btn--primary">
-            <Plus size={18} aria-hidden="true" />
-            <span>{t("protocol.assign")}</span>
-          </Link>
-        }
-      >
-        {t("patient.protocol.body")}
-      </EmptyState>
-    </Card>
-  );
 }

@@ -126,7 +126,7 @@ export function SessionPage() {
   }
   if (launch.isError) {
     const code = launch.error instanceof ApiError ? launch.error.code : "unknown";
-    const known = ["consent_required", "session_closed", "protocol_not_active", "not_found", "forbidden", "therapists_only", "clinic_paused"];
+    const known = ["consent_required", "session_closed", "protocol_not_active", "not_found", "forbidden", "therapists_only", "home_only", "clinic_paused"];
     return (
       <Shell>
         <Card>

@@ -21,7 +21,7 @@ import type {
 import { withUser, type Env } from "../../context.ts";
 import type { TicketSigner } from "../../tickets.ts";
 import { loadPatient, UUID } from "../patients/routes.ts";
-import { listTemplates, loadAssignment, todayItems } from "../protocols/routes.ts";
+import { listTemplates, loadAssignments, todayItems } from "../protocols/routes.ts";
 import { loadRegionCatalog } from "../../regions.ts";
 import { allowedParamsFor, buildParams, loadLaunchRows, opkLaunchStep, opkLeftOut, OFFLINE_TICKET_TTL_S } from "../sessions/routes.ts";
 import { pick } from "../videos/routes.ts";
@@ -81,8 +81,7 @@ export function offlineRoutes(pool: pg.Pool, tickets: TicketSigner) {
       for (const id of ids) {
         const detail = await loadPatient(db, id);
         if (detail) patients[id] = detail;
-        const a = await loadAssignment(db, id);
-        if (a) assignments.push(a);
+        assignments.push(...(await loadAssignments(db, id)));
       }
 
       // Upcoming sessions: the next PACKAGE_MIN_SESSIONS of each active assignment, and all within PACKAGE_DAYS.

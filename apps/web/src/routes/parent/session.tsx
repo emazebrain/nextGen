@@ -1,7 +1,8 @@
 /**
  * One coming session in the parent portal: when it is, what it includes, and — for the home session that is next
  * in line — a Start button. A guardian only ever starts their own child's home sessions, in order; the server
- * enforces both. Clinic sessions and later sessions are shown so the family knows what is coming, without Start.
+ * enforces both. Later sessions are shown so the family knows what is coming, without Start. The clinic's own
+ * sessions are not in the list (ADR 0065); a server from before that still sends them, so they are shown as such.
  */
 import { useState } from "react";
 import { useNavigate } from "react-router";

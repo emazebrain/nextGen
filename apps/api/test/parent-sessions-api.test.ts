@@ -65,13 +65,14 @@ describe.skipIf(!ADMIN_URL)("parent portal: session contents and starting in ord
     const res = await miri.api(`/v1/parent/children/${dana}/sessions`);
     expect(res.status).toBe(200);
     const up = res.body.upcoming as { id: string; seq: number; location: string; startable: boolean; skippable: boolean; next_in_line: boolean; days_late: number; items: unknown[] }[];
-    expect(up.map((s) => s.seq)).toEqual([1, 2, 3, 4]);
-    expect(up.map((s) => s.location)).toEqual(["home", "home", "clinic", "home"]);
+    // The one held at the clinic is not in the family's list (ADR 0065).
+    expect(up.map((s) => s.seq)).toEqual([1, 2, 4]);
+    expect(up.map((s) => s.location)).toEqual(["home", "home", "home"]);
     // Only the first open home session can be started. It was not played on time: the list says by how many days.
-    expect(up.map((s) => s.startable)).toEqual([true, false, false, false]);
-    expect(up.map((s) => s.skippable)).toEqual([true, false, false, false]);
-    expect(up.map((s) => s.next_in_line)).toEqual([true, false, false, false]);
-    expect(up.map((s) => s.days_late)).toEqual([5, 1, 0, 0]);
+    expect(up.map((s) => s.startable)).toEqual([true, false, false]);
+    expect(up.map((s) => s.skippable)).toEqual([true, false, false]);
+    expect(up.map((s) => s.next_in_line)).toEqual([true, false, false]);
+    expect(up.map((s) => s.days_late)).toEqual([5, 1, 0]);
     for (const s of up) expect(s.items).toEqual([{ kind: "game", game_id: "catch-me-if-you-can" }, { kind: "game", game_id: "catch-me-if-you-can" }]);
     // Names only: no settings, levels or results travel with the list.
     expect(JSON.stringify(res.body)).not.toMatch(/difficulty|game_params|hemisphere/);
@@ -121,7 +122,7 @@ describe.skipIf(!ADMIN_URL)("parent portal: session contents and starting in ord
     expect(raw.rows.map((r) => r.outcome)).toEqual(["accepted", "accepted", "rejected"]);
 
     const up = (await miri.api(`/v1/parent/children/${dana}/sessions`)).body.upcoming as { seq: number; startable: boolean }[];
-    expect(up.map((s) => [s.seq, s.startable])).toEqual([[2, true], [3, false], [4, false]]);
+    expect(up.map((s) => [s.seq, s.startable])).toEqual([[2, true], [4, false]]);
   });
 
   it("the staff calendar carries what is in each session, so a therapist can see and start it from there", async () => {
@@ -147,7 +148,7 @@ describe.skipIf(!ADMIN_URL)("parent portal: session contents and starting in ord
 
     // The next home session is in five days: it is next in line, but neither opens nor can be skipped before its day.
     const up = (await miri.api(`/v1/parent/children/${dana}/sessions`)).body.upcoming as { seq: number; next_in_line: boolean; startable: boolean; skippable: boolean; days_late: number }[];
-    expect(up.map((s) => [s.seq, s.next_in_line, s.startable, s.skippable, s.days_late])).toEqual([[3, false, false, false, 0], [4, true, false, false, 0]]);
+    expect(up.map((s) => [s.seq, s.next_in_line, s.startable, s.skippable, s.days_late])).toEqual([[4, true, false, false, 0]]);
     expect((await miri.api(`/v1/parent/children/${dana}/sessions/${s4}/launch`, { method: "POST" })).body.error).toBe("not_yet_due");
     expect((await skip(miri, s4)).body.error).toBe("not_overdue");
 
@@ -168,7 +169,7 @@ describe.skipIf(!ADMIN_URL)("parent portal: session contents and starting in ord
     expect((await env.db.query(`SELECT status FROM app.planned_session WHERE id = $1`, [s4])).rows[0].status).toBe("done");
   });
 
-  it("a clinic-only protocol cannot be started at home until the therapist sets it to home or both", async () => {
+  it("a clinic-only protocol cannot be started at home until the therapist moves it home", async () => {
     const start = new Date().toISOString().slice(0, 10);
     const res = await yael.api(`/v1/patients/${eli}/assignment`, {
       method: "POST",
@@ -177,16 +178,16 @@ describe.skipIf(!ADMIN_URL)("parent portal: session contents and starting in ord
     expect(res.status, JSON.stringify(res.body)).toBe(201);
     const a = res.body.assignment as { id: string; sessions: { id: string }[] };
     const list = async () => (await other.api(`/v1/parent/children/${eli}/sessions`)).body.upcoming as { location: string; setting: string; startable: boolean }[];
-    expect((await list()).map((s) => s.startable)).toEqual([false, false]);
+    expect(await list()).toEqual([]);
     expect((await other.api(`/v1/parent/children/${eli}/sessions/${a.sessions[0]!.id}/launch`, { method: "POST" })).status).toBe(403);
 
     // A guardian cannot change it; the therapist can.
     expect((await other.api(`/v1/assignments/${a.id}`, { method: "PATCH", body: { setting: "home" } })).status).toBe(403);
     expect((await yael.api(`/v1/assignments/${a.id}`, { method: "PATCH", body: { setting: "nowhere" } })).status).toBe(400);
-    const mixed = await yael.api(`/v1/assignments/${a.id}`, { method: "PATCH", body: { setting: "mixed" } });
-    expect(mixed.status).toBe(200);
-    expect(mixed.body.assignment.setting).toBe("mixed");
-    // "Both": the sessions stay on the clinic's list, and the next one can also be started at home.
+    // One shared list for both places is not made any more; one from before still works as it did (ADR 0065).
+    expect((await yael.api(`/v1/assignments/${a.id}`, { method: "PATCH", body: { setting: "mixed" } })).status).toBe(400);
+    await env.db.query(`UPDATE app.protocol_assignment SET setting = 'mixed' WHERE id = $1`, [a.id]);
+    // The sessions stay on the clinic's list, and the next one can also be started at home.
     expect((await list()).map((s) => [s.location, s.startable])).toEqual([["clinic", true], ["clinic", false]]);
     expect((await other.api(`/v1/parent/children/${eli}/sessions/${a.sessions[1]!.id}/launch`, { method: "POST" })).body.error).toBe("not_next_session");
     expect((await other.api(`/v1/parent/children/${eli}/sessions/${a.sessions[0]!.id}/launch`, { method: "POST" })).status).toBe(200);
@@ -221,7 +222,6 @@ describe.skipIf(!ADMIN_URL)("parent portal: session contents and starting in ord
     const saved = await yael.api(`/v1/patients/${noam}`, { method: "PATCH", body: { music_enabled: true, work_side: "right" } });
     expect(saved.status).toBe(200);
     expect(saved.body.patient.music_enabled).toBe(true);
-    expect((await yael.api(`/v1/planned-sessions/${sid}/launch`, { method: "POST", body: {} })).body.launch.music).toBe(true);
     const launch = (await miri.api(`/v1/parent/children/${noam}/sessions/${sid}/launch`, { method: "POST" })).body.launch;
     expect(launch.music).toBe(true);
     const [v, g] = launch.steps;

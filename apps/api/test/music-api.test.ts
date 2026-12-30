@@ -129,10 +129,13 @@ describe.skipIf(!ADMIN_URL)("session music API", () => {
     };
     const a = await yael.api(`/v1/patients/${dana}/assignment`, {
       method: "POST",
-      body: { template_id: null, name: "Home", description: null, weeks: 1, sessions_per_week: 2, setting: "home", start_date: new Date().toISOString().slice(0, 10), steps: [step] },
+      body: { template_id: null, name: "Home and clinic", description: null, weeks: 1, sessions_per_week: 2, setting: "mixed", start_date: new Date().toISOString().slice(0, 10), steps: [step] },
     });
     expect(a.status, JSON.stringify(a.body)).toBe(201);
-    const sid = a.body.assignment.sessions[0].id as string;
+    // One protocol for the clinic (staff start its sessions) and one for home (the guardian does): ADR 0065.
+    const [clinicPlan, homePlan] = a.body.assignments as { sessions: { id: string }[] }[];
+    const sid = clinicPlan!.sessions[0]!.id;
+    const homeSid = homePlan!.sessions[0]!.id;
 
     // Music off: nothing about music travels with the session.
     expect((await yael.api(`/v1/planned-sessions/${sid}/launch`, { method: "POST", body: {} })).body.launch.music_tracks).toBeUndefined();
@@ -157,7 +160,7 @@ describe.skipIf(!ADMIN_URL)("session music API", () => {
     expect(staff.music_tracks[0].url).toMatch(/^\/v1\/music\/[0-9a-f-]+\/file$/);
 
     // At home the guardian gets the same tracks, through the parent portal's own address, and can play them.
-    const home = (await miri.api(`/v1/parent/children/${dana}/sessions/${sid}/launch`, { method: "POST" })).body.launch;
+    const home = (await miri.api(`/v1/parent/children/${dana}/sessions/${homeSid}/launch`, { method: "POST" })).body.launch;
     expect(home.music).toBe(true);
     expect(home.side).toBe("right");
     expect(home.music_tracks.map((t: { title: string }) => t.title)).toEqual(["Yael sea"]);

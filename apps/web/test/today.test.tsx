@@ -129,6 +129,20 @@ describe("Today", () => {
     expect(rows[1]).not.toHaveClass("nextup__item--late");
   });
 
+  it("lists every office protocol due for a patient, by name, so the therapist can choose (ADR 0065)", async () => {
+    const day = new Date().toLocaleDateString("en-CA");
+    const item = (id: string, protocol: string) => ({
+      planned_session_id: id, planned_date: day, planned_time: null, seq: 1, week: 1, total: 12, games: [], items: [],
+      patient: { id: "p1", given_name: "Dana", family_name: "Katz", date_of_birth: "2018-03-01", alert: null, can_play: true, therapists: [] },
+      assignment: { id: `a-${id}`, name: protocol, weeks: 6 },
+    });
+    mockApi({ today: { items: [item("s1", "Attention"), item("s2", "Balance")], appointments: [], review_count: 0 } });
+    show();
+    const next = within(await screen.findByRole("region", { name: "Next up" }));
+    expect((await next.findByRole("link", { name: /Dana Katz.*: .?Balance/ })).getAttribute("href")).toBe("/session/s2");
+    expect(next.getByText("Attention")).toBeInTheDocument();
+  });
+
   it("shows a manager the therapists who are not using the system, under Needs attention", async () => {
     sessionStorage.clear();
     mockApi({ role: "clinic_manager", therapists: TEAM });

@@ -1,5 +1,5 @@
 /**
- * One child in the parent portal (§5.10): every coming session with the game-based activities and videos in it,
+ * One child in the parent portal (§5.10): every coming home session with the game-based activities and videos in it,
  * the next home session ready to start, the appointments the clinic set, and what was done lately. A guardian
  * reaches only their own children; anything else shows "not found".
  */
@@ -60,7 +60,10 @@ export function ParentChildPage() {
         {sessions.isError && <p className="app-muted" role="alert">{t("parent.sessionsFailed")}</p>}
         {sessions.data?.paused && <Alert tone="info">{t("parent.paused")}</Alert>}
         {sessions.isSuccess && upcoming.length === 0 && <p className="app-muted">{t("parent.noProgram")}</p>}
-        {upcoming.length > 0 && <ParentSessionPager childId={id} sessions={upcoming} />}
+        {/* One set of arrows per home protocol, each opening on its own next session. */}
+        {[...new Set(upcoming.map((s) => s.assignment_id))].map((aid) => (
+          <ParentSessionPager key={aid} childId={id} sessions={upcoming.filter((s) => s.assignment_id === aid)} />
+        ))}
       </Card>
 
       {appts.length > 0 && (

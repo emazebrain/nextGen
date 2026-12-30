@@ -31,7 +31,7 @@ import { calendarDate } from "../../lib/format.ts";
 import { useTitle } from "../../lib/title.ts";
 import { fullName, LoadError, StatusChip, useAge, TherapistOf } from "../shared.tsx";
 import { issuesToErrors } from "./form.tsx";
-import { ProtocolCard } from "./protocol-card.tsx";
+import { ProtocolCards } from "./protocol-card.tsx";
 
 type Ctx = { patient: PatientDetail };
 export const usePatientCtx = () => useOutletContext<Ctx>();
@@ -254,7 +254,7 @@ export function PatientOverview() {
         </dl>
       </Card>
       <div className="pstack">
-        <ProtocolCard patientId={p.id} archived={p.archived} canPlay={p.can_play} />
+        <ProtocolCards patientId={p.id} archived={p.archived} canPlay={p.can_play} />
         <Card as="section" labelledBy="p-team">
           <h2 id="p-team" className="app-cardtitle">
             {t("patient.careTeam")}

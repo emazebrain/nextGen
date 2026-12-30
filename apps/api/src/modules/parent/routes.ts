@@ -243,6 +243,8 @@ export function parentRoutes(servicePool: pg.Pool, tickets?: TicketSigner) {
           WHERE ps.patient_id = $1
             AND ps.status IN ('planned', 'in_progress')
             AND a.status = 'active'
+            -- Only what can be done at home; the clinic's own sessions are not the family's list (ADR 0065).
+            AND (ps.location = 'home' OR a.setting = 'mixed')
           ORDER BY ps.planned_date, ps.planned_time NULLS LAST, ps.seq
           LIMIT 200`,
         [childId],

@@ -154,7 +154,9 @@ describe.skipIf(!ADMIN_URL)("protocols API", () => {
     await env.db.query(`UPDATE app.planned_session SET started_at = now() - interval '2 days' WHERE id = $1`, [open.planned_session_id]);
     expect((await yael(`/v1/today?clinic=${ids.clinic}`)).body.items.map((i: { planned_session_id: string }) => i.planned_session_id)).toEqual([open.planned_session_id]);
     await env.db.query(`UPDATE app.planned_session SET status = 'planned', started_at = NULL WHERE id = $1`, [open.planned_session_id]);
-    expect((await yael(`/v1/patients/${ids.patient}/assignment`, { method: "POST", body: { template_id: null, name: "x", weeks: 1, sessions_per_week: 1, setting: "clinic", start_date: start, steps: [step()] } })).status).toBe(409);
+    // The same template cannot run twice in one place (other protocols can: home-office-api.test.ts).
+    const twice = await yael(`/v1/patients/${ids.patient}/assignment`, { method: "POST", body: { template_id: templateId, name: "x", weeks: 1, sessions_per_week: 1, setting: "clinic", start_date: start, steps: [step()] } });
+    expect([twice.status, twice.body.error]).toEqual([409, "already_assigned"]);
   });
 
   it("editing the template later bumps its version but leaves the patient's copy alone", async () => {

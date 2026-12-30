@@ -4589,6 +4589,24 @@ a.gamecard:hover {
   overflow-wrap: anywhere;
 }
 /* Staff: where a running protocol's sessions happen. */
+.program {
+  margin-block-start: var(--space-4);
+}
+.program + .program {
+  border-block-start: 1px solid var(--border-decorative);
+  padding-block-start: var(--space-4);
+}
+.program__name {
+  margin: 0;
+  font-size: var(--text-16);
+}
+.protocol-none {
+  margin-block: var(--space-3) 0;
+}
+.nextup__protocol {
+  margin: 0;
+  font-weight: 600;
+}
 .protocol-where {
   display: grid;
   gap: var(--space-1);
