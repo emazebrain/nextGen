@@ -36,9 +36,13 @@ test("Noam runs a session: hand-off, two games, therapist controls, saved result
   await expect(game.locator(".hud-timer")).toHaveClass(/t-digital/);
   await expect(game.locator(".hud-timer")).toHaveClass(/side-right/);
   await shot(page, "51-session-game1");
-  await page.getByRole("button", { name: "Therapist controls" }).focus();
-  await page.keyboard.press("Enter");
+  // The game may take keyboard focus back while it settles: open the controls until the dialog is really there.
   const controls = page.getByRole("dialog", { name: "Therapist controls" });
+  await expect(async () => {
+    await page.getByRole("button", { name: "Therapist controls" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(controls).toBeVisible({ timeout: 1500 });
+  }).toPass({ timeout: 15_000 });
   await controls.getByLabel("PIN").fill("0000");
   await controls.getByRole("button", { name: "Unlock" }).click();
   await expect(controls.getByText("That's not the PIN. 4 tries left.")).toBeVisible();
