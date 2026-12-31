@@ -245,6 +245,7 @@
   "patientForm.opkHz": "{hz} הרץ",
   "patientForm.opkOffHint": "שלבי OPK לא יוצגו במפגשים של המטופל/ת.",
   "patientForm.opkSpeedHint": "{hz, plural, one {אובייקט אחד חולף} other {# אובייקטים חולפים}} במרכז המסך בכל שנייה.",
+  "patientForm.opkSpeedHintHalf": "אובייקט אחד חולף במרכז המסך בכל שתי שניות.",
   "patientForm.opkConfirm": "אני מאשר/ת {hz} הרץ עבור המטופל/ת",
   "patientForm.opkConfirmHint": "מהירות מעל 3 הרץ דורשת אישור. שמכם והתאריך נרשמים.",
   "patientForm.opkConfirmNeeded": "אשרו את המהירות, או בחרו 3 הרץ או פחות.",

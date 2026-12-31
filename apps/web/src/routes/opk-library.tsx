@@ -7,7 +7,7 @@ import { useId, useState } from "react";
 import { Link } from "react-router";
 import { useIntl } from "react-intl";
 import { ArrowLeft, Pause, Play } from "lucide-react";
-import { defaultObjectFor, OPK_REGIONS, opkSettingFor, type OpkObject } from "@emb/opk";
+import { defaultObjectFor, OPK_REGIONS, OPK_SPEEDS, opkSettingFor, speedNeedsConfirmation, type OpkObject } from "@emb/opk";
 import { Button, Card, CheckboxField, MazeLoader, PageHeader, Segmented, SelectField } from "@emb/ui";
 import { usePrefs, useT } from "../i18n/index.tsx";
 import { useTitle } from "../lib/title.ts";
@@ -17,7 +17,7 @@ import { OpkThumb, sceneFor, useOpkObjectName } from "./protocols/OpkStepEditor.
 
 type Side = "left" | "right";
 /** A preview never goes above the speed that needs no confirmation. */
-const PREVIEW_SPEEDS = [1, 2, 3];
+const PREVIEW_SPEEDS = OPK_SPEEDS.filter((hz) => !speedNeedsConfirmation(hz));
 
 export function OpkLibraryPage() {
   const t = useT();

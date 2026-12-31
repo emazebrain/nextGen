@@ -7,7 +7,7 @@ import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { ArrowLeft } from "lucide-react";
 import { useIntl } from "react-intl";
-import { OPK_SPEED, speedNeedsConfirmation } from "@emb/opk";
+import { OPK_SPEEDS, speedNeedsConfirmation } from "@emb/opk";
 import { createPatient, isAdult, LOCALES, SEXES, HANDEDNESS, type CreatePatient, type Locale } from "@emb/contracts";
 import { TONE_AGE_GROUPS } from "@emb/tones";
 import { Alert, Button, Card, CheckboxField, MazeLoader, PageHeader, SelectField, TextAreaField, TextField } from "@emb/ui";
@@ -127,6 +127,9 @@ function PatientFormPage({ existing }: { existing?: PatientDetail }) {
 
   // A speed above 3 Hz is confirmed by the person who sets it; the same speed saved again keeps its confirmation.
   const opkHz = draft.opk_speed ? Number(draft.opk_speed) : null;
+  // A speed set before the range became 0.5–4 Hz (ADR 0071) stays in this patient's list, so saving does not change it.
+  const opkStored = existing?.opk_speed_hz ?? null;
+  const opkSpeeds = opkStored === null || OPK_SPEEDS.includes(opkStored) ? OPK_SPEEDS : [...OPK_SPEEDS, opkStored];
   const opkNeedsConfirm = speedNeedsConfirmation(opkHz) && opkHz !== (existing?.opk_speed_hz ?? null);
 
   const submit = async (e: FormEvent, allowDuplicate = false) => {
@@ -322,13 +325,13 @@ function PatientFormPage({ existing }: { existing?: PatientDetail }) {
                   aria-describedby="pf-opk-hint"
                 >
                   <option value="">{t("patientForm.opkOff")}</option>
-                  {Array.from({ length: OPK_SPEED.max - OPK_SPEED.min + 1 }, (_, i) => OPK_SPEED.min + i).map((hz) => (
+                  {opkSpeeds.map((hz) => (
                     <option key={hz} value={String(hz)}>
                       {t("patientForm.opkHz", { hz })}
                     </option>
                   ))}
                 </SelectField>
-                <p id="pf-opk-hint" className="emb-field__hint">{t(opkHz === null ? "patientForm.opkOffHint" : "patientForm.opkSpeedHint", { hz: opkHz ?? 0 })}</p>
+                <p id="pf-opk-hint" className="emb-field__hint">{t(opkHz === null ? "patientForm.opkOffHint" : opkHz === 0.5 ? "patientForm.opkSpeedHintHalf" : "patientForm.opkSpeedHint", { hz: opkHz ?? 0 })}</p>
                 {opkNeedsConfirm && (
                   <Alert tone="warning">
                     <CheckboxField

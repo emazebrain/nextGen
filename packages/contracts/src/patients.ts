@@ -53,8 +53,9 @@ const adultFields = {
 
 /** OPK and Resilience settings on the patient (OPK design 2026-12-15; ADR 0044). */
 const opkFields = {
-  /** OPK speed in Hz (objects crossing the centre each second). null = OPK is off for this patient. */
-  opk_speed_hz: z.number().int().min(1).max(10).nullable().optional(),
+  /** OPK speed in Hz (objects crossing the centre each second). null = OPK is off for this patient.
+   * New speeds go up to 4 (ADR 0071); the API takes a faster one only when it is the speed the patient already has. */
+  opk_speed_hz: z.number().multipleOf(0.5).min(0.5).max(10).nullable().optional(),
   /** Sent as true when the speed is above 3 Hz: the person saving confirms they chose it knowingly. */
   opk_speed_confirmed: z.boolean().optional(),
   /** A fixation object in the centre of the screen while an OPK plays. */

@@ -245,6 +245,7 @@
   "patientForm.opkHz": "{hz} Hz",
   "patientForm.opkOffHint": "OPK steps are left out of this patient's sessions.",
   "patientForm.opkSpeedHint": "{hz, plural, one {One object passes} other {# objects pass}} the centre of the screen each second.",
+  "patientForm.opkSpeedHintHalf": "One object passes the centre of the screen every two seconds.",
   "patientForm.opkConfirm": "I confirm {hz} Hz for this patient",
   "patientForm.opkConfirmHint": "A speed above 3 Hz needs a confirmation. Your name and the date are recorded.",
   "patientForm.opkConfirmNeeded": "Confirm the speed, or choose 3 Hz or less.",

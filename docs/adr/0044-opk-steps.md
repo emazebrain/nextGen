@@ -8,7 +8,7 @@ The product owner asked for OPK activities: full-screen moving patterns or objec
 video, for each of the twelve brain regions on each side, with an OPK library and a way for everyone who builds
 protocols to add them. They supplied a table of 24 rows (background colour and type, how many objects fit across the
 screen, direction) and decided, in the design of 2026-12-15 and its revision of 2026-12-22: the protocol builder
-chooses one object type per step from thumbnails that follow the side; the speed (1–10 Hz, or off) and a fixation
+chooses one object type per step from thumbnails that follow the side; the speed (1–10 Hz, or off; since ADR 0071 0.5–4 Hz in half steps) and a fixation
 object are settings of the patient; a speed above 3 Hz needs a recorded confirmation; a patient "difficulty level"
 (Resilience) is where the games of their protocols start; the seconds shown in clinic sessions are billed like video
 watch time.

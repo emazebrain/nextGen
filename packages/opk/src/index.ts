@@ -168,11 +168,19 @@ export function defaultObjectFor(path: string): OpkObject | null {
 
 /** Seconds an OPK step may run. */
 export const OPK_DURATION = { min: 15, max: 180, default: 60 } as const;
-/** The patient's OPK speed in Hz: objects crossing the centre of the screen each second. Above `confirmAbove` the therapist confirms. */
-export const OPK_SPEED = { min: 1, max: 10, confirmAbove: 3 } as const;
+/**
+ * The patient's OPK speed in Hz: objects crossing the centre of the screen each second. Above `confirmAbove` the
+ * therapist confirms. Speeds up to `storedMax` were offered before ADR 0071: one set then still plays until changed.
+ */
+export const OPK_SPEED = { min: 0.5, max: 4, step: 0.5, confirmAbove: 3, storedMax: 10 } as const;
+/** The speeds a therapist can choose: 0.5, 1, 1.5 … 4 Hz. */
+export const OPK_SPEEDS: readonly number[] = Array.from({ length: (OPK_SPEED.max - OPK_SPEED.min) / OPK_SPEED.step + 1 }, (_, i) => OPK_SPEED.min + i * OPK_SPEED.step);
 
 export const speedNeedsConfirmation = (hz: number | null | undefined): boolean => typeof hz === "number" && hz > OPK_SPEED.confirmAbove;
-export const validSpeed = (hz: unknown): hz is number => typeof hz === "number" && Number.isInteger(hz) && hz >= OPK_SPEED.min && hz <= OPK_SPEED.max;
+/** Can this speed be chosen now? */
+export const speedOffered = (hz: number): boolean => OPK_SPEEDS.includes(hz);
+/** Can this stored speed be played? Includes the faster speeds set before ADR 0071. */
+export const validSpeed = (hz: unknown): hz is number => typeof hz === "number" && Number.isInteger(hz / OPK_SPEED.step) && hz >= OPK_SPEED.min && hz <= OPK_SPEED.storedMax;
 
 /** The background of a step: the row's only type, or the step's choice when the row allows both (textured when unset). */
 export function bgTypeFor(setting: OpkSetting, chosen: string | null | undefined): BgType {

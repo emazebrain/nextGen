@@ -16,7 +16,7 @@
 import { syntheticGuardian, syntheticPatients } from "@emb/db/synthetic";
 import { decide, type Rule } from "@emb/progression";
 import { ageBand, isAdult, isGameStep, isOpkStep, isVideoStep, regionCatalog, resolveRegion, scheduleDates, seededIndex, type LaunchOpkStep, type OpkViewInput } from "@emb/contracts";
-import { bgTypeFor, defaultObjectFor, opkSettingFor, speedNeedsConfirmation } from "@emb/opk";
+import { bgTypeFor, defaultObjectFor, opkSettingFor, speedNeedsConfirmation, speedOffered } from "@emb/opk";
 import { demoRegions } from "./regions.ts";
 import { timerPositionFor, timerShown } from "@emb/session-rules";
 import type {
@@ -926,6 +926,7 @@ async function handle(path: string, method: string, q: URLSearchParams, body: Re
         if ("opk_speed_hz" in body) {
           const hz = (body.opk_speed_hz as number | null) ?? null;
           if (hz !== (p.opk_speed_hz ?? null)) {
+            if (hz !== null && !speedOffered(hz)) return json({ error: "opk_speed_too_fast" }, 422);
             if (speedNeedsConfirmation(hz) && body.opk_speed_confirmed !== true) return json({ error: "opk_speed_unconfirmed" }, 422);
             p.opk_speed_hz = hz;
             p.opk_speed_confirmed_by_name = speedNeedsConfirmation(hz) ? db.auth.name : null;

@@ -80,19 +80,27 @@ describe.skipIf(!ADMIN_URL)("OPK API", () => {
     const get = async () => (await yael(`/v1/patients/${patient}`)).body.patient;
     expect(await get()).toMatchObject({ opk_speed_hz: null, opk_fixation: false, difficulty_level: null, opk_speed_confirmed_at: null });
     expect((await yael(`/v1/patients/${patient}`, { method: "PATCH", body: { opk_speed_hz: 11 } })).status).toBe(400);
-    expect((await yael(`/v1/patients/${patient}`, { method: "PATCH", body: { opk_speed_hz: 6 } })).body).toEqual({ error: "opk_speed_unconfirmed" });
+    expect((await yael(`/v1/patients/${patient}`, { method: "PATCH", body: { opk_speed_hz: 3.5 } })).body).toEqual({ error: "opk_speed_unconfirmed" });
+    // Half steps only, and nothing new above 4 Hz, confirmed or not (ADR 0071).
+    for (const hz of [0, 0.25, 2.3]) expect((await yael(`/v1/patients/${patient}`, { method: "PATCH", body: { opk_speed_hz: hz } })).status).toBe(400);
+    for (const hz of [4.5, 6]) expect((await yael(`/v1/patients/${patient}`, { method: "PATCH", body: { opk_speed_hz: hz, opk_speed_confirmed: true } })).body).toEqual({ error: "opk_speed_too_fast" });
     expect((await get()).opk_speed_hz).toBeNull();
-    const fast = (await yael(`/v1/patients/${patient}`, { method: "PATCH", body: { opk_speed_hz: 6, opk_speed_confirmed: true, opk_fixation: true, difficulty_level: 4 } })).body.patient;
-    expect(fast).toMatchObject({ opk_speed_hz: 6, opk_fixation: true, difficulty_level: 4, opk_speed_confirmed_by_name: "Yael Bar" });
+    const fast = (await yael(`/v1/patients/${patient}`, { method: "PATCH", body: { opk_speed_hz: 3.5, opk_speed_confirmed: true, opk_fixation: true, difficulty_level: 4 } })).body.patient;
+    expect(fast).toMatchObject({ opk_speed_hz: 3.5, opk_fixation: true, difficulty_level: 4, opk_speed_confirmed_by_name: "Yael Bar" });
     expect(fast.opk_speed_confirmed_at).toBeTruthy();
     // Saving the form again with the same speed asks for nothing and keeps the confirmation.
-    const again = (await yael(`/v1/patients/${patient}`, { method: "PATCH", body: { opk_speed_hz: 6, given_name: "Noa" } })).body.patient;
+    const again = (await yael(`/v1/patients/${patient}`, { method: "PATCH", body: { opk_speed_hz: 3.5, given_name: "Noa" } })).body.patient;
     expect(again.opk_speed_confirmed_at).toBe(fast.opk_speed_confirmed_at);
     // A speed of 3 Hz or less carries no confirmation; Off clears the speed.
-    expect((await yael(`/v1/patients/${patient}`, { method: "PATCH", body: { opk_speed_hz: 2 } })).body.patient).toMatchObject({ opk_speed_hz: 2, opk_speed_confirmed_at: null, opk_speed_confirmed_by_name: null });
+    expect((await yael(`/v1/patients/${patient}`, { method: "PATCH", body: { opk_speed_hz: 0.5 } })).body.patient).toMatchObject({ opk_speed_hz: 0.5, opk_speed_confirmed_at: null, opk_speed_confirmed_by_name: null });
     expect((await yael(`/v1/patients/${patient}`, { method: "PATCH", body: { opk_speed_hz: null } })).body.patient.opk_speed_hz).toBeNull();
+    // A faster speed from before ADR 0071 is kept when the form is saved again, and cannot be chosen once left.
+    await env.db.query(`UPDATE app.patient SET opk_speed_hz = 6, opk_speed_confirmed_at = now(), opk_speed_confirmed_by = (SELECT id FROM app.app_user LIMIT 1) WHERE id = $1`, [patient]);
+    expect((await yael(`/v1/patients/${patient}`, { method: "PATCH", body: { opk_speed_hz: 6, given_name: "Noa" } })).body.patient.opk_speed_hz).toBe(6);
+    await yael(`/v1/patients/${patient}`, { method: "PATCH", body: { opk_speed_hz: null } });
     // The database keeps the rule whoever writes.
     await expect(env.db.query(`UPDATE app.patient SET opk_speed_hz = 9 WHERE id = $1`, [patient])).rejects.toThrow(/patient_opk_speed_confirmed/);
+    await expect(env.db.query(`UPDATE app.patient SET opk_speed_hz = 2.3 WHERE id = $1`, [patient])).rejects.toThrow(/patient_opk_speed_hz_check/);
   });
 
   let sessions: string[] = [];
@@ -112,7 +120,7 @@ describe.skipIf(!ADMIN_URL)("OPK API", () => {
   });
 
   it("with a speed set, the launch carries the table's row for the side and region and the patient's settings", async () => {
-    await yael(`/v1/patients/${patient}`, { method: "PATCH", body: { opk_speed_hz: 3, opk_fixation: true } });
+    await yael(`/v1/patients/${patient}`, { method: "PATCH", body: { opk_speed_hz: 2.5, opk_fixation: true } });
     const pkg = await launch(sessions[0]!);
     expect(pkg.opk_left_out).toBeUndefined();
     expect(pkg.steps.map((s: { kind: string }) => s.kind)).toEqual(["opk", "opk"]);
@@ -120,7 +128,7 @@ describe.skipIf(!ADMIN_URL)("OPK API", () => {
     expect(pkg.steps[0]).toEqual({
       kind: "opk", assignment_step_id: steps[0]!.id, ordinal: 1, done: false,
       opk: { object: "shape:disc", region: "left.subcortical.basal_ganglia_direct", region_label: expect.any(String), side: "left", duration_s: 45, monochrome: true,
-             bg_temperature: "warm", bg_type: "textured", objects_across: 10, directions: ["rtl", "bldtr", "btt"], hz: 3, fixation: true },
+             bg_temperature: "warm", bg_type: "textured", objects_across: 10, directions: ["rtl", "bldtr", "btt"], hz: 2.5, fixation: true },
     });
     // The right cerebellum is crossed: warm, 10 across.
     expect(pkg.steps[1].opk).toMatchObject({ side: "right", bg_temperature: "warm", objects_across: 10, directions: ["trdbl"], monochrome: false });
@@ -138,8 +146,8 @@ describe.skipIf(!ADMIN_URL)("OPK API", () => {
     expect(second.body).toMatchObject({ outcome: "accepted", planned_session_status: "done" });
     const rows = (await env.db.query(`SELECT video_id, video_version, watched_s, completed, opk FROM app.video_view WHERE planned_session_id = $1 ORDER BY watched_s DESC`, [sessions[0]])).rows;
     expect(rows).toEqual([
-      { video_id: null, video_version: null, watched_s: 45, completed: true, opk: { object: "shape:disc", bg_type: null, side: "left", monochrome: true, region: "left.subcortical.basal_ganglia_direct", hz: 3, fixation: true } },
-      { video_id: null, video_version: null, watched_s: 20, completed: false, opk: { object: "pattern:stripes", bg_type: null, side: "right", monochrome: false, region: "right.subcortical.cerebellum", hz: 3, fixation: true } },
+      { video_id: null, video_version: null, watched_s: 45, completed: true, opk: { object: "shape:disc", bg_type: null, side: "left", monochrome: true, region: "left.subcortical.basal_ganglia_direct", hz: 2.5, fixation: true } },
+      { video_id: null, video_version: null, watched_s: 20, completed: false, opk: { object: "pattern:stripes", bg_type: null, side: "right", monochrome: false, region: "right.subcortical.cerebellum", hz: 2.5, fixation: true } },
     ]);
     // The same play sent again is a duplicate, not a second row.
     const id = uuidv7();

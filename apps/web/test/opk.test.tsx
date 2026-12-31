@@ -228,31 +228,35 @@ describe("OPK and Resilience on the patient form", () => {
   it("saves a speed of 3 Hz or less without a confirmation, with fixation and the difficulty level", async () => {
     const calls = mockServer();
     renderAt(`/patients/${PID}/edit`);
-    fireEvent.change(await screen.findByLabelText("OPK speed"), { target: { value: "2" } });
-    expect(screen.getByText(/2 objects pass the centre of the screen each second/)).toBeTruthy();
+    fireEvent.change(await screen.findByLabelText("OPK speed"), { target: { value: "0.5" } });
+    expect(screen.getByText("One object passes the centre of the screen every two seconds.")).toBeTruthy();
+    const speeds = [...(screen.getByLabelText("OPK speed") as HTMLSelectElement).options].map((o) => o.text);
+    expect(speeds).toEqual(["Off", "0.5 Hz", "1 Hz", "1.5 Hz", "2 Hz", "2.5 Hz", "3 Hz", "3.5 Hz", "4 Hz"]);
+    fireEvent.change(screen.getByLabelText("OPK speed"), { target: { value: "2.5" } });
+    expect(screen.getByText(/2.5 objects pass the centre of the screen each second/)).toBeTruthy();
     expect(screen.queryByLabelText(/I confirm/)).toBeNull();
     fireEvent.click(screen.getByLabelText("Fixation"));
     fireEvent.change(screen.getByLabelText("Difficulty level"), { target: { value: "4" } });
     fireEvent.click(screen.getByRole("button", { name: /save/i }));
     await waitFor(() => expect(patchOf(calls)).toBeTruthy());
-    expect(patchOf(calls)!.body).toMatchObject({ opk_speed_hz: 2, opk_fixation: true, difficulty_level: 4 });
+    expect(patchOf(calls)!.body).toMatchObject({ opk_speed_hz: 2.5, opk_fixation: true, difficulty_level: 4 });
     expect(patchOf(calls)!.body).not.toHaveProperty("opk_speed_confirmed");
   });
 
   it("asks for a confirmation above 3 Hz and does not save without it", async () => {
     const calls = mockServer();
     renderAt(`/patients/${PID}/edit`);
-    fireEvent.change(await screen.findByLabelText("OPK speed"), { target: { value: "6" } });
+    fireEvent.change(await screen.findByLabelText("OPK speed"), { target: { value: "3.5" } });
     fireEvent.click(screen.getByRole("button", { name: /save/i }));
     expect(await screen.findByText("Confirm the speed, or choose 3 Hz or less.")).toBeTruthy();
     expect(patchOf(calls)).toBeUndefined();
-    fireEvent.click(screen.getByLabelText("I confirm 6 Hz for this patient"));
+    fireEvent.click(screen.getByLabelText("I confirm 3.5 Hz for this patient"));
     fireEvent.click(screen.getByRole("button", { name: /save/i }));
     await waitFor(() => expect(patchOf(calls)).toBeTruthy());
-    expect(patchOf(calls)!.body).toMatchObject({ opk_speed_hz: 6, opk_speed_confirmed: true });
+    expect(patchOf(calls)!.body).toMatchObject({ opk_speed_hz: 3.5, opk_speed_confirmed: true });
   });
 
-  it("keeps a confirmed speed without asking again, shows who confirmed it, and shows TBT as not available", async () => {
+  it("keeps a confirmed speed, also a faster one from before the range ended at 4 Hz, without asking again, shows who confirmed it, and shows TBT as not available", async () => {
     const calls = mockServer(patient({ opk_speed_hz: 6, opk_speed_confirmed_by_name: "Yael Bar", opk_speed_confirmed_at: "2026-12-20T10:00:00.000Z" }));
     renderAt(`/patients/${PID}/edit`);
     expect(await screen.findByText(/Confirmed by Yael Bar on/)).toBeTruthy();
