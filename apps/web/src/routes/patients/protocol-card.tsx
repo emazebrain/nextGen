@@ -163,7 +163,7 @@ function Program({ a, patientId, archived, canPlay }: { a: AssignmentView; patie
             </Button>
           )}
           {a.can_edit_template && a.template_id && (
-            <Link to={`/protocols/${a.template_id}/edit`} className="emb-btn emb-btn--ghost">
+            <Link to={`/protocols/${a.template_id}/edit?patient=${patientId}`} className="emb-btn emb-btn--ghost">
               <Pencil size={18} aria-hidden="true" />
               <span>{t("protocol.edit")}</span>
             </Link>

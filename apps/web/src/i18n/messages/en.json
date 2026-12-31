@@ -703,6 +703,8 @@
   "protocol.stop": "Stop protocol",
   "protocol.stop.title": "Stop {name}?",
   "protocol.stop.body": "Sessions that haven't happened are cancelled. Results so far are kept.",
+  "protocol.saved": "Protocol saved.",
+  "protocol.backToPatient": "Back to the patient",
   "protocol.edit": "Edit protocol",
   "protocol.lastChange": "Protocol edited on {date} by {name}",
   "protocol.nowAt": "Now at difficulty {n}",

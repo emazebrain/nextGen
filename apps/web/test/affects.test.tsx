@@ -30,15 +30,21 @@ function mockApi() {
     return ok({ error: "not_found" }, 404);
   });
 }
-async function save() {
+function open(at = "/protocols/t1/edit") {
+  const router = createMemoryRouter(routes, { initialEntries: [at] });
   render(
     <PrefsProvider initialLocale="en">
       <QueryClientProvider client={makeQueryClient()}>
-        <RouterProvider router={createMemoryRouter(routes, { initialEntries: ["/protocols/t1/edit"] })} />
+        <RouterProvider router={router} />
       </QueryClientProvider>
     </PrefsProvider>,
   );
+  return router;
+}
+async function save(at?: string) {
+  const router = open(at);
   await userEvent.click(await screen.findByRole("button", { name: "Save template" }));
+  return router;
 }
 
 describe("editing a protocol patients already have", () => {
@@ -76,5 +82,30 @@ describe("editing a protocol patients already have", () => {
     await save();
     await waitFor(() => expect(puts).toHaveLength(1));
     expect(puts[0]!.reach).toEqual([]);
+  });
+
+  it("opened from a patient, saving goes back to that patient", async () => {
+    reaches = [{ protocols: [has("a1", "p1", "Noa")], others: 0 }];
+    const router = await save("/protocols/t1/edit?patient=p1");
+    await userEvent.click(await screen.findByRole("button", { name: "Save for 1 patient" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/patients/p1"));
+    expect(puts).toHaveLength(1);
+  });
+
+  it("opened from a patient, cancelling goes back to that patient and saves nothing", async () => {
+    const router = open("/protocols/t1/edit?patient=p1");
+    await userEvent.click(await screen.findByRole("link", { name: "Cancel" }));
+    expect(router.state.location.pathname).toBe("/patients/p1");
+    expect(puts).toEqual([]);
+  });
+
+  it("opened from Protocols, both go back to Protocols", async () => {
+    reaches = [{ protocols: [], others: 0 }];
+    const saved = await save();
+    await waitFor(() => expect(saved.state.location.pathname).toBe("/protocols"));
+    cleanup();
+    const router = open();
+    await userEvent.click(await screen.findByRole("link", { name: "Cancel" }));
+    expect(router.state.location.pathname).toBe("/protocols");
   });
 });

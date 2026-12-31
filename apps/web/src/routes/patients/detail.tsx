@@ -71,7 +71,10 @@ export function PatientLayout() {
     else if (f === "createdSelf") setFlash(t("patient.createdSelf"));
     else if (f === "saved") setFlash(t("patient.saved"));
     else if (st?.flashText) setFlash(st.flashText);
-    if (st) navigate(location.pathname, { replace: true, state: null });
+    if (!st) return;
+    // The message is at the top of the page, and the form we came from may have been scrolled down.
+    document.documentElement.scrollTop = 0;
+    navigate(location.pathname, { replace: true, state: null });
   }, [location.state, location.pathname, navigate, t]);
 
   if (patient.isPending) return <MazeLoader label={t("common.loading")} />;

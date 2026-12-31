@@ -391,20 +391,36 @@ function ScopeSelector({ scope, onChange }: { scope: ScopeState; onChange: (s: S
 
 // ------------------------------------------------------------------ builder
 
+/** Opened from a patient's page (`?patient=`), saving and cancelling both go back to that patient; otherwise to Protocols. */
 export function TemplateBuilderPage() {
   const t = useT();
   const navigate = useNavigate();
   const { id } = useParams();
   const [q] = useSearchParams();
   const from = q.get("from");
+  const patientId = q.get("patient");
   const source = useTemplate(id ?? from);
   const t2 = source.data;
   if ((id || from) && source.isPending) return <MazeLoader label={t("common.loading")} />;
   if ((id || from) && source.isError) return <LoadError error={source.error} retry={() => void source.refetch()} />;
-  return <Builder key={id ?? from ?? "new"} existing={id ? t2 : undefined} copyOf={from ? t2 : undefined} onSaved={() => navigate("/protocols", { state: { flash: "saved" } })} />;
+  return <Builder key={id ?? from ?? "new"} existing={id ? t2 : undefined} copyOf={from ? t2 : undefined} patientId={patientId} onSaved={() => navigate(patientId ? patientPath(patientId) : "/protocols", { state: patientId ? { flashText: t("protocol.saved") } : { flash: "saved" } })} />;
 }
 
-function Builder({ existing, copyOf, onSaved }: { existing?: TemplateDetail | undefined; copyOf?: TemplateDetail | undefined; onSaved: () => void }) {
+const patientPath = (id: string) => `/patients/${encodeURIComponent(id)}`;
+
+/** The way back at the top of the editor, by the patient's name. */
+function BackToPatient({ id }: { id: string }) {
+  const t = useT();
+  const patient = usePatient(id);
+  return (
+    <Link to={patientPath(id)} className="app-textlink app-back">
+      <ArrowLeft size={18} aria-hidden="true" className="emb-flip-rtl" />
+      {patient.data ? <bdi>{fullName(patient.data)}</bdi> : t("protocol.backToPatient")}
+    </Link>
+  );
+}
+
+function Builder({ existing, copyOf, patientId, onSaved }: { existing?: TemplateDetail | undefined; copyOf?: TemplateDetail | undefined; patientId: string | null; onSaved: () => void }) {
   const offline = useNeedsConnection();
   const t = useT();
   const { clinicId } = useClinic();
@@ -545,10 +561,14 @@ function Builder({ existing, copyOf, onSaved }: { existing?: TemplateDetail | un
 
   return (
     <div className="app-page app-page--narrow">
-      <Link to="/protocols" className="app-textlink app-back">
-        <ArrowLeft size={18} aria-hidden="true" className="emb-flip-rtl" />
-        {t("nav.protocols")}
-      </Link>
+      {patientId ? (
+        <BackToPatient id={patientId} />
+      ) : (
+        <Link to="/protocols" className="app-textlink app-back">
+          <ArrowLeft size={18} aria-hidden="true" className="emb-flip-rtl" />
+          {t("nav.protocols")}
+        </Link>
+      )}
       <PageHeader title={title} />
       {isAdmin && existing?.general_status && <ReviewPanel template={existing} onDone={onSaved} />}
       <form className="builder" onSubmit={(e) => void submit(e)} noValidate>
@@ -577,7 +597,7 @@ function Builder({ existing, copyOf, onSaved }: { existing?: TemplateDetail | un
         {!isAdmin && <SharingCard existing={existing} general={general} onGeneral={setGeneral} />}
         {offline && <NeedsConnection />}
         <div className="pform__actions">
-          <Link to="/protocols" className="emb-btn emb-btn--secondary">
+          <Link to={patientId ? patientPath(patientId) : "/protocols"} className="emb-btn emb-btn--secondary">
             {t("common.cancel")}
           </Link>
           <Button type="submit" size="lg" loading={save.isPending || checking} disabled={offline}>

@@ -703,6 +703,8 @@
   "protocol.stop": "עצירת הפרוטוקול",
   "protocol.stop.title": "לעצור את {name}?",
   "protocol.stop.body": "מפגשים שעוד לא התקיימו יבוטלו. התוצאות עד עכשיו נשמרות.",
+  "protocol.saved": "הפרוטוקול נשמר.",
+  "protocol.backToPatient": "חזרה למטופל",
   "protocol.edit": "עריכת הפרוטוקול",
   "protocol.lastChange": "הפרוטוקול נערך ב־{date} בידי {name}",
   "protocol.nowAt": "כרגע ברמת קושי {n}",
