@@ -27,7 +27,7 @@ const view: SimpleSettings<CrowdedSettings> = {
   limits: LIMITS,
   check: checkSettings,
   parts: [
-    { part: "skies", keys: ["sky_n", "sky_s", "items_n", "targets_n", "shapes_n"] },
+    { part: "skies", keys: ["sky_n", "sky_s", "items_n", "targets_n", "shapes_n", "looks_n"] },
     { part: "rounds", keys: ["rounds_n", "round_s", "signs_n", "change_pct"] },
     { part: "practice", keys: ["pass_n"] },
   ],

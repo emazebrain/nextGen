@@ -44,10 +44,14 @@ describe("clinical rules", () => {
     b["rider-on-a-storm"]!.body.game_s = 300;
     expect(sameSettings(a, b, "rider-on-a-storm")).toBe(false);
   });
-  it("compares Crowded Sky from before with two shapes and two signs now, and not with more", () => {
-    const now = STARTING_RULES["crowded-sky"], { shapes_n: _, signs_n: _s, ...old } = now;
+  it("compares Crowded Sky from before with two shapes, two signs and the same targets now, and not with more", () => {
+    const now = STARTING_RULES["crowded-sky"], { shapes_n: _, signs_n: _s, looks_n: _l, ...old } = now;
     const played = (body: Record<string, unknown>): PlayedRules => ({ "crowded-sky": { version: null, body } });
-    expect(sameSettings(played(old), played({ ...now, shapes_n: 2, signs_n: 2 }), "crowded-sky")).toBe(true);
+    expect(sameSettings(played(old), played({ ...now, shapes_n: 2, looks_n: 1, signs_n: 2 }), "crowded-sky")).toBe(true);
+    // Saved before the targets changed (ADR 0065).
+    const { looks_n: _n, ...fixed } = now;
+    expect(sameSettings(played(fixed), played({ ...now, looks_n: 1 }), "crowded-sky")).toBe(true);
+    expect(sameSettings(played(fixed), played({ ...now }), "crowded-sky")).toBe(false);
     expect(sameSettings(played(old), played({ ...now }), "crowded-sky")).toBe(false);
   });
   it("compares Rock or Rocket from before rockets could follow each other with one at a time now", () => {

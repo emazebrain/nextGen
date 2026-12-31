@@ -9,10 +9,10 @@ import type { EyeLog, Seen } from "@emb/game-sdk/eyes";
 import { hitOf } from "@emb/game-sdk/places";
 import { Run } from "./engine.ts";
 import { CALM_PARAM, manifest, SETTINGS_PARAM } from "./manifest.ts";
-import { kindOf, outcomeOf, passed, summarise, type CrowdedRecord, type CrowdedSummary } from "./report.ts";
-import { CrowdedScene, type Look } from "./scene.ts";
+import { kindOf, outcomeOf, passed, summarise, targetOf, type CrowdedRecord, type CrowdedSummary } from "./report.ts";
+import { CrowdedScene, type Look, type Sign } from "./scene.ts";
 import { crowdedSettings, gameFacts, type CrowdedSettings } from "./settings.ts";
-import { fits, gamePlan, practicePlan, rulesOf, TARGET } from "./sky.ts";
+import { fits, gamePlan, practicePlan, rulesOf, THINGS } from "./sky.ts";
 import { strings } from "./strings.ts";
 
 export { manifest };
@@ -34,9 +34,14 @@ class CrowdedSky extends ChallengeGame {
 
   protected setup(): void {
     this.settings = crowdedSettings(this.ctx.params[SETTINGS_PARAM]);
-    const t = this.ctx.t;
-    this.scene = new CrowdedScene(this.ctx.mount, this.settings.items_n, rulesOf(this.settings.signs_n), { both: t("sign.both"), striped: t("sign.striped"), star: t("sign.star"), dotted: t("sign.dotted") }, getComputedStyle(this.ctx.mount).fontFamily);
+    this.scene = new CrowdedScene(this.ctx.mount, this.settings.items_n, rulesOf(this.settings.signs_n), practicePlan(this.settings, 0).skies[0]!.target, this.words, getComputedStyle(this.ctx.mount).fontFamily);
   }
+  private words = (sign: Sign): string => {
+    const t = this.ctx.t;
+    if (typeof sign !== "number") return t(`sign.${sign}`);
+    const { shape, pattern } = THINGS[sign]!;
+    return t(`look.${pattern}`, { shape: t(`sign.${shape}`).toLowerCase() });
+  };
   protected totalSeconds = () => gameFacts(this.settings).total_s;
 
   instructionsView(): HTMLElement {
@@ -63,11 +68,11 @@ class CrowdedSky extends ChallengeGame {
       return this.gameOver();
     }
     if (now.type === "intro") {
-      this.look = { ...DARK, sign: now.part === 1 ? "both" : "striped" };
+      this.look = { ...DARK, sign: now.part === 1 ? now.target : "striped" };
       return this.once(`intro${now.part}`, this.ctx.t(`intro.${now.part}`));
     }
-    if (now.type === "mark") this.look = { ...DARK, sign: "both", mark: true };
-    else if (now.type === "sky") this.look = { sign: "both", mark: false, items: now.items, tapped: now.tapped };
+    if (now.type === "mark") this.look = { ...DARK, sign: now.target, mark: true, show: this.settings.looks_n > 1 };
+    else if (now.type === "sky") this.look = { sign: now.target, mark: false, items: now.items, tapped: now.tapped };
     else {
       this.look = { sign: now.rule, mark: false, items: now.items, tapped: null };
       return this.once(`round${now.at}`, "");
@@ -87,7 +92,7 @@ class CrowdedSky extends ChallengeGame {
   /** Part 1 only: in part 2 the eyes go where the next tap will be. */
   protected override seen(): Seen | null {
     if (this.look.mark) return { as: "mark", key: this.said };
-    return this.look.sign === "both" && this.look.items ? { as: "search", key: this.said } : null;
+    return typeof this.look.sign === "number" && this.look.items ? { as: "search", key: this.said } : null;
   }
 
   protected press({ t, x, y }: Press): void {
@@ -97,8 +102,9 @@ class CrowdedSky extends ChallengeGame {
     if (kind === null) return;
     this.scene.send(items[i!]!);
     if (this.mode !== "practice") return;
-    if (this.look.sign === "both") this.say(kind === TARGET ? "" : this.ctx.t("practice.look"), true);
-    else if (this.look.sign && !fits(kind, this.look.sign)) this.say(this.ctx.t("practice.sign"), true);
+    const { sign } = this.look;
+    if (typeof sign === "number") this.say(kind === sign ? "" : this.ctx.t("practice.look", { what: this.words(sign) }), true);
+    else if (sign && !fits(kind, sign)) this.say(this.ctx.t("practice.sign"), true);
   }
 
   protected interrupt(): void {
@@ -136,7 +142,7 @@ class CrowdedSky extends ChallengeGame {
     const { skies, rounds } = this.run!, { session } = this.ctx;
     skies.forEach((s, i) => {
       if (s.cut || s.drawn === null) return;
-      const missed = s.items.some(([kind], k) => kind === TARGET && !s.taps.some(([, a]) => a === k));
+      const missed = s.items.some(([kind], k) => kind === targetOf(s) && !s.taps.some(([, a]) => a === k));
       session.trial({ trialId: `s${i}`, level: 1, stimulusOnMs: s.drawn, responseMs: null, outcome: missed ? "timeout" : "correct", tags: { part: "sky" } });
     });
     rounds.forEach((r, i) => {
