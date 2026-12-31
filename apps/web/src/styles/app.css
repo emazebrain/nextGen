@@ -994,6 +994,63 @@ a.gamecard:hover {
   font-size: var(--text-12);
   font-weight: 600;
 }
+/* The Library's game cards: a snapshot on top, then the text and the three focuses (ADR 0068). */
+.gamecard--picture {
+  flex-direction: column;
+  gap: 0;
+  padding: var(--space-2);
+}
+.gamecard__picture {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 12px;
+}
+.gamecard--picture .gamecard__body {
+  flex: 1;
+  grid-template-rows: auto auto auto 1fr;
+  align-content: stretch;
+  padding: var(--space-3) var(--space-2) var(--space-2);
+}
+.gamecard__focuses {
+  display: grid;
+  align-content: end;
+  gap: var(--space-2);
+  padding-block-start: var(--space-3);
+}
+.gamefocus {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-14);
+  font-weight: 600;
+}
+.gamefocus__icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  inline-size: 26px;
+  block-size: 26px;
+  border-radius: 8px;
+  color: #ffffff;
+}
+.gamefocus__icon--memory {
+  background: #6b46c8;
+}
+.gamefocus__icon--attention {
+  background: #1f6fb8;
+}
+.gamefocus__icon--perception {
+  background: #b03a78;
+}
+.gamefocus__icon--thinking {
+  background: #a85a0c;
+}
+.gamefocus__icon--movement {
+  background: #12806a;
+}
 .gameart {
   display: grid;
   place-items: center;
@@ -1002,9 +1059,6 @@ a.gamecard:hover {
   block-size: 72px;
   border-radius: 18px;
   color: #ffffff;
-}
-.gameart--warm {
-  background: linear-gradient(140deg, #ffb547, #e0483a 70%, #b8322b);
 }
 .gameart--cold {
   background: linear-gradient(140deg, #6cc4e8, #3d63d6 70%, #5b47c9);
