@@ -87,7 +87,7 @@ export function rowsInBlock(s: Pick<RockSettings, "rockets_q" | "rockets_row">):
 
 /**
  * The rows of every block, in no order yet. Over the whole game each length from one up to the longest comes about
- * equally often (ADR 0066). Where the rocks are too few for that many rows, every block gets the plain division above.
+ * equally often (ADR 0069). Where the rocks are too few for that many rows, every block gets the plain division above.
  */
 export function rowsOfGame(s: Pick<RockSettings, "rocks_q" | "rockets_q" | "rockets_row" | "blocks">): number[][] {
   const times = Array<number>(s.rockets_row).fill(0);

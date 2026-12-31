@@ -1,4 +1,4 @@
-# ADR 0066 — Rock or Rocket: rows of every length, equally often
+# ADR 0069 — Rock or Rocket: rows of every length, equally often
 
 Status: Accepted (2026-12-31). The product owner set two rockets in a row and saw two nearly every time.
 
