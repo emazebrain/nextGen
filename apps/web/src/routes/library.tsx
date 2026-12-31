@@ -7,11 +7,12 @@ import { useState, type FormEvent } from "react";
 import { timerPositionFor } from "@emb/session-rules";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useIntl } from "react-intl";
-import { Aperture, ArrowDownToLine, ArrowLeft, ArrowLeftRight, Blocks, Clock, Crosshair, Eye, Gamepad2, Focus, KeyboardMusic, Orbit, Play, Rocket, Route, Scan, Volume2, X, type LucideIcon } from "lucide-react";
+import { Aperture, ArrowLeft, Clock, Gamepad2, Play, X } from "lucide-react";
 import type { PlatformParams, SessionMode } from "@emb/game-sdk";
 import type { ResultEnvelope } from "@emb/game-runtime/protocol";
 import { Alert, Button, Card, CheckboxField, Chip, EmptyState, PageHeader, Segmented, SelectField } from "@emb/ui";
 import { GAMES, UPCOMING, findGame, launchParams, localText } from "../games/registry.ts";
+import { FOCUS, GAME_FOCUS, gamePicture, type FocusId } from "../games/cards.ts";
 import { GameFrame } from "../games/GameFrame.tsx";
 import { useT, usePrefs, locales, type Locale, type MessageId } from "../i18n/index.tsx";
 import { useTitle } from "../lib/title.ts";
@@ -28,15 +29,18 @@ export function LibraryPage() {
       <ul className="gamegrid">
         {GAMES.map(({ manifest: m }) => (
           <li key={m.id}>
-            <Link to={`/library/${m.id}`} className="gamecard">
-              <GameArt id={m.id} />
+            <Link to={`/library/${m.id}`} className="gamecard gamecard--picture">
+              <img className="gamecard__picture" src={gamePicture(m.id, locale)} alt="" width={800} height={450} />
               <span className="gamecard__body">
                 <span className="gamecard__name">{localText(m.name, locale)}</span>
-                <span className="gamecard__summary">{localText(m.summary, locale)}</span>
                 <span className="gamecard__meta">
                   <span>{t("library.ages", { from: m.ageRange[0], to: m.ageRange[1] })}</span>
                   <span aria-hidden="true">·</span>
                   <span>{t("library.minutes", { n: m.minutes })}</span>
+                </span>
+                <span className="gamecard__summary">{localText(m.summary, locale)}</span>
+                <span className="gamecard__focuses">
+                  {GAME_FOCUS[m.id]?.map((f) => <Focus key={f} id={f} />)}
                 </span>
               </span>
             </Link>
@@ -45,7 +49,9 @@ export function LibraryPage() {
         {UPCOMING.map((g) => (
           <li key={g.id}>
             <div className="gamecard gamecard--soon" aria-disabled="true">
-              <GameArt id={g.id} muted />
+              <span className="gameart gameart--cold gameart--muted" aria-hidden="true">
+                <Gamepad2 size={28} />
+              </span>
               <span className="gamecard__body">
                 <span className="gamecard__name">{localText(g.name, locale)}</span>
                 <Chip>{t("library.comingSoon")}</Chip>
@@ -72,29 +78,15 @@ export function LibraryPage() {
   );
 }
 
-/** One icon per game, so a therapist can tell the cards apart at a glance; a new game falls back to the gamepad. */
-const GAME_ICON: Record<string, LucideIcon> = {
-  "beep-beep": Volume2,
-  "block-crasher": Blocks,
-  "catch-me-if-you-can": Crosshair,
-  "coming-closer": Focus,
-  "down-they-go": ArrowDownToLine,
-  "echo-keys": KeyboardMusic,
-  "in-my-skin": Scan,
-  "its-left-its-right": ArrowLeftRight,
-  "orbital-order": Orbit,
-  "peek-peek": Eye,
-  "picture-trail": Route,
-  "tunnel-rush": Rocket,
-};
-
-/** A small warm/cold swatch with the game's icon, until the game's illustrated card art arrives. */
-function GameArt({ id, muted = false }: { id: string; muted?: boolean }) {
-  const Icon = GAME_ICON[id] ?? Gamepad2;
-  const hue = [...id].reduce((a, c) => a + c.charCodeAt(0), 0) % 2 === 0;
+function Focus({ id }: { id: FocusId }) {
+  const t = useT();
+  const { kind, icon: Icon } = FOCUS[id];
   return (
-    <span className={`gameart ${hue ? "gameart--warm" : "gameart--cold"} ${muted ? "gameart--muted" : ""}`} aria-hidden="true">
-      <Icon size={28} />
+    <span className="gamefocus">
+      <span className={`gamefocus__icon gamefocus__icon--${kind}`} aria-hidden="true">
+        <Icon size={15} />
+      </span>
+      {t(`focus.${id}`)}
     </span>
   );
 }
