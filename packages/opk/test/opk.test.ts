@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { lineSpacing,
   OPK_REGIONS, OPK_SETTINGS, PATTERNS, PATTERN_MOTION, PICTURE_CATEGORIES, REGION_PATTERN, bgTypeFor, crossingSeconds, defaultObjectFor, directionAt, directionVector,
-  driftSpeed, extentAlong, fixationShare, fixationSize, objectAllowed, objectSpacing, objectTypesFor, opkSettingFor, parseObject, speedNeedsConfirmation, turnSign, turnSpeed, validSpeed,
+  OPK_SPEEDS, driftSpeed, extentAlong, fixationShare, fixationSize, objectAllowed, objectSpacing, objectTypesFor, opkSettingFor, parseObject, speedNeedsConfirmation, speedOffered, turnSign, turnSpeed, validSpeed,
 } from "../src/index.ts";
 
 /** The product owner's sheet, as sent. */
@@ -138,8 +138,11 @@ describe("speed, size and direction", () => {
   });
 
   it("knows which speeds exist and which need the therapist's confirmation", () => {
-    expect([0, 1, 3, 10, 11, 2.5, "3", null].map(validSpeed)).toEqual([false, true, true, true, false, false, false, false]);
-    expect([null, 1, 3, 4, 10].map(speedNeedsConfirmation)).toEqual([false, false, false, true, true]);
+    expect(OPK_SPEEDS).toEqual([0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4]);
+    expect([0, 0.5, 2.5, 4, 4.5, 6].map(speedOffered)).toEqual([false, true, true, true, false, false]);
+    // A faster speed set before ADR 0071 still plays.
+    expect([0, 0.5, 2.5, 2.3, 4, 10, 11, "3", null].map(validSpeed)).toEqual([false, true, true, false, true, true, false, false, false]);
+    expect([null, 0.5, 3, 3.5, 4, 10].map(speedNeedsConfirmation)).toEqual([false, false, false, true, true, true]);
   });
 });
 

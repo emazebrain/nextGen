@@ -95,7 +95,7 @@ Added 2026-12-21:
 
 - **A "Resilience" section on the patient** with three settings: OPK speed, Difficulty level, and TBT (a
   placeholder, shown but inactive until it is defined).
-- **OPK speed is one setting: Off (the default) or 1–10 Hz.** Choosing a speed is what allows OPK for the patient,
+- **OPK speed is one setting: Off (the default) or 0.5–4 Hz in half steps** (ADR 0071; first 1–10)**.** Choosing a speed is what allows OPK for the patient,
   in the clinic and at home alike. There is no separate switch.
 - **1 Hz means one object crosses the centre of the screen each second.** The speed applies to every OPK the
   patient plays.
@@ -193,7 +193,7 @@ the device is turned, and screen resolution and pixel density do not matter. On 
 
 ### Speed
 
-The patient's OPK speed (1–10 Hz) sets how many objects cross the centre of the screen each second, on every screen
+The patient's OPK speed (0.5–4 Hz) sets how many objects cross the centre of the screen each second, on every screen
 size: the pattern's speed is derived from its spacing, so 1 Hz is one object a second whether on a phone or a wall
 screen. What an object is, per shape:
 

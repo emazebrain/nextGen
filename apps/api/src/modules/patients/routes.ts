@@ -16,7 +16,7 @@ import {
 } from "../../../../../packages/contracts/src/index.ts";
 import { withUser, type Env } from "../../context.ts";
 import { uuidv7 } from "../../ids.ts";
-import { speedNeedsConfirmation } from "@emb/opk";
+import { speedNeedsConfirmation, speedOffered } from "@emb/opk";
 import { parseBody } from "../../validate.ts";
 import type { Mailer } from "../../email.ts";
 import { registerConsentRequestRoutes } from "./consent-requests.ts";
@@ -265,6 +265,8 @@ export function patientRoutes(pool: pg.Pool, mailer?: Mailer, publicAppUrl?: str
         // A speed above 3 Hz is stored only with who confirmed it and when; any other speed carries no confirmation.
         const now = (await db.query<{ hz: number | null }>(`SELECT opk_speed_hz AS hz FROM app.patient WHERE id = $1`, [id])).rows[0]?.hz ?? null;
         const hz = (patch.opk_speed_hz as number | null) ?? null;
+        // Faster speeds were offered before ADR 0071: a patient may keep one, nobody can choose one.
+        if (hz !== null && hz !== now && !speedOffered(hz)) return "opk_speed_too_fast" as const;
         if (speedNeedsConfirmation(hz)) {
           // The same speed saved again (another field of the form changed) keeps its confirmation.
           if (hz === now) delete patch.opk_speed_hz;
@@ -289,7 +291,7 @@ export function patientRoutes(pool: pg.Pool, mailer?: Mailer, publicAppUrl?: str
       }
       return loadPatient(db, id);
     });
-    if (patient === "not_adult" || patient === "patient_email_required" || patient === "opk_speed_unconfirmed") return c.json({ error: patient }, 422);
+    if (patient === "not_adult" || patient === "patient_email_required" || patient === "opk_speed_unconfirmed" || patient === "opk_speed_too_fast") return c.json({ error: patient }, 422);
     if (patient === "taken") return c.json({ error: "guardian_email_taken" }, 409);
     return patient ? c.json({ patient }) : notFound(c);
   });
