@@ -85,6 +85,26 @@ export function rowsInBlock(s: Pick<RockSettings, "rockets_q" | "rockets_row">):
   return out;
 }
 
+/**
+ * The rows of every block, in no order yet. Over the whole game each length from one up to the longest comes about
+ * equally often (ADR 0066). Where the rocks are too few for that many rows, every block gets the plain division above.
+ */
+export function rowsOfGame(s: Pick<RockSettings, "rocks_q" | "rockets_q" | "rockets_row" | "blocks">): number[][] {
+  const times = Array<number>(s.rockets_row).fill(0);
+  const blocks = Array.from({ length: s.blocks }, () => {
+    const out: number[] = [];
+    for (let left = 4 * s.rockets_q; left > 0; left -= out.at(-1)!) {
+      // The length that came least often until now; of two, the longer.
+      let n = Math.min(s.rockets_row, left);
+      for (let k = n - 1; k > 0; k--) if (times[k - 1]! < times[n - 1]!) n = k;
+      times[n - 1]! += 1;
+      out.push(n);
+    }
+    return out;
+  });
+  return blocks.every((rows) => rows.length <= 4 * s.rocks_q) ? blocks : blocks.map(() => rowsInBlock(s));
+}
+
 /** Why settings can't be used. */
 export function checkSettings(input: unknown): { errors: Issue[]; warnings: Issue[] } {
   const errors: Issue[] = [];
