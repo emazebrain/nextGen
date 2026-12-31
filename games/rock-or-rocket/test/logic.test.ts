@@ -3,7 +3,7 @@ import { Run } from "../src/engine.ts";
 import { gameOrder, mainEnds, practiceOrder, quarterOf, rocksBetween, sideOf, type Planned } from "../src/order.ts";
 import { chanceGap } from "@emb/game-sdk/stats";
 import { outcomeOf, passed, summarise, type ObjectRecord, type RockRecord } from "../src/report.ts";
-import { DEFAULT_SETTINGS as S, MIX_B, checkSettings, gameFacts, rockSettings, rowsInBlock, type RockSettings } from "../src/settings.ts";
+import { DEFAULT_SETTINGS as S, MIX_B, checkSettings, gameFacts, rockSettings, rowsInBlock, rowsOfGame, type RockSettings } from "../src/settings.ts";
 
 const B: RockSettings = { ...S, ...MIX_B };
 const record = (objects: ObjectRecord[], over: Partial<RockRecord> = {}): RockRecord => ({ v: 1, objects, practice: { tries: 1, passed: true }, input: "touch", interruptions: 0, calm: false, screen: { width: 1280, height: 800, direction: "landscape" }, frames: { drawn: 1, slow: 0, longest_ms: 17 }, ...over });
@@ -76,14 +76,22 @@ describe("rockets in a row", () => {
     for (const rockets_row of [2, 3, 4]) for (const mix of [{}, MIX_B]) {
       const s = { ...S, ...mix, rockets_row }, all = gameOrder(s), main = all.filter((o) => o.block > 0);
       expect(gameFacts(s)).toEqual(gameFacts({ ...s, rockets_row: 1 }));
-      expect(rows(s).slice(1).sort()).toEqual(Array.from({ length: s.blocks }, () => rowsInBlock(s)).flat().sort());
+      expect(rows(s).slice(2).sort()).toEqual(rowsOfGame(s).flat().sort());
+      for (const block of rowsOfGame(s)) expect(block.reduce((a, b) => a + b)).toBe(4 * s.rockets_q);
       expect(Math.max(...rows(s))).toBe(rockets_row);
       for (let b = 1; b <= s.blocks; b++) for (let q = 0; q < 4; q++) expect(main.filter((o) => o.block === b && o.kind === "rocket" && quarterOf(o.place) === q)).toHaveLength(s.rockets_q);
       expect(all.some((o, i) => i > 0 && o.place === all[i - 1]!.place)).toBe(false);
     }
   });
-  it("shows one row in the warm-up, before anything counts", () => {
-    expect(gameOrder({ ...S, rockets_row: 2 }).filter((o) => o.block === 0).map((o) => o.kind).join(" ")).toContain("rocket rocket");
+  it("every length from one up to the longest comes about equally often, and hardly ever three times one after the other", () => {
+    for (const rockets_row of [2, 3, 4]) for (const mix of [{}, MIX_B]) {
+      const all = rows({ ...S, ...mix, rockets_row }).slice(2), times = Array.from({ length: rockets_row }, (_, i) => all.filter((n) => n === i + 1).length);
+      expect(Math.max(...times) - Math.min(...times)).toBeLessThanOrEqual(2);
+      expect(all.some((n, i) => i > 1 && n === all[i - 1] && n === all[i - 2])).toBe(false);
+    }
+  });
+  it("shows one alone and two together in the warm-up, before anything counts", () => {
+    expect(rows({ ...S, rockets_row: 2 }).slice(0, 2)).toEqual([1, 2]);
   });
   it("never goes past the limit, for every mix the page accepts", () => {
     for (let rockets_row = 1; rockets_row <= 4; rockets_row++) for (let rocks_q = 1; rocks_q <= 12; rocks_q++) for (let rockets_q = 1; rockets_q <= 10; rockets_q++) for (const blocks of [2, 3, 4]) {
