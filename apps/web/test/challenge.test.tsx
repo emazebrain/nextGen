@@ -7,7 +7,7 @@ import { RouterProvider, createMemoryRouter } from "react-router";
 import { CHALLENGE_GAMES, STARTING_RULES, withAllGames, type SetRules } from "@emb/challenge";
 import { gameOrder } from "@emb/game-rock-or-rocket/order";
 import type { CrowdedRecord } from "@emb/game-crowded-sky/report";
-import { gamePlan as gamePlanCrowded, placesOf, wantedOf } from "@emb/game-crowded-sky/sky";
+import { fits, gamePlan as gamePlanCrowded, placesOf, sharesShape, THINGS } from "@emb/game-crowded-sky/sky";
 import { gamePlan as gamePlanOnTime } from "@emb/game-right-on-time/course";
 import type { OnTimeRecord } from "@emb/game-right-on-time/report";
 import { gamePlan as gamePlanStar, placesOf as placesOfStar } from "@emb/game-star-route/charts";
@@ -487,12 +487,12 @@ describe("Crowded Sky", () => {
       v: 1,
       skies: p.skies.map((l) => {
         const items = placesOf(l, true), seen = { left: 0, right: 0 }; // physical-ok: counts of places on each side, not CSS
-        const taps = items.flatMap(([kind, x], i) => (kind === 0 && seen[x < 500 ? "left" : "right"]++ < counts[x < 500 ? "left" : "right"] ? [i] : []));
-        return { items, drawn: 1, taps: [...taps, items.findIndex((i) => i[0] === 2)].map((i, k): [number, number] => [500 * k + 500, i]) };
+        const taps = items.flatMap(([kind, x], i) => (kind === l.target && seen[x < 500 ? "left" : "right"]++ < counts[x < 500 ? "left" : "right"] ? [i] : []));
+        return { target: l.target, items, drawn: 1, taps: [...taps, items.findIndex((i) => sharesShape(i[0], l.target))].map((i, k): [number, number] => [500 * k + 500, i]) };
       }),
       rounds: p.rounds.map((r, i) => {
         const items = placesOf(r, true);
-        return { rule: r.rule, changed: r.changed, side: r.side, items, drawn: 1, answer: items.findIndex((x) => (i < good ? x[0] === wantedOf(3)[r.rule] : x[0] > 12)), ms: 1400, extra: 0 };
+        return { rule: r.rule, changed: r.changed, ...(r.shape && { shape: r.shape }), side: r.side, items, drawn: 1, answer: items.findIndex(([k]) => (i < good ? fits(k, r.rule) : THINGS[k]!.pattern === "blank" && !fits(k, r.shape!))), ms: 1400, extra: 0 };
       }),
       ...shown,
     };

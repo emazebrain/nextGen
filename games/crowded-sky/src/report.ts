@@ -3,15 +3,18 @@
  * record; the results screen shows the summary.
  */
 import type { Played } from "@emb/game-sdk/challenge";
+import type { Shape } from "@emb/game-sdk/shapes";
 import { groupOf, type Group, type Outcome } from "@emb/game-sdk/stats";
 import type { CrowdedSettings } from "./settings.ts";
 import { PRACTICE } from "./settings.ts";
-import { fits, rulesOf, SAME_SHAPE, sharesPattern, sideOf, TARGET, type Item, type Rule, type Side } from "./sky.ts";
+import { fits, rulesOf, sharesPattern, sharesShape, sideOf, TARGET, THINGS, type Item, type Rule, type Side } from "./sky.ts";
 
 /** A tap sooner than this after the satellites appeared was not an answer to them. */
 export const EARLY_MS = 150;
 
 export interface SkyRecord {
+  /** The look to find. Missing = the striped round one, as in every game before the targets changed (ADR 0065). */
+  target?: number;
   /** Every satellite and its place. Empty = never on the screen. */
   items: Item[];
   /** When it was drawn, in milliseconds of play. */
@@ -24,6 +27,8 @@ export interface SkyRecord {
 export interface RoundRecord {
   rule: Rule;
   changed: boolean;
+  /** Where the targets change: the shape this sign or another one asks for (ADR 0065). */
+  shape?: Shape;
   side: Side;
   items: Item[];
   drawn: number | null;
@@ -67,20 +72,23 @@ export interface CrowdedSummary {
   extra: number;
 }
 const LEAST_SHARE = 0.8;
+export const targetOf = (s: SkyRecord): number => s.target ?? TARGET!;
 
 const tapped = (s: SkyRecord): Item[] => [...new Set(s.taps.map(([, i]) => i))].filter((i) => i !== null).map((i) => s.items[i]!);
 const found = (skies: SkyRecord[], side?: Side): Found => {
-  const n = (list: (s: SkyRecord) => Item[]) => skies.reduce((a, s) => a + list(s).filter((i) => i[0] === TARGET && (!side || sideOf(i) === side)).length, 0);
+  const n = (list: (s: SkyRecord) => Item[]) => skies.reduce((a, s) => a + list(s).filter((i) => i[0] === targetOf(s) && (!side || sideOf(i) === side)).length, 0);
   return { targets: n((s) => s.items), found: n(tapped) };
 };
 
 export function summarise(r: CrowdedRecord, s: Pick<CrowdedSettings, "sky_n" | "rounds_n">): CrowdedSummary {
-  const skies = r.skies.filter((x) => !x.cut && x.drawn !== null), wrong = (test: (kind: number) => boolean) => skies.reduce((a, x) => a + tapped(x).filter((i) => test(i[0])).length, 0);
+  const skies = r.skies.filter((x) => !x.cut && x.drawn !== null), wrong = (test: (kind: number, target: number) => boolean) => skies.reduce((a, x) => a + tapped(x).filter((i) => test(i[0], targetOf(x))).length, 0);
   const group = (test: (x: RoundRecord) => boolean, times = true) => groupOf(r.rounds.filter(test).map((x) => ({ is: outcomeOf(x), ms: x.ms })), times);
   const rounds = group(() => true), part = (test: (x: RoundRecord) => boolean) => group(test, rounds.median_ms !== null), n = (o: Outcome) => r.rounds.filter((x) => outcomeOf(x) === o);
   // Another sign could ask for it: it is the only one of its kind there. Where dots are plain, there are many.
-  const asked = (x: RoundRecord) => rulesOf(3).some((rule) => fits(kindOf(x)!, rule) && x.items.filter(([kind]) => fits(kind, rule)).length === 1);
-  const same_pattern = wrong(sharesPattern), same_shape = wrong((k) => k === SAME_SHAPE);
+  const asked = (x: RoundRecord) => (x.shape ? askedOf(x.shape, kindOf(x)!) : askedBefore(x));
+  const askedOf = (shape: Shape, kind: number) => THINGS[kind]!.pattern !== "blank" || THINGS[kind]!.shape === shape;
+  const askedBefore = (x: RoundRecord) => rulesOf(3).some((rule) => fits(kindOf(x)!, rule) && x.items.filter(([kind]) => fits(kind, rule)).length === 1);
+  const same_pattern = wrong(sharesPattern), same_shape = wrong(sharesShape);
   return {
     enough: { skies: skies.length >= LEAST_SHARE * s.sky_n, rounds: rounds.judged >= LEAST_SHARE * s.rounds_n },
     skies: { ...found(skies), left: found(skies, "left"), right: found(skies, "right") },

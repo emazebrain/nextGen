@@ -10,8 +10,10 @@ export interface CrowdedSettings {
   /** Satellites in a sky, and how many of them are targets. */
   items_n: number;
   targets_n: number;
-  /** Different shapes in the game: round and star, and up to four more that are never a target (ADR 0060). */
+  /** Different shapes in the game: round and star, and up to four more (ADR 0060). */
   shapes_n: number;
+  /** How many of those shapes can be what to look for, each with changing patterns. 1 = always the striped round one, and a plain star on the sign (ADR 0065). */
+  looks_n: number;
   /** Rounds in the second part, and the time of each, in seconds. */
   rounds_n: number;
   round_s: number;
@@ -23,7 +25,7 @@ export interface CrowdedSettings {
   pass_n: number;
 }
 
-export const DEFAULT_SETTINGS: CrowdedSettings = { sky_n: 6, sky_s: 15, items_n: 48, targets_n: 16, shapes_n: 6, rounds_n: 30, round_s: 3, signs_n: 3, change_pct: 50, pass_n: 4 };
+export const DEFAULT_SETTINGS: CrowdedSettings = { sky_n: 6, sky_s: 15, items_n: 48, targets_n: 16, shapes_n: 6, looks_n: 6, rounds_n: 30, round_s: 3, signs_n: 3, change_pct: 50, pass_n: 4 };
 
 /** Lowest and highest accepted value, and the step the page moves in. */
 export const LIMITS = {
@@ -32,6 +34,7 @@ export const LIMITS = {
   items_n: [32, 64, 8],
   targets_n: [8, 24, 4],
   shapes_n: [2, 6, 1],
+  looks_n: [1, 6, 1],
   rounds_n: [20, 40, 2],
   round_s: [2.5, 5, 0.5],
   signs_n: [2, 3, 1],
@@ -49,7 +52,7 @@ export const SIGN_S = 0.5;
 export const ROUND_ITEMS = 12;
 export const PRACTICE = { items: 12, targets: 4, sky_s: 15, rounds: 6 };
 
-export type ProblemCode = "out_of_range" | "not_a_choice" | "not_even" | "not_by_four" | "not_by_eight" | "too_many_targets" | "game_too_long";
+export type ProblemCode = "out_of_range" | "not_a_choice" | "not_even" | "not_by_four" | "not_by_eight" | "too_many_targets" | "too_many_looks" | "game_too_long";
 export interface Issue {
   code: ProblemCode;
   field: string;
@@ -68,8 +71,8 @@ export function gameFacts(s: CrowdedSettings): GameFacts {
   return { skies_s, rounds_s, total_s: START_S + skies_s + RULE_S + rounds_s, targets: s.sky_n * s.targets_n, changes: Math.round((s.rounds_n * s.change_pct) / 100) };
 }
 
-/** What settings mean that were saved before a number existed: only round and star, and no sign for dots. */
-export const BEFORE = { shapes_n: 2, signs_n: 2 } as const;
+/** What settings mean that were saved before a number existed: only round and star, always the same targets, and no sign for dots. */
+export const BEFORE = { shapes_n: 2, looks_n: 1, signs_n: 2 } as const;
 
 /** Why settings can't be used. */
 export function checkSettings(input: unknown): { errors: Issue[]; warnings: Issue[] } {
@@ -86,6 +89,7 @@ export function checkSettings(input: unknown): { errors: Issue[]; warnings: Issu
   if (s.items_n % 8) errors.push({ code: "not_by_eight", field: "items_n" });
   if (s.targets_n % 4) errors.push({ code: "not_by_four", field: "targets_n" });
   if (s.targets_n > s.items_n / 2) errors.push({ code: "too_many_targets", field: "targets_n" });
+  if (s.looks_n > s.shapes_n) errors.push({ code: "too_many_looks", field: "looks_n", n: s.shapes_n });
   if (s.rounds_n % 2) errors.push({ code: "not_even", field: "rounds_n" });
   const over = gameFacts(s).total_s - MAX_GAME_S;
   if (over > 0) errors.push({ code: "game_too_long", field: "game", n: Math.ceil(over) });

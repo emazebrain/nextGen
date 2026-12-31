@@ -4,13 +4,16 @@
  */
 import { paintSky } from "@emb/game-sdk/space";
 import { drawShape, drawThing, swatch } from "@emb/game-sdk/shapes";
-import { gridOf, SIZE, STAR, TARGET, THINGS, type Item, type Rule } from "./sky.ts";
+import { gridOf, SIZE, THINGS, type Item, type Rule } from "./sky.ts";
 
 type G = CanvasRenderingContext2D;
-export type Sign = "both" | Rule;
+/** The look of a whole satellite, by its number, or the one feature that counts. */
+export type Sign = number | Rule;
 export interface Look {
   sign: Sign | null;
   mark: boolean;
+  /** Shows in the middle what to look for, where that changes from sky to sky. */
+  show?: boolean;
   items: Item[] | null;
   tapped: ReadonlySet<number> | null;
 }
@@ -36,7 +39,7 @@ export class CrowdedScene {
   private size = 1;
   private sign = { x: 0, y: 0, w: 0, h: 0 };
 
-  constructor(private readonly mount: HTMLElement, items_n: number, private readonly rules: readonly Rule[], private readonly words: Record<Sign, string>, private readonly font: string) {
+  constructor(private readonly mount: HTMLElement, items_n: number, private readonly rules: readonly Rule[], private readonly first: number, private readonly words: (sign: Sign) => string, private readonly font: string) {
     this.items_n = items_n;
     this.sky.width = this.sky.height = 640;
     paintSky(this.sky.getContext("2d")!, 640, 640);
@@ -92,8 +95,9 @@ export class CrowdedScene {
     g.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
     g.drawImage(this.sky, (this.w - side) / 2, (this.h - side) / 2, side, side);
     if (look.sign) this.drawSign(g, look.sign);
-    if (look.mark) {
-      const a = x + w / 2, b = y + h / 2;
+    const a = x + w / 2, b = y + h / 2;
+    if (look.mark && look.show) drawSatellite(g, a, b, Math.min(60, w / 5, h / 3), THINGS[look.sign as number]!);
+    else if (look.mark) {
       g.strokeStyle = "#ffcf6b";
       g.lineWidth = 6;
       g.beginPath();
@@ -135,7 +139,7 @@ export class CrowdedScene {
     g.fill();
     g.stroke();
     let px = Math.round(h * 0.4);
-    const text = this.words[sign], pic = h * 1.1;
+    const text = this.words(sign), pic = h * 1.1;
     const font = () => (g.font = `700 ${px}px ${this.font}`);
     font();
     while (px > 11 && g.measureText(text).width > w - pic - 48) {
@@ -158,7 +162,7 @@ export class CrowdedScene {
     g.fillRect(0, 0, px, px);
     g.scale(k, k);
     if (kind === "find") {
-      drawSatellite(g, 160, 164, 86, THINGS[TARGET!]!);
+      drawSatellite(g, 160, 164, 86, THINGS[this.first]!);
       g.strokeStyle = "#ffcf6b";
       g.lineWidth = 12;
       g.beginPath();
@@ -184,9 +188,9 @@ export class CrowdedScene {
 
 /** What the sign shows: the whole satellite, or only the feature that counts. */
 function picture(g: G, sign: Sign, x: number, y: number, r: number) {
-  if (sign === "both") drawThing(g, x, y, r, THINGS[TARGET!]!);
-  else if (sign === "star") drawShape(g, x, y, r, THINGS[STAR!]!.shape, "#23305c");
-  else swatch(g, x, y, r * 1.4, r * 0.8, sign === "striped" ? "stripes" : "dots");
+  if (typeof sign === "number") drawThing(g, x, y, r, THINGS[sign]!);
+  else if (sign === "striped" || sign === "dotted") swatch(g, x, y, r * 1.4, r * 0.8, sign === "striped" ? "stripes" : "dots");
+  else drawShape(g, x, y, r, sign, "#23305c");
 }
 /** The same small aerial on every one, so that it tells nothing. */
 function drawSatellite(g: G, x: number, y: number, r: number, thing: (typeof THINGS)[number]) {

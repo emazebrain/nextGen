@@ -1,11 +1,13 @@
 /** One run through the skies and rounds (ADR 0053). Pure: it is told the time and never reads one. */
 import { EARLY_MS, type RoundRecord, type SkyRecord } from "./report.ts";
-import { placesOf, SIGN_MS, TARGET, type Item, type Plan, type Rule } from "./sky.ts";
+import { placesOf, SIGN_MS, type Item, type Plan, type Rule } from "./sky.ts";
 
 export type Now =
-  | { type: "intro"; part: 1 | 2 }
-  | { type: "mark" }
-  | { type: "sky"; at: number; items: Item[]; tapped: ReadonlySet<number> }
+  /** `target` is what to look for in the sky that is there or comes next. */
+  | { type: "intro"; part: 1; target: number }
+  | { type: "intro"; part: 2 }
+  | { type: "mark"; target: number }
+  | { type: "sky"; at: number; target: number; items: Item[]; tapped: ReadonlySet<number> }
   /** What the sign asks for, and the satellites while they wait for an answer. */
   | { type: "round"; at: number; rule: Rule; items: Item[] | null }
   | { type: "over" };
@@ -17,11 +19,11 @@ export class Run {
   private tapped = new Set<number>();
   /** A practice sky that ended sooner moves everything after it forward by this much. */
   private ahead = 0;
-  private now: Now = { type: "mark" };
+  private now: Now = { type: "over" };
 
   constructor(readonly plan: Plan) {
-    this.skies = plan.skies.map(() => ({ items: [], drawn: null, taps: [] }));
-    this.rounds = plan.rounds.map(({ rule, changed, side }) => ({ rule, changed, side, items: [], drawn: null, answer: null, ms: null, extra: 0 }));
+    this.skies = plan.skies.map(({ target }) => ({ target, items: [], drawn: null, taps: [] }));
+    this.rounds = plan.rounds.map(({ rule, changed, shape, side }) => ({ rule, changed, ...(shape && { shape }), side, items: [], drawn: null, answer: null, ms: null, extra: 0 }));
   }
 
   /** `t` is the moment of the picture about to be drawn; a wide screen gets other places than a tall one. */
@@ -31,15 +33,18 @@ export class Run {
   private look(t: number, wide: boolean): Now {
     const s = this.plan.segments.find((x) => t + this.ahead < x.to);
     if (!s) return { type: "over" };
-    if (s.type === "intro") return { type: "intro", part: s.part };
-    if (s.type === "mark") return { type: "mark" };
+    if (s.type === "intro" && s.part === 2) return { type: "intro", part: 2 };
+    if (s.type === "intro" || s.type === "mark") {
+      const next = this.plan.segments.find((x) => x.type === "sky" && x.from >= s.to) as { at: number };
+      return { ...(s.type === "mark" ? { type: "mark" as const } : { type: "intro" as const, part: 1 as const }), target: this.plan.skies[next.at]!.target };
+    }
     if (s.type === "sky") {
       const r = this.skies[s.at]!;
       if (r.drawn === null) {
         Object.assign(r, { drawn: Math.round(t), items: placesOf(this.plan.skies[s.at]!, wide) });
         this.tapped = new Set();
       }
-      return { type: "sky", at: s.at, items: r.items, tapped: this.tapped };
+      return { type: "sky", at: s.at, target: this.plan.skies[s.at]!.target, items: r.items, tapped: this.tapped };
     }
     const r = this.rounds[s.at]!, p = this.plan.rounds[s.at]!;
     if (t + this.ahead < s.from + SIGN_MS) return { type: "round", at: s.at, rule: p.rule, items: null };
@@ -61,7 +66,7 @@ export class Run {
       r.taps.push([ms, i]);
       if (i === null || this.tapped.has(i)) return null;
       this.tapped.add(i);
-      if (this.plan.practice && r.items.every(([kind], k) => kind !== TARGET || this.tapped.has(k))) {
+      if (this.plan.practice && r.items.every(([kind], k) => kind !== r.target || this.tapped.has(k))) {
         const s = this.plan.segments.find((x) => x.type === "sky")!;
         this.ahead = Math.max(0, s.to - t - LOOK_BACK_MS);
       }
