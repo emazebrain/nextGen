@@ -28,7 +28,7 @@ export function ConsentPage() {
   if (patient.isPending) return <MazeLoader label={t("common.loading")} />;
   if (patient.isError) {
     return (
-      <div className="handoff">
+      <div className="handoff handoff--glass">
         <LoadError error={patient.error} retry={() => void patient.refetch()} />
       </div>
     );
@@ -41,7 +41,7 @@ export function ConsentPage() {
   );
 
   return (
-    <div className="handoff">
+    <div className="handoff handoff--glass">
       <div className="handoff__top">
         <Logo />
       </div>

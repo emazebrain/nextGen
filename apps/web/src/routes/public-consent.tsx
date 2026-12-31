@@ -60,7 +60,7 @@ export function PublicConsentPage() {
 
   if (state.step === "loading") {
     return (
-      <div className="handoff">
+      <div className="handoff handoff--glass">
         <div className="handoff__top"><Logo /></div>
         <main id="main" className="handoff__main">
           <MazeLoader label="Loading…" />
@@ -78,7 +78,7 @@ export function PublicConsentPage() {
   return (
     <IntlProvider locale={locale} messages={catalogs[locale as keyof typeof catalogs] ?? catalogs.en} defaultLocale="en">
       <div lang={locale} dir={isRtl(locale as UiLocale) ? "rtl" : "ltr"}>
-        <div className="handoff">
+        <div className="handoff handoff--glass">
           <div className="handoff__top"><Logo /></div>
           <main id="main" className="handoff__main">
             {state.step === "form" && (
@@ -109,7 +109,7 @@ function ErrorPage({ code }: { code: string }) {
     : "Please try again later or contact the clinic.";
 
   return (
-    <div className="handoff">
+    <div className="handoff handoff--glass">
       <div className="handoff__top"><Logo /></div>
       <main id="main" className="handoff__main">
         <Card>

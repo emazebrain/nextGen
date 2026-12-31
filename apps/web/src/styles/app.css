@@ -1860,7 +1860,7 @@ a.gamecard:hover {
   box-shadow: var(--elev-1);
 }
 :root[data-app-bg] .reports .glass {
-  background: var(--glass);
+  background: var(--gloss-sheen), var(--glass);
   border-color: var(--glass-stroke);
   border-radius: var(--glass-radius);
 }
@@ -3466,36 +3466,79 @@ a.gamecard:hover {
   filter: blur(14px);
 }
 :root[data-app-bg] {
-  --glass: color-mix(in srgb, var(--bg-surface) 86%, transparent);
-  --glass-solid: color-mix(in srgb, var(--bg-surface) 94%, transparent);
-  --glass-stroke: color-mix(in srgb, var(--bg-surface) 80%, transparent);
+  --glass: color-mix(in srgb, var(--bg-surface) 68%, transparent);
+  /* The menu and top bar sit straight on the picture, without the veil, so they are a little denser. */
+  --glass-nav: color-mix(in srgb, var(--bg-surface) 78%, transparent);
+  --glass-solid: color-mix(in srgb, var(--bg-surface) 88%, transparent);
+  --glass-stroke: rgb(255 255 255 / 0.9);
   --glass-well: color-mix(in srgb, var(--text-primary) 7%, transparent);
-  --glass-veil: color-mix(in srgb, var(--bg-canvas) 42%, transparent);
+  --glass-veil: color-mix(in srgb, var(--bg-canvas) 34%, transparent);
   --glass-radius: 24px;
-  --glass-blur: saturate(1.5) blur(14px);
+  --glass-blur: saturate(1.8) blur(20px);
+  /* The shine: light falling on the top of a tile, a bright edge with a soft shadow, and the light on a button. */
+  --gloss-sheen: linear-gradient(168deg, rgb(255 255 255 / 0.85) 0%, rgb(255 255 255 / 0.28) 26%, transparent 46%);
+  --gloss-edge: inset 0 1.5px 0 #ffffff, inset 0 -1px 0 rgb(255 255 255 / 0.55), 0 10px 28px rgb(30 30 80 / 0.2);
+  --gloss-btn: linear-gradient(180deg, rgb(255 255 255 / 0.22), transparent 55%);
   /* The theme's real surface colour, for the few things that must stay opaque. */
   --surface-solid: var(--bg-surface);
+  /* On glass the quieter text is a step stronger, so the glass can be clearer and still read at 4.5:1. */
+  --text-secondary: #434c5b;
+}
+:root[data-app-bg]:is([data-theme="light"], [data-theme="system"]) :is(.emb-main, .parent-shell, .auth, .handoff--glass) {
+  --brand-primary: #4a3bc4;
+  --brand-primary-hover: #3d30a8;
 }
 /* Dark theme: a bright patch of the picture behind a dark tile washes out light text far sooner than the reverse,
-   so the dark tiles and veil are denser (measured: 74% gave 3.2:1 for body text over a bright area). */
+   so the tiles and veil are denser and what shows through them is dimmed. */
 :root[data-app-bg][data-theme="dark"] {
-  --glass: color-mix(in srgb, var(--bg-surface) 90%, transparent);
-  --glass-solid: color-mix(in srgb, var(--bg-surface) 96%, transparent);
-  --glass-veil: color-mix(in srgb, var(--bg-canvas) 68%, transparent);
+  --glass: color-mix(in srgb, var(--bg-surface) 74%, transparent);
+  --glass-nav: color-mix(in srgb, var(--bg-surface) 78%, transparent);
+  --glass-solid: color-mix(in srgb, var(--bg-surface) 90%, transparent);
+  --glass-stroke: rgb(255 255 255 / 0.2);
+  --glass-veil: color-mix(in srgb, var(--bg-canvas) 58%, transparent);
+  --glass-blur: saturate(1.7) blur(20px) brightness(0.5);
+  --gloss-sheen: linear-gradient(168deg, rgb(255 255 255 / 0.13) 0%, rgb(255 255 255 / 0.04) 24%, transparent 46%);
+  --gloss-edge: inset 0 1.5px 0 rgb(255 255 255 / 0.28), inset 0 -1px 0 rgb(255 255 255 / 0.07), 0 10px 28px rgb(0 0 0 / 0.38);
+  --gloss-btn: linear-gradient(180deg, rgb(255 255 255 / 0.38), transparent 55%);
+  --text-secondary: #b3bac8;
 }
 @media (prefers-color-scheme: dark) {
   :root[data-app-bg][data-theme="system"] {
-    --glass: color-mix(in srgb, var(--bg-surface) 90%, transparent);
-    --glass-solid: color-mix(in srgb, var(--bg-surface) 96%, transparent);
-    --glass-veil: color-mix(in srgb, var(--bg-canvas) 68%, transparent);
+    --glass: color-mix(in srgb, var(--bg-surface) 74%, transparent);
+    --glass-nav: color-mix(in srgb, var(--bg-surface) 78%, transparent);
+    --glass-solid: color-mix(in srgb, var(--bg-surface) 90%, transparent);
+    --glass-stroke: rgb(255 255 255 / 0.2);
+    --glass-veil: color-mix(in srgb, var(--bg-canvas) 58%, transparent);
+    --glass-blur: saturate(1.7) blur(20px) brightness(0.5);
+    --gloss-sheen: linear-gradient(168deg, rgb(255 255 255 / 0.13) 0%, rgb(255 255 255 / 0.04) 24%, transparent 46%);
+    --gloss-edge: inset 0 1.5px 0 rgb(255 255 255 / 0.28), inset 0 -1px 0 rgb(255 255 255 / 0.07), 0 10px 28px rgb(0 0 0 / 0.38);
+    --gloss-btn: linear-gradient(180deg, rgb(255 255 255 / 0.38), transparent 55%);
+    --text-secondary: #b3bac8;
+  }
+  :root[data-app-bg][data-theme="system"] :is(.emb-main, .parent-shell, .auth, .handoff--glass) {
+    --brand-primary: #a99eff;
+    --brand-primary-hover: #c0b8ff;
   }
 }
-/* Devices that can't blur what's behind an element get nearly solid surfaces instead. */
+/* Devices that can't blur what's behind an element, and people who ask for more contrast or less transparency, get
+   nearly solid surfaces without the shine. */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  :root[data-app-bg] {
+  :root[data-app-bg][data-theme] {
     --glass: color-mix(in srgb, var(--bg-surface) 94%, transparent);
+    --glass-nav: var(--glass);
     --glass-solid: var(--bg-surface);
     --glass-veil: color-mix(in srgb, var(--bg-canvas) 80%, transparent);
+  }
+}
+@media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
+  :root[data-app-bg][data-theme] {
+    --glass: color-mix(in srgb, var(--bg-surface) 97%, transparent);
+    --glass-nav: var(--glass);
+    --glass-solid: var(--bg-surface);
+    --glass-stroke: var(--border-control);
+    --glass-veil: color-mix(in srgb, var(--bg-canvas) 88%, transparent);
+    --gloss-sheen: linear-gradient(transparent, transparent);
+    --gloss-btn: linear-gradient(transparent, transparent);
   }
 }
 
@@ -3505,15 +3548,15 @@ a.gamecard:hover {
   margin: var(--space-3);
   border-radius: 28px;
   background: var(--glass-veil);
-  -webkit-backdrop-filter: saturate(1.2) blur(8px);
-  backdrop-filter: saturate(1.2) blur(8px);
+  -webkit-backdrop-filter: saturate(1.6) blur(14px);
+  backdrop-filter: saturate(1.6) blur(14px);
   box-shadow: var(--elev-2);
   /* Every surface inside the content area turns to glass, including screens' own tiles and rows. --glass was
      worked out from the real surface colour at the root, so this doesn't refer to itself. */
   --bg-surface: var(--glass);
 }
 /* Fields, menus and dialogs keep the real surface: what is typed or chosen must never sit on a see-through ground. */
-:root[data-app-bg] :is(.emb-main, .parent-shell__content) :is(.emb-input, .emb-select, .emb-textarea, .emb-dialog, .emb-disclosure__panel, dialog, [role="dialog"], [role="menu"], [role="listbox"]) {
+:root[data-app-bg] :is(.emb-main, .parent-shell__content) :is(.emb-input, .emb-select, .emb-textarea, .emb-btn--secondary, .emb-dialog, .emb-disclosure__panel, dialog, [role="dialog"], [role="menu"], [role="listbox"]) {
   --bg-surface: var(--surface-solid);
 }
 :root[data-app-bg] .parent-shell__content {
@@ -3526,12 +3569,12 @@ a.gamecard:hover {
 :root[data-app-bg] .emb-rowcard,
 :root[data-app-bg] .emb-pagehead,
 :root[data-app-bg] .glass {
-  background: var(--glass);
+  background: var(--gloss-sheen), var(--glass);
   border: 1px solid var(--glass-stroke);
   border-radius: var(--glass-radius);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
-  box-shadow: var(--elev-1);
+  box-shadow: var(--gloss-edge);
 }
 :root[data-app-bg] .emb-rowcard {
   border-radius: 18px;
@@ -3546,14 +3589,15 @@ a.gamecard:hover {
 :root[data-app-bg] .emb-card .emb-pagehead,
 :root[data-app-bg] .glass .emb-pagehead,
 :root[data-app-bg] .glass .emb-card {
-  background: var(--glass-well);
-  border-color: transparent;
+  background: var(--glass);
+  border-color: var(--glass-well);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   box-shadow: none;
 }
 :root[data-app-bg] .glass .emb-pagehead {
   padding: 0;
+  border: 0;
   background: none;
 }
 :root[data-app-bg] .emb-table thead th {
@@ -3572,10 +3616,10 @@ a.gamecard:hover {
   margin-inline-start: var(--space-3);
   border: 1px solid var(--glass-stroke);
   border-radius: 28px;
-  background: var(--glass);
+  background: var(--gloss-sheen), var(--glass-nav);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
-  box-shadow: var(--elev-2);
+  box-shadow: var(--gloss-edge);
 }
 :root[data-app-bg] .emb-topbar {
   inset-block-start: var(--space-3);
@@ -3583,10 +3627,10 @@ a.gamecard:hover {
   margin-inline: var(--space-3);
   border: 1px solid var(--glass-stroke);
   border-radius: var(--radius-pill);
-  background: var(--glass);
+  background: var(--gloss-sheen), var(--glass-nav);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
-  box-shadow: var(--elev-1);
+  box-shadow: var(--gloss-edge);
 }
 :root[data-app-bg] .emb-nav:hover,
 :root[data-app-bg] .emb-rail__toggle:hover {
@@ -3599,7 +3643,7 @@ a.gamecard:hover {
 :root[data-app-bg] .emb-tabs,
 :root[data-app-bg] .parent-shell__tabs {
   border: 1px solid var(--glass-stroke);
-  background: var(--glass);
+  background: var(--gloss-sheen), var(--glass);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
 }
@@ -3712,16 +3756,16 @@ a.gamecard:hover {
   place-items: center;
   padding: var(--space-4);
   border-radius: 18px;
-  background: color-mix(in srgb, var(--bg-canvas) 30%, transparent);
-  backdrop-filter: saturate(1.2) blur(3px);
+  background: var(--glass-veil, color-mix(in srgb, var(--bg-canvas) 34%, transparent));
+  backdrop-filter: saturate(1.6) blur(5px);
 }
 .appearance__previewcard {
   max-inline-size: 320px;
   padding: var(--space-4);
   border-radius: 18px;
-  background: color-mix(in srgb, var(--bg-surface) 74%, transparent);
-  backdrop-filter: saturate(1.5) blur(10px);
-  box-shadow: var(--elev-1);
+  border: 1px solid var(--glass-stroke, transparent);
+  background: var(--gloss-sheen, linear-gradient(transparent, transparent)), var(--glass, color-mix(in srgb, var(--bg-surface) 68%, transparent));
+  box-shadow: var(--gloss-edge, var(--elev-1));
   font-size: var(--text-14);
   text-align: center;
 }
@@ -4345,6 +4389,7 @@ a.gamecard:hover {
  * the thin veil, where the picture shows through and contrast is not guaranteed. Each gets its own dense ground. */
 :root[data-app-bg] :is(.emb-main, .parent-shell__content) .app-page > :is(p, h2, h3, a):not(.emb-btn),
 :root[data-app-bg] :is(.emb-main, .parent-shell__content) .app-sectiontitle,
+:root[data-app-bg] :is(.emb-main, .parent-shell__content) .app-page > .emb-segmented > legend,
 :root[data-app-bg] :is(.emb-main, .parent-shell__content) .tplgroup > p,
 :root[data-app-bg] .app-footer {
   inline-size: fit-content;
@@ -4385,9 +4430,10 @@ a.gamecard:hover {
   padding: var(--space-3) var(--space-4);
   border: 1px solid var(--glass-stroke);
   border-radius: var(--glass-radius);
-  background: var(--glass);
+  background: var(--gloss-sheen), var(--glass);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
+  box-shadow: var(--gloss-edge);
 }
 :root[data-app-bg] :is(.emb-main, .parent-shell__content) .emb-tabnav {
   padding-block: var(--space-1);
@@ -6028,4 +6074,131 @@ a.gamecard:hover {
   aspect-ratio: 1;
   border-radius: 50%;
   background: radial-gradient(circle, #ffffff 0 14%, #5b4bdb 16%);
+}
+
+/* ------------------------------------------------------------ Shine on everything else (platform background set)
+ * Screens' own tiles, notices and buttons take the same light as the cards. They sit on the veil, which already
+ * blurs the picture, so they need no blur of their own. */
+:root[data-app-bg] :is(.emb-main, .parent-shell__content) :is(.gamecard:not(.gamecard--soon), .tplcard, .opklib__item:not(.is-selected), .cal-grid, .cal-week, .cal-month, .messages-layout, .app-page > .emb-datalist--table) {
+  border-color: var(--glass-stroke);
+  background: var(--gloss-sheen), var(--glass);
+  box-shadow: var(--gloss-edge);
+}
+:root[data-app-bg] :is(.emb-main, .parent-shell__content) :is(.gamecard, .tplcard, .messages-layout, .app-page > .emb-datalist--table) {
+  border-radius: 18px;
+}
+:root[data-app-bg] :is(.emb-main, .parent-shell__content) a.gamecard:hover {
+  border-color: var(--brand-primary);
+}
+/* One pane, with a line between the list and the conversation. */
+:root[data-app-bg] .messages-layout {
+  overflow: hidden;
+}
+:root[data-app-bg] .messages-layout > :is(.messages-sidebar, .messages-conversation) {
+  background: none;
+}
+:root[data-app-bg] .messages-layout > .messages-conversation {
+  border-inline-start: 1px solid var(--glass-well);
+}
+/* A tile inside a card keeps its flat ground. */
+:root[data-app-bg] .emb-card :is(.gamecard, .tplcard) {
+  box-shadow: none;
+}
+/* Notices and late sessions: tinted glass in their own tone. */
+:root[data-app-bg] :is(.emb-main, .parent-shell__content, .auth, .handoff--glass) .emb-alert {
+  border-radius: 16px;
+  background: var(--gloss-sheen), color-mix(in srgb, var(--tone-subtle) 86%, transparent);
+  box-shadow: var(--gloss-edge);
+}
+:root[data-app-bg] .nextup__item--late {
+  background: var(--gloss-sheen), color-mix(in srgb, var(--status-warning-subtle) 86%, transparent);
+}
+:root[data-app-bg] :is(.emb-main, .parent-shell__content, .auth, .handoff--glass) .emb-btn--primary:not(:disabled) {
+  background-image: var(--gloss-btn);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5), 0 4px 12px color-mix(in srgb, var(--brand-primary) 35%, transparent);
+}
+
+/* Full-screen pages: sign-in, password, offline setup, registration and consent. A running session stays plain, so
+   nothing behind it distracts the patient. */
+:root[data-app-bg] .auth {
+  background: none;
+}
+:root[data-app-bg] .auth__brand {
+  background: linear-gradient(168deg, rgb(255 255 255 / 0.2) 0%, transparent 40%), linear-gradient(160deg, rgb(82 66 205 / 0.88) 0%, rgb(62 47 172 / 0.88) 55%, rgb(42 32 124 / 0.9) 100%);
+  -webkit-backdrop-filter: saturate(1.6) blur(14px);
+  backdrop-filter: saturate(1.6) blur(14px);
+}
+:root[data-app-bg][data-theme="dark"] .auth__brand {
+  background: linear-gradient(168deg, rgb(255 255 255 / 0.1) 0%, transparent 40%), linear-gradient(160deg, rgb(42 37 80 / 0.88) 0%, rgb(18 17 31 / 0.9) 100%);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-app-bg][data-theme="system"] .auth__brand {
+    background: linear-gradient(168deg, rgb(255 255 255 / 0.1) 0%, transparent 40%), linear-gradient(160deg, rgb(42 37 80 / 0.88) 0%, rgb(18 17 31 / 0.9) 100%);
+  }
+}
+:root[data-app-bg] :is(.auth__main, .handoff--glass) {
+  background: var(--glass-veil);
+  -webkit-backdrop-filter: saturate(1.6) blur(14px);
+  backdrop-filter: saturate(1.6) blur(14px);
+}
+:root[data-app-bg] .auth__panel {
+  max-inline-size: 464px;
+  padding: var(--space-8);
+  border: 1px solid var(--glass-stroke);
+  border-radius: var(--glass-radius);
+  background: var(--gloss-sheen), var(--glass);
+  box-shadow: var(--gloss-edge);
+}
+:root[data-app-bg] .auth__panel--wide {
+  max-inline-size: 584px;
+}
+:root[data-app-bg] :is(.auth__logo, .handoff--glass .handoff__top > *) {
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-pill);
+  background: var(--glass-solid);
+}
+@media (max-width: 767px) {
+  :root[data-app-bg] .auth__panel {
+    padding: var(--space-4);
+  }
+}
+/* A notice right above the Today tiles touched them. */
+.emb-alert + .today-grid {
+  margin-block-start: var(--space-4);
+}
+/* The parent portal's top bar. */
+:root[data-app-bg] .parent-shell__header {
+  background: var(--gloss-sheen), var(--glass-nav);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--gloss-edge);
+}
+:root[data-app-bg] .parent-shell__tabs {
+  background: var(--gloss-sheen), var(--glass-solid);
+}
+/* "Nothing here" and "not for you" messages that stand on their own page. */
+:root[data-app-bg] :is(.emb-main, .parent-shell__content) .app-page > .emb-empty {
+  border: 1px solid var(--glass-stroke);
+  border-radius: var(--glass-radius);
+  background: var(--gloss-sheen), var(--glass);
+  box-shadow: var(--gloss-edge);
+}
+/* The messages pane is one tile, so its title needs none. */
+:root[data-app-bg] .messages-layout .emb-pagehead {
+  padding: var(--space-2) var(--space-3);
+  border-color: transparent;
+  background: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+/* Quick links and filters outside a card. */
+:root[data-app-bg] :is(.emb-main, .parent-shell__content) .manage-nav__item {
+  border-color: var(--glass-stroke);
+  background: var(--glass-solid);
+}
+:root[data-app-bg] :is(.emb-main, .parent-shell__content) .admin-section__head > .emb-field {
+  padding: var(--space-2) var(--space-3);
+  border-radius: 18px;
+  background: var(--glass-solid);
 }
