@@ -1,6 +1,7 @@
 /** A game's artwork credit shows on its library page (Picture Trail, ADR 0021: Twemoji, CC-BY 4.0). */
 import { describe, expect, it, vi, afterEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { makeQueryClient } from "../src/App.tsx";
@@ -70,5 +71,48 @@ describe("game cards", () => {
     );
     const card = await screen.findByRole("link", { name: /Peek Peek.*Working memory.*Organized search.*Spatial attention/ });
     expect(card.querySelector("img")).toHaveAttribute("src");
+  });
+
+  it("filters the games by one or more focuses, and keeps the filter in the address", async () => {
+    const { LibraryPage } = await import("../src/routes/library.tsx");
+    const router = createMemoryRouter(
+      [
+        { path: "/library", element: <LibraryPage /> },
+        { path: "/library/:gameId", element: <GamePage /> },
+      ],
+      { initialEntries: ["/library?focus=nonsense"] },
+    );
+    render(
+      <PrefsProvider initialLocale="en">
+        <RouterProvider router={router} />
+      </PrefsProvider>,
+    );
+    const user = userEvent.setup();
+    const names = () => [...document.querySelectorAll(".gamecard--picture .gamecard__name")].map((e) => e.textContent);
+    expect(names()).toHaveLength(12);
+
+    await user.click(await screen.findByRole("button", { name: "Filter by focus" }));
+    const group = (name: string) => within(screen.getByRole("group", { name }));
+    await user.click(group("Memory").getByRole("button", { name: "Working memory" }));
+    expect(names()).toEqual(["Peek Peek", "Picture Trail"]);
+    await user.click(group("Perception").getByRole("button", { name: "Spotting differences" }));
+    expect(names()).toEqual(["Catch Me If You Can", "Peek Peek", "Picture Trail", "Down They Go"]);
+    expect(screen.getByText("4 of 12 games")).toBeInTheDocument();
+    expect(router.state.location.search).toBe("?focus=visuospatial_wm&focus=visual_discrimination");
+
+    // Opening a game and going back keeps it, and each choice can be taken off without opening the panel.
+    await user.click(screen.getByRole("link", { name: /Peek Peek/ }));
+    await user.click(screen.getByRole("link", { name: "Library" }));
+    expect(names()).toHaveLength(4);
+    await user.click(screen.getByRole("button", { name: "Remove Working memory" }));
+    expect(names()).toEqual(["Catch Me If You Can", "Down They Go"]);
+
+    await user.click(screen.getByRole("button", { name: "Filter by focus" }));
+    await user.click(screen.getByRole("button", { name: "Clear filter" }));
+    expect(names()).toHaveLength(12);
+
+    // Go/no-go is a form of impulse control, so that filter finds Echo Keys too.
+    await user.click(group("Thinking and control").getByRole("button", { name: "Impulse control" }));
+    expect(names()).toContain("Echo Keys");
   });
 });

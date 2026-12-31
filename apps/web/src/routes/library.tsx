@@ -3,16 +3,16 @@
  * modes it supports, and a preview that runs the real game in demo mode
  * (nothing saved).
  */
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { timerPositionFor } from "@emb/session-rules";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useIntl } from "react-intl";
-import { Aperture, ArrowLeft, Clock, Gamepad2, Play, X } from "lucide-react";
+import { Aperture, ArrowLeft, ChevronDown, Clock, Gamepad2, ListFilter, Play, X } from "lucide-react";
 import type { PlatformParams, SessionMode } from "@emb/game-sdk";
 import type { ResultEnvelope } from "@emb/game-runtime/protocol";
 import { Alert, Button, Card, CheckboxField, Chip, EmptyState, PageHeader, Segmented, SelectField } from "@emb/ui";
 import { GAMES, UPCOMING, findGame, launchParams, localText } from "../games/registry.ts";
-import { FOCUS, GAME_FOCUS, gamePicture, type FocusId } from "../games/cards.ts";
+import { FOCUS, FOCUS_KINDS, GAME_FOCUS, gamePicture, hasFocus, type FocusId } from "../games/cards.ts";
 import { GameFrame } from "../games/GameFrame.tsx";
 import { useT, usePrefs, locales, type Locale, type MessageId } from "../i18n/index.tsx";
 import { useTitle } from "../lib/title.ts";
@@ -22,14 +22,20 @@ export function LibraryPage() {
   const t = useT();
   const { locale } = usePrefs();
   useTitle(t("library.title"));
+  // The filter lives in the address, so it is still there on the way back from a game.
+  const [params, setParams] = useSearchParams();
+  const chosen = FOCUS_IDS.filter((f) => params.getAll("focus").includes(f));
+  const setChosen = (next: FocusId[]) => setParams({ focus: next }, { replace: true });
+  const games = chosen.length ? GAMES.filter((g) => hasFocus(g.manifest.id, chosen)) : GAMES;
   return (
     <div className="app-page">
       <PageHeader title={t("library.title")} description={t("library.intro")} />
       <h2 className="app-sectiontitle">{t("library.games")}</h2>
+      <FocusFilter chosen={chosen} onChange={setChosen} shown={games.length} />
       <ul className="gamegrid">
-        {GAMES.map(({ manifest: m }) => (
+        {games.map(({ manifest: m }) => (
           <li key={m.id}>
-            <Link to={`/library/${m.id}`} className="gamecard gamecard--picture">
+            <Link to={`/library/${m.id}${focusQuery(params)}`} className="gamecard gamecard--picture">
               <img className="gamecard__picture" src={gamePicture(m.id, locale)} alt="" width={800} height={450} />
               <span className="gamecard__body">
                 <span className="gamecard__name">{localText(m.name, locale)}</span>
@@ -46,7 +52,7 @@ export function LibraryPage() {
             </Link>
           </li>
         ))}
-        {UPCOMING.map((g) => (
+        {chosen.length === 0 && UPCOMING.map((g) => (
           <li key={g.id}>
             <div className="gamecard gamecard--soon" aria-disabled="true">
               <span className="gameart gameart--cold gameart--muted" aria-hidden="true">
@@ -78,6 +84,65 @@ export function LibraryPage() {
   );
 }
 
+/** The filter's part of an address, carried through a game's page and preview so "Library" leads back to the same list. */
+function focusQuery(params: URLSearchParams): string {
+  const q = new URLSearchParams(params.getAll("focus").map((f): [string, string] => ["focus", f])).toString();
+  return q && `?${q}`;
+}
+
+const FOCUS_IDS = Object.keys(FOCUS) as FocusId[];
+
+/** Choose one or more focuses; games with any of them stay. Closed at first, so the games stay near the top. */
+function FocusFilter({ chosen, onChange, shown }: { chosen: FocusId[]; onChange: (next: FocusId[]) => void; shown: number }) {
+  const t = useT();
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  const toggle = (f: FocusId) => onChange(chosen.includes(f) ? chosen.filter((c) => c !== f) : [...chosen, f]);
+  return (
+    <section className="focusfilter" aria-label={t("library.filter")}>
+      <div className="focusfilter__bar">
+        <button type="button" className="app-filterchip focusfilter__toggle" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
+          <ListFilter size={18} aria-hidden="true" />
+          {t("library.filter")}
+          <ChevronDown size={18} aria-hidden="true" className="focusfilter__chevron" />
+        </button>
+        {!open &&
+          chosen.map((f) => (
+            <button key={f} type="button" className="app-filterchip is-on" aria-label={t("library.filterRemove", { focus: t(`focus.${f}`) })} onClick={() => toggle(f)}>
+              {t(`focus.${f}`)}
+              <X size={16} aria-hidden="true" />
+            </button>
+          ))}
+        {chosen.length > 0 && (
+          <button type="button" className="app-filterchip" onClick={() => onChange([])}>
+            {t("library.filterClear")}
+          </button>
+        )}
+        <span className="focusfilter__count" aria-live="polite">
+          {chosen.length > 0 ? t("library.filterCount", { shown, total: GAMES.length }) : ""}
+        </span>
+      </div>
+      <div id={id} hidden={!open} className="focusfilter__groups">
+        <p className="app-muted">{t("library.filterHint")}</p>
+        {FOCUS_KINDS.map((kind) => (
+          <div key={kind} role="group" aria-labelledby={`${id}-${kind}`} className="focusfilter__group">
+            <span id={`${id}-${kind}`} className="focusfilter__kind">
+              {t(`focusKind.${kind}`)}
+            </span>
+            <span className="focusfilter__chips">
+              {FOCUS_IDS.filter((f) => FOCUS[f].kind === kind).map((f) => (
+                <button key={f} type="button" className={`app-filterchip focusfilter__chip${chosen.includes(f) ? " is-on" : ""}`} aria-pressed={chosen.includes(f)} onClick={() => toggle(f)}>
+                  <Focus id={f} />
+                </button>
+              ))}
+            </span>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 function Focus({ id }: { id: FocusId }) {
   const t = useT();
   const { kind, icon: Icon } = FOCUS[id];
@@ -96,6 +161,7 @@ export function GamePage() {
   const { locale } = usePrefs();
   const navigate = useNavigate();
   const { gameId = "" } = useParams();
+  const [address] = useSearchParams();
   const game = findGame(gameId);
   const m = game?.manifest;
   const [palette, setPalette] = useState<"warm" | "cold">("warm");
@@ -143,12 +209,13 @@ export function GamePage() {
       q.set("temp", temperature);
       if (background === "textured" && motion) q.set("motion", "1");
     }
+    for (const f of address.getAll("focus")) q.append("focus", f);
     navigate(`/library/${m.id}/preview?${q}`);
   };
 
   return (
     <div className="app-page">
-      <Link to="/library" className="app-textlink app-back">
+      <Link to={`/library${focusQuery(address)}`} className="app-textlink app-back">
         <ArrowLeft size={18} aria-hidden="true" className="emb-flip-rtl" />
         {t("library.title")}
       </Link>
@@ -367,7 +434,7 @@ export function GamePreviewPage() {
     });
   });
 
-  const back = () => navigate(`/library/${gameId}`);
+  const back = () => navigate(`/library/${gameId}${focusQuery(q)}`);
   if (!game) return null;
 
   if (closed || error) {
