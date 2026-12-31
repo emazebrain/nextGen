@@ -24,12 +24,16 @@ export interface EyeSample {
   yaw: number;
   /** 0 = eyes open, 1 = shut. */
   blink: number;
+  /** The same for each eye on its own (ADR 0070): the player's own left and right eye. */
+  each?: Record<Side, Pick<EyeSample, "h" | "blink">>;
 }
+export type Side = "left" | "right"; // physical-ok: a person's eyes
+export const SIDES = ["left", "right"] as const;
 interface Point {
   x: number;
   y: number;
 }
-/** Face-mesh points: the corners of each eye from left to right in the picture, and the two iris centres. */
+/** Face-mesh points: the corners of each eye from left to right in the picture, and the two iris centres. The player's right eye comes first, because the camera is no mirror. */
 const EYES = [[33, 133], [362, 263]] as const;
 const IRISES = [468, 473] as const;
 
@@ -41,7 +45,7 @@ export const median = (a: readonly number[]): number => {
 const mean = (a: readonly number[]) => a.reduce((x, y) => x + y, 0) / a.length;
 
 /** One camera picture's landmarks (and head matrix) to the two numbers that are kept. */
-export function readFace(points: readonly Point[], matrix: ArrayLike<number> | undefined, aspect: number): { h: number; yaw: number } {
+export function readFace(points: readonly Point[], matrix: ArrayLike<number> | undefined, aspect: number): { h: number; yaw: number; left: number; right: number } {
   const at = (i: number) => ({ x: points[i]!.x * aspect, y: points[i]!.y });
   const h = EYES.map(([l, r]) => {
     const a = at(l), b = at(r), dx = b.x - a.x, dy = b.y - a.y, len2 = dx * dx + dy * dy;
@@ -50,12 +54,14 @@ export function readFace(points: readonly Point[], matrix: ArrayLike<number> | u
     // The camera sees the viewer unmirrored: towards the picture's left is towards the viewer's right.
     return 0.5 - ((iris.x - a.x) * dx + (iris.y - a.y) * dy) / len2;
   });
-  return { h: (h[0]! + h[1]!) / 2, yaw: matrix ? (-Math.atan2(matrix[8]!, matrix[10]!) * 180) / Math.PI : 0 };
+  return { h: (h[0]! + h[1]!) / 2, left: h[1]!, right: h[0]!, yaw: matrix ? (-Math.atan2(matrix[8]!, matrix[10]!) * 180) / Math.PI : 0 };
 }
 
 export const gazeOf = (s: Pick<EyeSample, "h" | "yaw">) => s.h + s.yaw / DEG_PER_EYE_WIDTH;
 /** The eyes can be read from this picture: a face was found and the lids are not closing. */
 const readable = (s: EyeSample) => s.face && s.blink < 0.4;
+/** The pictures as if there were only this eye, so that every rule here works for it too. */
+const onlyEye = (samples: readonly EyeSample[], side: Side): EyeSample[] => samples.flatMap((s) => (s.each ? [{ t: s.t, face: s.face, yaw: s.yaw, ...s.each[side] }] : []));
 
 // ---------------------------------------------------------------------------------------------- the dot before the ride
 /** Where the dot goes, 0 = left edge, 1 = right edge. */
@@ -75,10 +81,16 @@ export interface Calibration {
   error: number;
   /** Which way the head points when looking at the screen, in degrees. */
   home_yaw: number;
+  /** The same dots for each eye on its own. */
+  each?: Record<Side, Calibration>;
 }
 
-/** Dots at known places across the screen to a straight line from gaze to screen place. */
+/** Dots at known places across the screen to a straight line from gaze to screen place, for both eyes together and for each. */
 export function calibrate(dots: ReadonlyArray<{ x: number; samples: readonly EyeSample[] }>): Calibration {
+  const one = (side: Side) => fitDots(dots.map((d) => ({ x: d.x, samples: onlyEye(d.samples, side) })));
+  return { ...fitDots(dots), ...(dots.some((d) => d.samples.some((s) => s.each)) ? { each: { left: one("left"), right: one("right") } } : {}) }; // physical-ok: a person's eyes
+}
+function fitDots(dots: ReadonlyArray<{ x: number; samples: readonly EyeSample[] }>): Calibration {
   const none = { slope: 0, g0: 0, error: 1, home_yaw: 0 };
   const pts = dots.flatMap((d) => {
     const good = d.samples.filter(readable);
@@ -140,6 +152,8 @@ export interface EyeSummary {
   search?: GazeSplit | null;
   /** How closely the eyes moved with the line, 0 to 1. Missing = not a measure of this game. */
   follow?: number | null;
+  /** Average miss of the dot test for each eye. Null = that eye could not follow the dots. Missing = measured before each eye was (ADR 0070). */
+  dot_errors?: Record<Side, number | null>;
   /** What the charts are drawn from (ADR 0064). Missing = measured before there were charts, or nothing could be measured. */
   trace?: Trace;
 }
@@ -209,6 +223,7 @@ function restingPlaces(good: readonly EyeSample[], parts: ScreenLog["parts"], it
   return out;
 }
 
+const errorOf = (c: Calibration) => (c.ok ? round(c.error, 3) : null);
 /** What every game starts with: how much the camera saw, and how much of that time the head pointed at the screen. */
 function begin(cal: Calibration | null, play: readonly EyeSample[], ms: number): EyeSummary {
   const seen = play.filter((s) => s.face), rate = ms > 0 ? (play.length * 1000) / ms : 0;
@@ -216,7 +231,7 @@ function begin(cal: Calibration | null, play: readonly EyeSample[], ms: number):
   const out: EyeSummary = {
     v: 1, status: "not_measured", reason: null,
     pictures_per_s: round(rate, 1), face: play.length ? round(seen.length / play.length, 3) : 0,
-    facing: null, dot_error: cal?.ok ? round(cal.error, 3) : null, left: null, right: null, parts: null,
+    facing: null, dot_error: cal?.ok ? round(cal.error, 3) : null, ...(cal?.each ? { dot_errors: { left: errorOf(cal.each.left), right: errorOf(cal.each.right) } } : {}), left: null, right: null, parts: null,
   };
   if (rate < 2) return { ...out, reason: "few_pictures" };
   if (out.face < 0.3) return { ...out, reason: "face_lost" };
@@ -316,17 +331,27 @@ function followed(samples: readonly EyeSample[], line: ReadonlyArray<readonly [t
  * Adds what the charts are drawn from. Left and right are left out when the dot test was too rough to tell them apart,
  * and in games where nothing on the screen says where to look, because there they would mean nothing (ADR 0062).
  */
-function withTrace(out: EyeSummary, cal: Calibration | null, samples: readonly EyeSample[], spans: readonly Span[], shown: Parameters<typeof traceOf>[2], homeAt: (t: number) => number): EyeSummary {
+function withTrace(out: EyeSummary, cal: Calibration | null, samples: readonly EyeSample[], spans: readonly Span[], shown: Parameters<typeof traceOf>[2], homeOf: (samples: readonly EyeSample[]) => (t: number) => number): EyeSummary {
   if (out.status === "not_measured") return out;
   const seen = spans.flatMap((s) => between(samples, s.from, s.to)), ok = cal?.ok ? cal : null, home_yaw = ok ? ok.home_yaw : median(seen.filter((s) => s.face).map((s) => s.yaw));
   const sided = ok !== null && ok.error <= ROUGH && shown.items.length + shown.searches.length + shown.line.length > 0;
-  const placeOf = (s: EyeSample) => {
-    if (!sided || !readable(s)) return null;
-    const home = homeAt(s.t);
-    // Without a rest anywhere the dot test says where the middle is.
-    return 0.5 + (gazeOf(s) - (Number.isNaN(home) ? ok.g0 + ok.slope / 2 : home)) / ok.slope;
+  const placer = (c: Calibration | null | undefined, all: readonly EyeSample[]) => {
+    if (!sided || !c?.ok || c.error > ROUGH) return null;
+    const homeAt = homeOf(all);
+    return (s: EyeSample) => {
+      if (!readable(s)) return null;
+      const home = homeAt(s.t);
+      // Without a rest anywhere the dot test says where the middle is.
+      return 0.5 + (gazeOf(s) - (Number.isNaN(home) ? c.g0 + c.slope / 2 : home)) / c.slope;
+    };
   };
-  return { ...out, trace: traceOf(spans, seen.map((s) => ({ t: s.t, x: placeOf(s), facing: s.face ? Math.abs(s.yaw - home_yaw) < AWAY_DEG : null })), shown, sided) };
+  const both = placer(ok, samples), one = (side: Side) => {
+    const own = seen.every((s) => s.each) ? onlyEye(seen, side) : [], at = own.length ? placer(ok?.each?.[side], onlyEye(samples, side)) : null;
+    return at && own.map(at);
+  };
+  const left = one("left"), right = one("right"); // physical-ok: a person's eyes
+  const pictures = seen.map((s, i) => ({ t: s.t, x: both?.(s) ?? null, facing: s.face ? Math.abs(s.yaw - home_yaw) < AWAY_DEG : null, ...(left || right ? { left: left?.[i] ?? null, right: right?.[i] ?? null } : {}) }));
+  return { ...out, trace: traceOf(spans, pictures, shown, sided) };
 }
 
 /**
@@ -343,8 +368,8 @@ export function readRide(cal: Calibration | null, samples: readonly EyeSample[],
     else before.push({ from: t, to: t });
   }
   const spans = [...before.filter((s) => s.to > s.from && s.to <= (parts[0]?.from ?? Infinity)), ...parts];
-  const good = parts.flatMap((p) => between(samples, p.from, p.to)).filter(readable);
-  return withTrace(measureRide(cal, samples, log, shift), cal, samples, spans, { items, searches: [], line }, homeFrom(restingPlaces(good, parts, items)));
+  const homeOf = (all: readonly EyeSample[]) => homeFrom(restingPlaces(parts.flatMap((p) => between(all, p.from, p.to)).filter(readable), parts, items));
+  return withTrace(measureRide(cal, samples, log, shift), cal, samples, spans, { items, searches: [], line }, homeOf);
 }
 function measureRide(cal: Calibration | null, samples: readonly EyeSample[], log: ScreenLog, shift: number): EyeSummary {
   const parts = inAppTime(log.parts, shift), items = inAppTime(log.items, shift);
@@ -399,9 +424,9 @@ const restsAt = (good: readonly EyeSample[], marks: readonly Span[]) =>
  * to search, or a line to follow. With none of them only facing the screen is.
  */
 export function readGame(cal: Calibration | null, samples: readonly EyeSample[], log: EyeLog, shift: number): EyeSummary {
-  const spans = inAppTime(log.play, shift), good = spans.flatMap((p) => between(samples, p.from, p.to)).filter(readable);
-  const shown = { items: inAppTime(log.items, shift), searches: inAppTime(log.searches, shift), line: log.line.map(([t, x]) => [t + shift, x] as const) };
-  return withTrace(measureGame(cal, samples, log, shift), cal, samples, spans, shown, homeFrom(restsAt(good, inAppTime(log.marks, shift))));
+  const spans = inAppTime(log.play, shift), homeOf = (all: readonly EyeSample[]) => homeFrom(restsAt(spans.flatMap((p) => between(all, p.from, p.to)).filter(readable), inAppTime(log.marks, shift)));
+  const shown = { items: inAppTime(log.items, shift), searches: inAppTime(log.searches, shift), line: log.line.map(([t, x]) => [t + shift, x] as const), things: inAppTime(log.things ?? [], shift), taps: (log.taps ?? []).map(([t, x]) => [t + shift, x] as const) };
+  return withTrace(measureGame(cal, samples, log, shift), cal, samples, spans, shown, homeOf);
 }
 function measureGame(cal: Calibration | null, samples: readonly EyeSample[], log: EyeLog, shift: number): EyeSummary {
   const play = inAppTime(log.play, shift), marks = inAppTime(log.marks, shift), searches = inAppTime(log.searches, shift);

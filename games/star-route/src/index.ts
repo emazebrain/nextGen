@@ -82,17 +82,18 @@ class StarRoute extends ChallengeGame {
     this.scene.draw(look);
   }
 
-  /** The charts only: in the memory part the player looks where the next tap will be. */
+  /** The charts only: in the memory part nothing says where to look before the tap. */
   protected override seen(): Seen | null {
     const n = this.now;
-    return n?.type === "mark" ? { as: "mark", key: "" } : n?.type === "chart" ? { as: "search", key: String(n.at) } : null;
+    return n?.type === "mark" ? { as: "mark", key: "" } : n?.type === "chart" ? { as: "search", key: String(n.at), things: n.signs.map((s, i) => ({ x: this.scene.across(s), wanted: s[0] === FUEL && !n.marked.has(i) })) } : null;
   }
 
   protected press({ t, x, y }: Press): void {
     const run = this.run;
     if (!run || !this.now) return;
-    const things = run.things, at = this.scene.toArea(x, y, this.now.type === "chart" ? things.length : null), did = run.tap(t, hitOf(things, at.x, at.y, at.w, at.h, at.reach));
+    const things = run.things, at = this.scene.toArea(x, y, this.now.type === "chart" ? things.length : null), i = hitOf(things, at.x, at.y, at.w, at.h, at.reach), did = run.tap(t, i);
     if (!did) return;
+    this.tapped(this.scene.across(things[i!]!));
     if ("open" in did) this.announce(this.ctx.t(did.open === "fuel" ? "fuel" : "empty"));
     if (this.mode !== "practice") return;
     if ("mark" in did) this.say(did.mark === FUEL ? "" : this.ctx.t("practice.sign"), true);

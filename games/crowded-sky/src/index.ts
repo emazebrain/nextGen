@@ -89,10 +89,13 @@ class CrowdedSky extends ChallengeGame {
     this.scene.draw(ms, this.look);
   }
 
-  /** Part 1 only: in part 2 the eyes go where the next tap will be. */
+  /** Part 1 is a search. In part 2 the eyes go straight to the one satellite the sign asks for. */
   protected override seen(): Seen | null {
     if (this.look.mark) return { as: "mark", key: this.said };
-    return typeof this.look.sign === "number" && this.look.items ? { as: "search", key: this.said } : null;
+    const { sign, items, tapped } = this.look;
+    if (sign === null || !items) return null;
+    const wanted = (kind: number, i: number) => (typeof sign === "number" ? kind === sign && !tapped?.has(i) : fits(kind, sign));
+    return { as: typeof sign === "number" ? "search" : "find", key: this.said, things: items.map((item, i) => ({ x: this.scene.across(item), wanted: wanted(item[0], i) })) };
   }
 
   protected press({ t, x, y }: Press): void {
@@ -101,6 +104,7 @@ class CrowdedSky extends ChallengeGame {
     const at = this.scene.toSky(x, y), items = run.items, i = hitOf(items, at.x, at.y, at.w, at.h, at.reach), kind = run.tap(t, i);
     if (kind === null) return;
     this.scene.send(items[i!]!);
+    this.tapped(this.scene.across(items[i!]!));
     if (this.mode !== "practice") return;
     const { sign } = this.look;
     if (typeof sign === "number") this.say(kind === sign ? "" : this.ctx.t("practice.look", { what: this.words(sign) }), true);

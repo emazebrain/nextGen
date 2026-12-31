@@ -6008,6 +6008,10 @@ a.gamecard:hover {
   margin: 0;
   font-size: var(--text-16);
 }
+/* The names of the columns are long and the numbers under them short. */
+.eyechart .chal-table th {
+  white-space: normal;
+}
 .eyechart__tip {
   inline-size: 210px;
 }
@@ -6030,13 +6034,65 @@ a.gamecard:hover {
   border-radius: 2px;
   background: var(--chart-1);
 }
+/* Blue is the left eye and red the right one, as in the usual eye recordings. Where the eyes should be is ink. */
+.eyechart :is(.is-both, .is-eye-both) {
+  --eye: var(--chart-1);
+}
+.eyechart :is(.is-left, .is-eye-left) {
+  --eye: var(--chart-eye-left);
+}
+.eyechart :is(.is-right, .is-eye-right) {
+  --eye: var(--chart-eye-right);
+}
+.eyechart .is-goals {
+  --eye: var(--text-primary);
+}
+.eyechart__swatch:is(.is-eye-both, .is-eye-left, .is-eye-right) {
+  background: var(--eye);
+}
+.eyechart__eye {
+  stroke: var(--eye);
+}
+.eyechart__dot {
+  fill: var(--eye);
+}
+.eyechart__swatch.is-wanted {
+  background: var(--text-primary);
+}
+.eyechart__swatch.is-other {
+  block-size: 1px;
+  background: var(--chart-axis);
+}
+.eyechart__swatch.is-tap {
+  inline-size: 11px;
+  block-size: 11px;
+  border: 2px solid var(--text-primary);
+  border-radius: 50%;
+  background: var(--bg-surface);
+}
+.eyechart__wanted {
+  stroke: var(--text-primary);
+  stroke-width: 2;
+  opacity: 0.55;
+}
+.eyechart__other {
+  fill: none;
+  stroke: var(--chart-axis);
+  stroke-width: 1;
+  opacity: 0.4;
+}
+.eyechart__tap {
+  fill: var(--bg-surface);
+  stroke: var(--text-primary);
+  stroke-width: 2;
+}
 .eyechart__swatch.is-item {
   block-size: 8px;
   border-radius: 4px;
-  background: var(--chart-2);
+  background: var(--text-secondary);
 }
 .eyechart__swatch.is-line {
-  background: var(--chart-2);
+  background: var(--text-secondary);
 }
 .eyechart__swatch.is-search {
   block-size: 14px;
@@ -6064,11 +6120,11 @@ a.gamecard:hover {
   stroke-width: 2;
 }
 .eyechart__item {
-  fill: var(--chart-2);
+  fill: var(--text-secondary);
 }
 .eyechart__line {
   fill: none;
-  stroke: var(--chart-2);
+  stroke: var(--text-secondary);
   stroke-width: 2;
   stroke-linejoin: round;
   stroke-linecap: round;
@@ -6133,7 +6189,7 @@ a.gamecard:hover {
   inline-size: 120px;
   block-size: 10px;
   border-radius: 5px;
-  background: linear-gradient(in oklab to right, var(--chart-band), var(--chart-1));
+  background: linear-gradient(in oklab to right, var(--chart-band), var(--eye));
 }
 .chal-play__panel {
   display: grid;

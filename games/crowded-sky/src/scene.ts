@@ -82,6 +82,9 @@ export class CrowdedScene {
     return { x: x - this.area.x, y: y - this.area.y, w: this.area.w, h: this.area.h, reach: this.size * 0.68 };
   }
 
+  /** Where a satellite is across the screen, from 0 to 1. */
+  across = ([, x]: Item) => (this.area.x + (x * this.area.w) / 1000) / this.w;
+
   send([, x, y]: Item): void {
     this.sent = { x: this.area.x + (x * this.area.w) / 1000, y: this.area.y + (y * this.area.h) / 1000, from: this.now };
   }

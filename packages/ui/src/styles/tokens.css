@@ -32,6 +32,8 @@
   /* Charts (validated with the dataviz palette checker against the card surface) */
   --chart-1: #5b4bdb;
   --chart-2: #d9591c;
+  --chart-eye-left: #2563eb;
+  --chart-eye-right: #d92d20;
   --chart-grid: #e2e5ee;
   --chart-axis: #8b93a3;
   --chart-band: #eef0f6;
@@ -133,6 +135,8 @@
   --hemi-cold: #7cc8f0;
   --chart-1: #8f80f7;
   --chart-2: #e76624;
+  --chart-eye-left: #3b82f6;
+  --chart-eye-right: #e5484d;
   --chart-grid: #2a2f3a;
   --chart-axis: #6b7385;
   --chart-band: #1f232d;
@@ -170,6 +174,8 @@
     --hemi-cold: #7cc8f0;
     --chart-1: #8f80f7;
     --chart-2: #e76624;
+    --chart-eye-left: #3b82f6;
+    --chart-eye-right: #e5484d;
     --chart-grid: #2a2f3a;
     --chart-axis: #6b7385;
     --chart-band: #1f232d;

@@ -250,17 +250,21 @@ function madeUpEyes(id: string, late: number) {
   const items = id === "signal-keeper" ? every(28, (i) => ({ from: 3000 + i * 3400, to: 4100 + i * 3400, x: [0.15, 0.85, 0.3, 0.7][(i * 7) % 4]! })) : [];
   const searches = id === "crowded-sky" ? every(6, (i) => ({ from: 1500 + i * 16_500, to: 16_500 + i * 16_500 })) : [];
   const way = (t: number) => 0.5 + 0.36 * (0.78 * Math.sin(t / 1432) + 0.22 * Math.sin(t / 622 + 1)), line = id === "right-on-time" ? every(450, (i) => [i * 100, way(i * 100)] as const) : [];
+  // Things to find are found one after the other, and each is tapped then.
+  const things = searches.flatMap((s, k) => every(48, (i) => ({ from: s.from, to: i % 3 ? s.to : s.from + 1200 + ((i / 3) * 5 % 16) * 1100, x: 0.06 + 0.125 * (i % 8) + 0.01 * ((i * 7 + k) % 4), wanted: i % 3 === 0 })).map((r) => ({ ...r, to: Math.min(r.to, s.to) })));
+  const goals = things.filter((r) => r.wanted && searches.every((s) => r.to !== s.to)).sort((a, b) => a.to - b.to), taps = goals.map((r) => [r.to, r.x] as const);
   const sided = items.length + searches.length + line.length > 0;
   let eyes = 0.5;
   const pictures = every(2400, (i) => {
     const t = i * 41.7, item = items.find((k) => t >= k.from + late && t < k.to + late);
-    const to = item ? item.x : line.length && t < 45_000 ? way(t - late) : searches.length ? 0.35 + 0.3 * Math.sin(Math.floor(t / 420) * 2.4) : 0.5;
+    const to = item ? item.x : line.length && t < 45_000 ? way(t - late) : (goals.find((r) => r.to >= t - 100 && r.to < t + 900)?.x ?? 0.5);
     eyes += (to - eyes) * 0.5;
     const away = t > 61_000 && t < 65_000, lost = t > 80_000 && t < 82_000;
-    return { t, x: t % 4700 < 160 || away || lost ? null : eyes + 0.02 * Math.sin(i * 1.7), facing: lost ? null : !away };
+    const x = t % 4700 < 160 || away || lost ? null : eyes + 0.02 * Math.sin(i * 1.7), apart = x === null ? null : 0.035 + 0.015 * Math.sin(i * 0.9);
+    return { t, x, left: x === null ? null : x + apart!, right: x === null ? null : x - apart!, facing: lost ? null : !away };
   });
-  const trace = traceOf([{ from: 0, to: 52_000 }, { from: 52_000, to: 100_000 }], pictures, { items, searches, line }, sided);
-  return { v: 1, status: sided ? "measured" : "partly", reason: null, pictures_per_s: 24, face: 0.98, facing: 0.96, dot_error: sided ? 0.04 : null, left: null, right: null, parts: null, trace }; // physical-ok: sides of the screen
+  const trace = traceOf([{ from: 0, to: 52_000 }, { from: 52_000, to: 100_000 }], pictures, { items, searches, line, things, taps }, sided);
+  return { v: 1, status: sided ? "measured" : "partly", reason: null, pictures_per_s: 24, face: 0.98, facing: 0.96, dot_error: sided ? 0.04 : null, dot_errors: sided ? { left: 0.04, right: 0.05 } : { left: null, right: null }, left: null, right: null, parts: null, trace }; // physical-ok: sides of the screen
 }
 /** Made-up results of the other short games, how their pages show them, and the first words of the game itself. */
 const SHORT_GAMES = [
@@ -328,6 +332,7 @@ test("the other short games, each alone in a draft: settings, results in two lan
       for (const name of rows) await expect(page.getByRole("row", { name })).toBeVisible();
       await expect(page.getByRole("group", { name: /^Facing the screen over time/ })).toBeVisible();
       await expect(page.getByRole("group", { name: /^Eye position over time/ })).toHaveCount(["signal-keeper", "crowded-sky", "right-on-time"].includes(id) ? 1 : 0);
+      if (["signal-keeper", "crowded-sky", "right-on-time"].includes(id)) await expect(page.getByRole("radio", { name: "Left eye" })).toBeVisible();
       await axe(page, `${id} results`);
       await fits(page, `${id} results`);
       await page.screenshot({ path: `test-results/screens/${99 + i}-${id}-results.png`, fullPage: true });

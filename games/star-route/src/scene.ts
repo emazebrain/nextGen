@@ -71,6 +71,9 @@ export class StarScene {
     return { x: x - a.x, y: y - a.y, w: a.w, h: a.h, reach: chart ? Math.max(this.signR(chart) * 1.25, (a.w / (chart / ROWS)) * 0.5) : this.starR() * 1.25 };
   }
 
+  /** Where a sign or a star is across the screen, from 0 to 1. */
+  across = ([, x]: Placed) => (this.area.x + (x * this.area.w) / 1000) / this.w;
+
   draw(look: Look): void {
     const g = this.g, side = Math.max(this.w, this.h), { x, y, w, h } = this.area;
     g.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
