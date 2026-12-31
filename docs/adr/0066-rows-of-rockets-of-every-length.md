@@ -4,7 +4,7 @@ Status: Accepted (2026-12-31). The product owner set two rockets in a row and sa
 
 ## Context
 
-ADR 0059 mixed single rockets with longer rows, but divided each block starting from the longest. With 2 in a row a game had 13 pairs and 8 single rockets, and it began with one pair in the warm-up and three more before the first single one.
+ADR 0059 mixed single rockets with longer rows, but divided each block starting from the longest. With 2 in a row a game had 12 pairs and 8 single rockets, and it began with one pair in the warm-up and two more before the first single one.
 
 ## Decision
 
