@@ -52,6 +52,13 @@ export const GAME_FOCUS: Record<string, readonly [FocusId, FocusId, FocusId]> = 
   "down-they-go": ["visual_discrimination", "inhibition", "reaction_time"],
 };
 
+export const FOCUS_KINDS: readonly FocusKind[] = ["memory", "attention", "perception", "thinking", "movement"];
+
+/** The games with any of the chosen focuses on their card. "Impulse control" also finds go/no-go, which is one form of it. */
+export function hasFocus(gameId: string, chosen: readonly FocusId[]): boolean {
+  return !!GAME_FOCUS[gameId]?.some((f) => chosen.includes(f) || (f === "go_no_go" && chosen.includes("inhibition")));
+}
+
 const PICTURES = import.meta.glob<string>("./cards/*.webp", { eager: true, query: "?url", import: "default" });
 
 /** The game's snapshot; one that shows words has a picture per language (`<id>.he.webp`). */

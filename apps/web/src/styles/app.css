@@ -1020,6 +1020,71 @@ a.gamecard:hover {
   gap: var(--space-2);
   padding-block-start: var(--space-3);
 }
+.focusfilter {
+  display: grid;
+  gap: var(--space-3);
+  margin-block-end: var(--space-4);
+}
+.focusfilter__bar,
+.focusfilter__chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.focusfilter .app-filterchip {
+  gap: var(--space-2);
+}
+.focusfilter__toggle {
+  font-weight: 600;
+}
+.focusfilter__toggle[aria-expanded="true"] .focusfilter__chevron {
+  transform: rotate(180deg);
+}
+.focusfilter__count {
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--bg-surface);
+  font-size: var(--text-14);
+  font-weight: 600;
+}
+.focusfilter__count:empty {
+  padding: 0;
+}
+.focusfilter__groups {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--border-decorative);
+  border-radius: var(--radius-card);
+  background: var(--bg-surface);
+}
+.focusfilter__groups[hidden] {
+  display: none;
+}
+.focusfilter__group {
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr);
+  gap: var(--space-2);
+}
+.focusfilter__kind {
+  align-self: start;
+  padding-block: var(--space-3);
+  font-size: var(--text-14);
+  font-weight: 600;
+}
+.focusfilter__chip {
+  padding-inline: var(--space-2) var(--space-3);
+}
+@media (max-width: 767px) {
+  .focusfilter__group {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .focusfilter__kind {
+    padding-block: var(--space-1);
+  }
+}
 .gamefocus {
   display: flex;
   align-items: center;
@@ -3610,7 +3675,7 @@ a.gamecard:hover {
   --bg-surface: var(--glass);
 }
 /* Fields, menus and dialogs keep the real surface: what is typed or chosen must never sit on a see-through ground. */
-:root[data-app-bg] :is(.emb-main, .parent-shell__content) :is(.emb-input, .emb-select, .emb-textarea, .emb-btn--secondary, .emb-dialog, .emb-disclosure__panel, dialog, [role="dialog"], [role="menu"], [role="listbox"]) {
+:root[data-app-bg] :is(.emb-main, .parent-shell__content) :is(.emb-input, .emb-select, .emb-textarea, .emb-btn--secondary, .focusfilter .app-filterchip, .focusfilter__count, .emb-dialog, .emb-disclosure__panel, dialog, [role="dialog"], [role="menu"], [role="listbox"]) {
   --bg-surface: var(--surface-solid);
 }
 :root[data-app-bg] .parent-shell__content {
@@ -6133,12 +6198,12 @@ a.gamecard:hover {
 /* ------------------------------------------------------------ Shine on everything else (platform background set)
  * Screens' own tiles, notices and buttons take the same light as the cards. They sit on the veil, which already
  * blurs the picture, so they need no blur of their own. */
-:root[data-app-bg] :is(.emb-main, .parent-shell__content) :is(.gamecard:not(.gamecard--soon), .tplcard, .opklib__item:not(.is-selected), .cal-grid, .cal-week, .cal-month, .messages-layout, .app-page > .emb-datalist--table) {
+:root[data-app-bg] :is(.emb-main, .parent-shell__content) :is(.gamecard:not(.gamecard--soon), .focusfilter__groups, .tplcard, .opklib__item:not(.is-selected), .cal-grid, .cal-week, .cal-month, .messages-layout, .app-page > .emb-datalist--table) {
   border-color: var(--glass-stroke);
   background: var(--gloss-sheen), var(--glass);
   box-shadow: var(--gloss-edge);
 }
-:root[data-app-bg] :is(.emb-main, .parent-shell__content) :is(.gamecard, .tplcard, .messages-layout, .app-page > .emb-datalist--table) {
+:root[data-app-bg] :is(.emb-main, .parent-shell__content) :is(.gamecard, .focusfilter__groups, .tplcard, .messages-layout, .app-page > .emb-datalist--table) {
   border-radius: 18px;
 }
 :root[data-app-bg] :is(.emb-main, .parent-shell__content) a.gamecard:hover {

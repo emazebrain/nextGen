@@ -12,6 +12,7 @@ The cards showed an icon, which says little about a game. The product owner aske
 - **Three focuses, the main one first**, in `games/cards.ts`. Each must be a skill in the game's manifest (a test checks), in shorter words. Colour marks the kind: memory, attention, perception, thinking and control, movement and timing.
 - **"Go/no-go" only for Echo Keys**, marked optional, because its go/no-go balls start switched off. Holding back elsewhere is "Impulse control".
 - **No brain areas on the cards.** Five of the twelve games list none, the lists have not been checked by the clinical advisor, and the lawyer's answer on brain claims is open. The game pages keep the areas they already showed.
+- **A filter by focus** (asked for by the product owner, 2026-12-31), under one button above the games. It uses the three focuses on the cards, so a card always shows why it matched. Choosing several shows games with any of them; "Impulse control" also finds go/no-go. The choice is kept in the address, so it survives opening a game and going back. The OPK library is not filtered: it has no focuses.
 
 ## Consequences
 

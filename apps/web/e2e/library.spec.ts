@@ -3,7 +3,7 @@
  * real Catch Me If You Can in a sandboxed frame with the shared HUD.
  */
 import { expect, test, type Page } from "@playwright/test";
-import { axe, enrol, shot } from "./helpers.ts";
+import { axe, enrol, fits, shot } from "./helpers.ts";
 
 test.describe.configure({ mode: "serial" });
 
@@ -26,6 +26,15 @@ test("the library lists games and previews Catch Me If You Can in both palettes"
   await expect(page.getByRole("heading", { level: 1, name: "Library" })).toBeVisible();
   await axe(page, "library");
   await shot(page, "30-library");
+
+  // Filter by focus: the panel is accessible, and only matching games stay.
+  await page.getByRole("button", { name: "Filter by focus" }).click();
+  await page.getByRole("button", { name: "Working memory" }).click();
+  await expect(page.getByText("2 of 12 games")).toBeVisible();
+  await expect(page.getByRole("link", { name: /Catch Me If You Can/ })).toHaveCount(0);
+  await axe(page, "library filter");
+  await fits(page, "library filter");
+  await page.getByRole("button", { name: "Clear filter" }).click();
 
   await page.getByRole("link", { name: /Catch Me If You Can/ }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Catch Me If You Can" })).toBeVisible();
