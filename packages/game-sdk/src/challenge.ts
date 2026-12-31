@@ -58,6 +58,7 @@ export abstract class ChallengeGame implements GameModule {
   private readySince = 0;
   private ways = new Map<InputWay, number>();
   private padWas: number | null = null;
+  private pressedAt = 0;
   private interruptions = 0;
   private frames = { drawn: 0, slow: 0, longest_ms: 0 };
   private direction: Played["screen"]["direction"] | null = null;
@@ -214,7 +215,12 @@ export abstract class ChallengeGame implements GameModule {
     }
     if (this.mode !== "practice" && this.mode !== "main") return;
     if (this.mode === "main") this.ways.set(way, (this.ways.get(way) ?? 0) + 1);
+    this.pressedAt = browser;
     this.press({ way, t: this.at(browser), x, y });
+  }
+  /** The press that is being handled landed on a thing at this place across the screen, 0 to 1. */
+  protected tapped(across: number): void {
+    if (this.mode === "main") this.eyes.tap(this.pressedAt, across);
   }
   private onPointerDown = (e: PointerEvent) => {
     e.preventDefault();

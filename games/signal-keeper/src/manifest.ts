@@ -13,7 +13,7 @@ export const manifest: GameManifest = {
     en: "A lost ship sends its route as lights: repeat the stars in the same order.",
     he: "ספינה אבודה שולחת את המסלול שלה באורות: חוזרים על הכוכבים באותו סדר.",
   },
-  version: "1.0.0",
+  version: "1.1.0",
   sdkVersion: "^2.0.0",
   entry: "index.js",
   renderer: "canvas2d",

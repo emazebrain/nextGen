@@ -45,6 +45,7 @@ export function Eyes({ eye, before, game = false, facingOnly = false }: { eye: E
     row(t("challenge.eyes.row.face"), (e) => f.pct(e.face)),
     row(t("challenge.eyes.row.rate"), (e) => f.num(e.pictures_per_s)),
     row(t("challenge.eyes.row.error"), (e) => f.pct(e.dot_error)),
+    ...(eye.dot_errors ? (["left", "right"] as const).map((side) => row(t("challenge.eyes.row.errorOf", { side }), (e) => ((v) => (v === null ? none : f.pct(v)))(e.dot_errors?.[side] ?? null))) : []), // physical-ok: a person's eyes
   ];
   return (
     <>

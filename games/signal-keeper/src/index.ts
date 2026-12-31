@@ -107,7 +107,9 @@ class SignalKeeper extends ChallengeGame {
 
   protected press({ t, x, y }: Press): void {
     const [a, b] = this.scene.toArea(x, y), star = starAt(a, b);
-    if (this.current?.tap(t, star, a, b)) this.scene.tap(star!);
+    if (!this.current?.tap(t, star, a, b)) return;
+    this.scene.tap(star!);
+    this.tapped(this.scene.across(star!));
   }
 
   protected interrupt(): void {

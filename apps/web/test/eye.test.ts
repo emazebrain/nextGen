@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { ScreenLog } from "@emb/game-rider-on-a-storm/report";
 import { EyeLogger, type EyeLog, type Seen } from "@emb/game-sdk/eyes";
 import { ClockMatch, DEG_PER_EYE_WIDTH, DOTS, calibrate, readFace, readGame, readRide, type Calibration, type EyeSample } from "../src/challenge/eye/analysis.ts";
-import { MOST_MOMENTS, heatOf, traceOf } from "../src/challenge/eye/trace.ts";
+import { MOST_MOMENTS, goalsOf, heatOf, nearOf, placesOf, traceOf } from "../src/challenge/eye/trace.ts";
 
 const SLOPE = 0.35; // gaze per screen width
 let noise = 7;
@@ -146,7 +146,12 @@ describe("one picture", () => {
   };
   it("the camera is not a mirror: irises towards the picture's left mean the viewer looks right", () => {
     expect(readFace(face(-0.2), undefined, 16 / 9).h).toBeCloseTo(0.2, 5);
-    expect(readFace(face(0), undefined, 16 / 9)).toEqual({ h: expect.closeTo(0, 5), yaw: 0 });
+    expect(readFace(face(0), undefined, 16 / 9)).toMatchObject({ h: expect.closeTo(0, 5), yaw: 0 });
+  });
+  it("each eye on its own: the one on the picture's left is the player's right eye", () => {
+    const p = face(0);
+    p[468] = { x: 0.43 - 0.012, y: 0.4 };
+    expect(readFace(p, undefined, 16 / 9)).toMatchObject({ h: expect.closeTo(0.1, 5), left: expect.closeTo(0, 5), right: expect.closeTo(0.2, 5) });
   });
   it("turning the head while looking at the same place roughly cancels out", () => {
     expect(13 / DEG_PER_EYE_WIDTH).toBeCloseTo(0.1, 5);
@@ -168,7 +173,7 @@ describe("the game's log", () => {
   it("one span for as long as the same thing is there, up to the picture without it", () => {
     const a: Seen = { as: "item", key: "1", x: 0.21234 }, b: Seen = { as: "item", key: "2", x: 0.8 };
     expect(run([[0, { as: "mark", key: "" }], [16, { as: "mark", key: "" }], [32, a], [48, a], [64, b], [80, null]])).toEqual({
-      play: [{ from: 0, to: 80 }], marks: [{ from: 0, to: 32 }], items: [{ from: 32, to: 64, x: 0.212 }, { from: 64, to: 80, x: 0.8 }], searches: [], line: [],
+      play: [{ from: 0, to: 80 }], marks: [{ from: 0, to: 32 }], items: [{ from: 32, to: 64, x: 0.212 }, { from: 64, to: 80, x: 0.8 }], searches: [], line: [], things: [], taps: [],
     });
   });
   it("a pause is not play, leaves out the thing it cut short, and keeps the search it interrupted in two parts", () => {
@@ -179,6 +184,12 @@ describe("the game's log", () => {
   });
   it("the line ten times a second", () => {
     expect(run(Array.from({ length: 60 }, (_, i) => [i * 17, { as: "line", x: 0.5 }])).line).toHaveLength(10);
+  });
+  it("the things of a search: a wanted one until it is found, the others all the time; a quick round is no search", () => {
+    const sky = (found: boolean): Seen => ({ as: "search", key: "0", things: [{ x: 0.2, wanted: !found }, { x: 0.7, wanted: false }] }), round: Seen = { as: "find", key: "1", things: [{ x: 0.9, wanted: true }] };
+    const l = run([[0, sky(false)], [100, sky(false)], [200, sky(true)], [300, sky(true)], [400, null], [500, round], [600, round], [600, "cut"], [900, round], [950, round]]);
+    expect(l.things).toEqual([{ from: 0, to: 200, x: 0.2, wanted: true }, { from: 0, to: 400, x: 0.7, wanted: false }, { from: 500, to: 600, x: 0.9, wanted: true }, { from: 900, to: 950, x: 0.9, wanted: true }]);
+    expect(l.searches).toEqual([{ from: 0, to: 400 }]);
   });
 });
 
@@ -341,10 +352,67 @@ describe("what the charts are drawn from", () => {
     expect(t.items[0]).toEqual([33_900, 35_900, 15]);
     for (const i of [20, 100, 200]) expect(Math.abs(t.eyes![i]! - t.line[i]!)).toBeLessThan(8);
   });
+  describe("each eye on its own, and where they should be (ADR 0070)", () => {
+    // The left eye goes all the way to the thing, the right one stays in the middle and is read a little unlike the left.
+    const two = (t: number, l: number, r: number, over: Partial<EyeSample> = {}): EyeSample => {
+      const left = { h: 0.05 + (l - 0.5) * SLOPE + rnd() * 0.005, blink: 0.05 }, right = { h: -0.03 + (r - 0.5) * 0.3 + rnd() * 0.005, blink: 0.05 };
+      return { t, face: true, yaw: 3, h: (left.h + right.h) / 2, blink: 0.05, each: { left, right }, ...over };
+    };
+    const twoDots = (right: (x: number) => number) => calibrate(DOTS.map((x, i) => ({ x, samples: Array.from({ length: 12 }, (_, k) => two(i * 1500 + 700 + k * 66, x, right(x))) })));
+    const sky: EyeLog = {
+      ...EMPTY, play: [{ from: 0, to: 40_000 }], marks: [{ from: 0, to: 2000 }], searches: [{ from: 2000, to: 40_000 }],
+      things: [...[0.1, 0.9, 0.1, 0.9, 0.1, 0.9].map((x, i) => ({ from: 2000, to: 8000 + i * 6000, x, wanted: true })), { from: 2000, to: 40_000, x: 0.4, wanted: false }],
+      taps: [0.1, 0.9, 0.1, 0.9, 0.1, 0.9].map((x, i) => [8000 + i * 6000, x]),
+    };
+    const goal = (t: number) => (t < 2000 || t >= 38_000 ? 0.5 : Math.floor((t - 2000) / 6000) % 2 ? 0.9 : 0.1);
+    const seen = (over?: (t: number) => Partial<EyeSample>) => Array.from({ length: 800 }, (_, i) => i * 50).map((t) => two(t + SHIFT, goal(t), 0.5, over?.(t)));
+    const cal2 = twoDots((x) => x);
+
+    it("two lines that differ, the things to find, and the taps", () => {
+      const r = readGame(cal2, seen(), sky, SHIFT), t = r.trace!, p = placesOf(t)!;
+      expect(r.dot_errors!.left).toBeLessThan(0.05);
+      expect(Math.abs(p.left![50]! - 10)).toBeLessThan(6);
+      expect(Math.abs(p.left![100]! - 90)).toBeLessThan(6);
+      expect(p.right!.every((x) => Math.abs(x! - 50) < 8)).toBe(true);
+      expect(p.both![50]).toBe(Math.round((p.left![50]! + p.right![50]!) / 2));
+      expect(t.wanted![1]).toEqual([2000, 14_000, 90]);
+      expect(t.others).toEqual([[2000, 40_000, [40]]]);
+      expect(t.taps![0]).toEqual([8000, 10]);
+      expect(heatOf(t, "left")!.shares[10]).toBeLessThan(0.1);
+      expect(heatOf(t, "right")!.shares[10]).toBeGreaterThan(0.5);
+      expect(goalsOf(t)!.flatMap((v, i) => (v ? [i] : []))).toEqual([2, 18]);
+    });
+    it("how near they came, beside eyes that stayed in the middle", () => {
+      const t = readGame(cal2, seen(), sky, SHIFT).trace!;
+      expect(nearOf(t, "left").taps).toMatchObject({ n: 6, still: 40 });
+      expect(nearOf(t, "left").taps!.off).toBeLessThan(6);
+      expect(nearOf(t, "right").taps!.off).toBeGreaterThan(34);
+      expect(nearOf(t, "left")).not.toHaveProperty("line");
+      expect(nearOf({ ...t, taps: t.taps!.slice(0, 4) }, "left").taps).toBeNull();
+    });
+    it("an eye that is shut is a gap in its own line only", () => {
+      const p = placesOf(readGame(cal2, seen((t) => (t >= 10_000 && t < 12_000 ? { each: { left: { h: 0, blink: 0.9 }, right: { h: -0.03, blink: 0.05 } } } : {})), sky, SHIFT).trace!)!;
+      expect(p.left![110]).toBeNull();
+      expect(p.right![110]).not.toBeNull();
+      expect(p.both![110]).toBe(p.right![110]);
+    });
+    it("an eye that can't follow the dots has no line, and results from before still have one for both", () => {
+      const r = readGame(twoDots(() => 0.5), seen(), sky, SHIFT);
+      expect(r.dot_errors!.right).toBeNull();
+      expect(Object.keys(placesOf(r.trace!)!)).toEqual(["both", "left"]);
+      expect(Object.keys(placesOf(readGame(cal, eyes(40, goal), sky, SHIFT).trace!)!)).toEqual(["both"]);
+    });
+    it("the line and the single things count too", () => {
+      const at = (t: number) => 0.5 + 0.3 * Math.sin(t / 1500), line: EyeLog = { ...EMPTY, play: [{ from: 0, to: 30_000 }], line: Array.from({ length: 300 }, (_, i) => [i * 100, at(i * 100)]) };
+      const near = nearOf(readGame(cal, eyes(30, at), line, SHIFT).trace!, "both").line!;
+      expect(near.off).toBeLessThan(6);
+      expect(near.still).toBeGreaterThan(15);
+    });
+  });
   it("the longest game fits in what the server takes", () => {
     const ms = 1_200_000, k = Array.from({ length: 600 }, (_, i) => i * 2000);
-    const t = traceOf([{ from: 0, to: ms }], Array.from({ length: ms / 40 }, (_, i) => ({ t: i * 40, x: 1, facing: true })), { items: k.map((from) => ({ from, to: from + 2000, x: 1 })), searches: [], line: Array.from({ length: 600 }, (_, i) => [i * 100, 1] as const) }, true);
-    expect(t.eyes!.length).toBeLessThanOrEqual(MOST_MOMENTS);
+    const t = traceOf([{ from: 0, to: ms }], Array.from({ length: ms / 40 }, (_, i) => ({ t: i * 40, x: 1, left: 1, right: 1, facing: true })), { items: k.map((from) => ({ from, to: from + 2000, x: 1 })), searches: [], line: Array.from({ length: 600 }, (_, i) => [i * 100, 1] as const) }, true);
+    expect(t.pairs!.n).toBeLessThanOrEqual(MOST_MOMENTS);
     expect(JSON.stringify(t).length).toBeLessThan(40_000);
   });
 });

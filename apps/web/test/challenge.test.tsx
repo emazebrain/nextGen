@@ -29,7 +29,7 @@ import { makeQueryClient, routes } from "../src/App.tsx";
 import type { ChallengeSet, ClinicalRules, SubjectRules } from "../src/api/challenge.ts";
 import { deviceKind, type About } from "../src/challenge/about.ts";
 import type { EyeSummary } from "../src/challenge/eye/analysis.ts";
-import type { Trace } from "../src/challenge/eye/trace.ts";
+import { traceOf, type Trace } from "../src/challenge/eye/trace.ts";
 import { PrefsProvider } from "../src/i18n/index.tsx";
 
 const RIDER = "rider-on-a-storm", ROCK = "rock-or-rocket", SIGNAL = "signal-keeper", SWITCH = "switch-station", CROWDED = "crowded-sky", ONTIME = "right-on-time", STAR = "star-route";
@@ -627,7 +627,7 @@ describe("Star Route", () => {
     expect(screen.getByRole("row", { name: "0:05 Could not be read None", hidden: true })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Later" }));
     expect(screen.getByRole("group", { name: /0:30 to 0:40 of 0:40/ })).toBeInTheDocument();
-    expect(screen.getByRole("row", { name: "Strip 17 of 21, counted from the left 51%", hidden: true })).toBeInTheDocument();
+    expect(screen.getByRole("row", { name: "Strip 17 of 21, counted from the left 51% 0%", hidden: true })).toBeInTheDocument();
     expect(screen.getByRole("row", { name: "0:38 to 0:40 Facing away", hidden: true })).toBeInTheDocument();
     cleanup();
     show({ [STAR]: { star: route(9, 3) } }, { ...eyes, trace: { ...trace, eyes: null, items: [] } });
@@ -636,6 +636,21 @@ describe("Star Route", () => {
     cleanup();
     show({ [STAR]: { star: route(9, 3) } }, eyes);
     expect(await screen.findByText(/recorded before they were added/)).toBeInTheDocument();
+  });
+  it("shows each eye alone or both at once, with the places where they should have been", async () => {
+    // Twenty seconds of searching: the left eye goes to 20, the right one stays at 50, and is shut in the last second.
+    const trace = traceOf([{ from: 0, to: 20_000 }], Array.from({ length: 400 }, (_, i) => ({ t: i * 50, x: 0.35, left: 0.2, right: i < 380 ? 0.5 : null, facing: true })), { // physical-ok: a person's eyes
+      items: [], line: [], searches: [{ from: 0, to: 20_000 }], things: [{ from: 0, to: 9000, x: 0.2, wanted: true }, { from: 0, to: 20_000, x: 0.7, wanted: false }], taps: [1, 2, 3, 4, 9].map((s) => [s * 1000, 0.2] as const),
+    }, true);
+    show({ [STAR]: { star: route(9, 3) } }, { ...eyes, left: null, right: null, dot_errors: { left: 0.04, right: null }, trace }); // physical-ok: a person's eyes
+    expect(await screen.findByRole("row", { name: "0:08 30% left of the middle In the middle Searching, Still to find: 30% left of the middle", hidden: true })).toBeInTheDocument();
+    expect(screen.getByRole("row", { name: "0:19 30% left of the middle Could not be read Searching", hidden: true })).toBeInTheDocument();
+    expect(screen.getByRole("row", { name: "Each tapped thing, just before the tap 15% 0% 30% 30%" })).toBeInTheDocument();
+    expect(screen.getByRole("row", { name: "The same for the right eye alone Could not measure" })).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole("radio", { name: "Right eye" }));
+    expect(screen.getByRole("row", { name: "0:08 In the middle Searching, Still to find: 30% left of the middle", hidden: true })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Heat map: where across the screen the eyes were, Right eye. Use the left and right arrow keys to read the values." })).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: /, Left eye\./ })).not.toBeInTheDocument();
   });
   it("shows no memory result with fewer than three finished rounds, and says over how many it is with three", async () => {
     show({ [STAR]: { star: route(9, 0, 2) } });

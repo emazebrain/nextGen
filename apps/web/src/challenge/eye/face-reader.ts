@@ -40,5 +40,6 @@ export function readPicture(reader: FaceLandmarker, picture: ImageSource, aspect
   const r = reader.detect(picture), points = r.faceLandmarks[0];
   if (!points) return { face: false, h: 0, yaw: 0, blink: 0 };
   const score = (name: string) => r.faceBlendshapes[0]?.categories.find((c) => c.categoryName === name)?.score ?? 0;
-  return { face: true, ...readFace(points, r.facialTransformationMatrixes[0]?.data, aspect), blink: (score("eyeBlinkLeft") + score("eyeBlinkRight")) / 2 };
+  const { h, yaw, left, right } = readFace(points, r.facialTransformationMatrixes[0]?.data, aspect), lids = { left: score("eyeBlinkLeft"), right: score("eyeBlinkRight") };
+  return { face: true, h, yaw, blink: (lids.left + lids.right) / 2, each: { left: { h: left, blink: lids.left }, right: { h: right, blink: lids.right } } }; // physical-ok: a person's eyes
 }

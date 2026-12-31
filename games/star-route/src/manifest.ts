@@ -13,7 +13,7 @@ export const manifest: GameManifest = {
     en: "Read the star charts, then search the stars for hidden fuel.",
     he: "קוראים את מפות הכוכבים, ואז מחפשים דלק שמוסתר בכוכבים.",
   },
-  version: "1.0.0",
+  version: "1.1.0",
   sdkVersion: "^2.0.0",
   entry: "index.js",
   renderer: "canvas2d",
