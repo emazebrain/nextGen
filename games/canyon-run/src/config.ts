@@ -38,6 +38,14 @@ export const LEVELS: Record<Difficulty, Level> = {
   4: { speed: 38, gap: 3, obstacle: 2.4, sign: 2.2, both: 0.25, road: "medium", help: "some", obstacles: "many", animals: "few" },
   5: { speed: 43, gap: 2.6, obstacle: 2.1, sign: 1.9, both: 0.4, road: "narrow", help: "some", obstacles: "many", animals: "few" },
 };
+/**
+ * With no speed limit, good driving makes the car faster for as long as the race lasts: twice as fast after three
+ * minutes, and there is no top. A crash takes away this share of what was gained.
+ */
+export const pace = (goodS: number): number => Math.sqrt(1 + goodS / 60);
+export const CRASH_KEEPS = 0.6;
+/** Nothing is shown from further away than this many metres, where it would be too small to see, but always for this many seconds. */
+export const SEEN_M = { obstacle: 125, sign: 115 } as const, SEEN_AT_LEAST_S = { obstacle: 1.4, sign: 1.3 } as const;
 export const SPEEDS = { slow: 24, medium: 34, fast: 43 } as const;
 /** Half the width of the road, in metres. */
 export const HALF_WIDTH: Record<RoadWidth, number> = { wide: 9, medium: 7.5, narrow: 6 };
@@ -48,8 +56,9 @@ export type SignPictures = "objects" | "letters" | "numbers";
 export type Scenery = "low" | "medium" | "high";
 export interface RaceSettings {
   difficulty: Difficulty;
-  /** Metres a second. */
+  /** Metres a second: all the way, or at the start when there is no limit. */
   speed: number;
+  noLimit: boolean;
   road: RoadWidth;
   bends: Bends;
   rivals: number;
@@ -84,6 +93,7 @@ export function raceSettings(p: Record<string, unknown>): RaceSettings {
   return {
     difficulty: d,
     speed: (speed === "auto" ? level.speed : SPEEDS[speed]) * scale,
+    noLimit: p[PREFIX + "no_speed_limit"] !== false,
     road: pick("road", ["wide", "medium", "narrow"] as const, level.road),
     bends: pick("bends", ["right", "left", "equal"] as const, "equal"), // physical-ok: the way the road turns
     rivals: Math.round(num("rivals", 0, 5, 5)),

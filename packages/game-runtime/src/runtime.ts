@@ -108,6 +108,8 @@ class Run {
 
   async start() {
     this.buildDom();
+    // Until the game is built its clock, hearts and buttons have nothing to show.
+    this.els.root.classList.add("is-building");
     const palette = this.params.hemisphere === "right" ? "cold" : "warm";
     const api = this.sessionApi();
     const mono = this.monochrome();
@@ -123,6 +125,7 @@ class Run {
       tokens: { ...PALETTES[mono ? "mono" : palette] },
       monochrome: mono,
     });
+    this.els.root.classList.remove("is-building");
     this.watchFocus();
     this.heartbeat = this.win.setInterval(() => this.post({ type: "heartbeat", activeMs: Math.round(this.session.tick(this.now()).activeMs), phase: this.session.tick(this.now()).phase, clock: this.now() }), 1000);
     this.loop();
@@ -357,7 +360,7 @@ class Run {
           ${face}
           <span class="time vh"></span>
         </div>
-        <div class="hud-hearts side-${ui.side === "right" ? "left" : "right"}" role="img"></div>
+        <div class="hud-hearts side-${ui.side === "right" ? "left" : "right"}" role="img" hidden></div>
         <button class="hud-pause" type="button"><span aria-hidden="true">❚❚</span></button>
         <div class="hud-chip" hidden></div>
         ${this.demo ? `<div class="hud-demo">${this.t("demo")}</div>` : ""}
@@ -636,6 +639,7 @@ function css(v: { hc: boolean; timer: TimerColours; hudBg: string; hudFg: string
   .stage canvas{display:block}
   .hud{position:fixed;inset:0;pointer-events:none}
   .hud>*{pointer-events:auto}
+  .is-building .hud{visibility:hidden}
   /* physical-ok: the timer side follows the hemisphere and is never mirrored */
   .side-left{position:absolute;top:16px;left:24px}
   .side-right{position:absolute;top:16px;right:24px}
