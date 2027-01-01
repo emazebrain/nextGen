@@ -70,10 +70,11 @@ describe("the race", () => {
     expect(race(settings(), () => ({})).m.go_caught).toBe(0);
   });
   it("shows animals on straight stretches, on both sides, and never near the car", () => {
-    const { log, straight, widest } = race(settings(), good, 600);
+    const { log, widest } = race(settings(), good, 600);
     expect(log.animals.length).toBeGreaterThan(14);
     expect(Math.abs(log.animals.filter((a) => a.side === "L").length - log.animals.length / 2)).toBeLessThanOrEqual(1);
-    expect(straight).toBe(true);
+    // At the speed of the level an animal is gone before the next bend. Much faster, a bend can come first.
+    expect(race(settings({ no_speed_limit: false }), good, 600).straight).toBe(true);
     expect(widest).toBeLessThanOrEqual(12.001);
     const { events } = race(settings({ animals: "many" }), good), gone = events.filter((x) => x.type === "animal_gone");
     expect(gone.length).toBeGreaterThan(7);
@@ -100,5 +101,24 @@ describe("the race", () => {
     const s = settings(), e = new RaceEngine(s, new Road("equal"), seeded(3), true), seen: string[] = [];
     for (let i = 0; i < 20 * 60; i++) for (const x of e.update(1 / 60, { ...IDLE, ...good(e) })) if (x.type === "sign_done") seen.push(x.sign.go ? "go" : "no-go"); else if (x.type === "obstacle_done") seen.push("obstacle");
     expect(new Set(seen)).toEqual(new Set(["go", "no-go", "obstacle"]));
+  });
+});
+
+describe("no speed limit", () => {
+  const top = (own: Record<string, unknown>, seconds: number, difficulty = 3) => race(settings(own, { difficulty, duration_s: seconds }), good, seconds);
+  it("keeps getting faster while the player drives well, and the car stays on the road", () => {
+    for (const d of [1, 3, 5]) {
+      const short = top({}, 180, d), long = top({}, 600, d);
+      expect(short.e.topSpeed).toBeGreaterThan(top({ no_speed_limit: false }, 180, d).e.topSpeed * 1.25);
+      expect(long.e.topSpeed).toBeGreaterThan(short.e.topSpeed * 1.05);
+      expect(long.m.on_road).toBeGreaterThan(0.93);
+      expect(long.m.obstacles_avoided).toBeGreaterThan(0.9);
+    }
+  });
+  it("loses some of the gain in a crash", () => {
+    expect(race(settings(), () => ({})).e.topSpeed).toBeLessThan(top({}, 180).e.topSpeed * 0.7);
+  });
+  it("can be switched off: the speed then stays that of the level", () => {
+    expect(top({ no_speed_limit: false }, 600).e.topSpeed).toBeLessThanOrEqual(Math.ceil(34 * 1.35 * 3.6) + 1);
   });
 });

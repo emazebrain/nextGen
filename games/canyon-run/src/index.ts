@@ -48,7 +48,10 @@ class CanyonRun implements GameModule {
     this.road = new Road(s.bends);
     this.pictures = [0, 1].map((i) => signPicture(s.signPictures, i as 0 | 1, ctx.t("letters"))) as [HTMLCanvasElement, HTMLCanvasElement];
     this.buildDom();
-    this.say(ctx.t("loading"), Infinity);
+    const cover = document.createElement("div");
+    cover.className = "ckr-cover";
+    cover.textContent = ctx.t("loading");
+    ctx.mount.append(cover);
     await new Promise((done) => setTimeout(done, 30));
     this.engine = this.newRace(false);
     try {
@@ -57,7 +60,7 @@ class CanyonRun implements GameModule {
     } catch {
       throw new Error(ctx.t("no3d"));
     }
-    this.say("", 0);
+    cover.remove();
     window.addEventListener("keydown", this.onKeyDown);
     window.addEventListener("keyup", this.onKeyUp);
     window.addEventListener("blur", this.letGo);
@@ -255,6 +258,7 @@ class CanyonRun implements GameModule {
       .ckr-hud{position:absolute;left:24px;bottom:20px;z-index:2;display:flex;align-items:flex-end;gap:22px;direction:ltr;pointer-events:none;color:#fff1da;text-shadow:0 2px 10px rgb(40 12 0 / .9),0 0 2px rgb(40 12 0 / .9);font-weight:800;font-variant-numeric:tabular-nums;line-height:1}
       .ckr-place{font-size:clamp(44px,8vh,84px)}.ckr-place small{font-size:.45em;opacity:.9}
       .ckr-speed{font-size:clamp(30px,5vh,54px)}.ckr-speed small{font-size:.45em;margin-left:6px}
+      .ckr-cover{position:absolute;inset:0;z-index:3;display:grid;place-items:center;padding:24px;background:linear-gradient(#f0c48c,#d98a4e);color:#3a1408;font-size:clamp(24px,4vh,42px);font-weight:800;text-align:center}
       .ckr-say{position:absolute;inset-inline:0;top:17%;margin-inline:auto;width:max-content;max-width:calc(100% - 32px);display:flex;align-items:center;gap:20px;padding:12px 28px;border-radius:16px;background:rgb(46 16 6 / .86);color:#fff1da;font-size:clamp(22px,3.6vh,38px);font-weight:800;text-align:center;z-index:2;pointer-events:none}
       .ckr-say canvas{width:auto;height:clamp(90px,16vh,170px);border-radius:10px}
       .ckr-rules{display:grid;gap:12px;justify-items:center;width:100%;font-size:21px;line-height:1.3}

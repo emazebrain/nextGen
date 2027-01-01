@@ -6,7 +6,7 @@
  * sign's frame is seen early, but its picture shows at one moment, so the time to answer is exact. Animals run beside
  * the road on straight stretches only, because bends move the eyes too. Nobody can hit them.
  */
-import { ANIMAL_EVERY_S, ANIMAL_S, BOOST_S, FRAME_S, HALF_WIDTH, LEVELS, SPUTTER_S, SWITCH_S, type Level, type RaceSettings } from "./config.ts";
+import { ANIMAL_EVERY_S, ANIMAL_S, BOOST_S, CRASH_KEEPS, FRAME_S, HALF_WIDTH, LEVELS, SEEN_AT_LEAST_S, SEEN_M, SPUTTER_S, SWITCH_S, pace, type Level, type RaceSettings } from "./config.ts";
 import { smooth, type Road } from "./road.ts";
 
 export type Side = "L" | "R";
@@ -107,6 +107,8 @@ const STEERING = 0.25;
 /** The car never gets further from the middle, so it can't reach the animals. */
 const EDGE = 12;
 const CAR_HALF = 0.95;
+/** The longest straight stretch an animal waits for. A very fast car is in the next bend before the animal is gone. */
+const STRAIGHT_M = 165;
 
 /** Cards dealt so that every few of them have the chosen mix, in an order nobody can guess. */
 function deck<T>(cards: () => T[], rng: () => number): () => T {
@@ -148,6 +150,8 @@ export class RaceEngine {
   switchedAt: number | null = null;
   finishAt: number | null = null;
   private boostLeft = 0;
+  /** Seconds driven well, less what crashes took: the speed grows with it when there is no limit. */
+  private goodS = 0;
   private sputterLeft = 0;
   private merit = 0;
   private id = 0;
@@ -196,7 +200,12 @@ export class RaceEngine {
     return Math.round(Math.hypot(this.car.vx, this.car.vz) * 3.6);
   }
   private get cruise(): number {
-    return this.practice ? Math.min(this.settings.speed, LEVELS[1].speed) : this.settings.speed;
+    if (this.practice) return Math.min(this.settings.speed, LEVELS[1].speed);
+    return this.settings.speed * (this.settings.noLimit ? pace(this.goodS) : 1);
+  }
+  /** How long an obstacle or a sign's picture can be seen at this speed, in seconds. */
+  private seen(what: "obstacle" | "sign", v: number): number {
+    return Math.max(SEEN_AT_LEAST_S[what], Math.min(this.level[what], SEEN_M[what] / v));
   }
 
   /** What the eyes have nothing to do with but the road: a straight stretch with nothing on it. */
@@ -218,6 +227,8 @@ export class RaceEngine {
     this.drive(dt, c);
     this.measure(dt, Math.abs(this.car.u - wasU));
     this.plan(out);
+    // Until it lies still or the player answers, an obstacle keeps aiming at the car, also when a bend carries the car along.
+    for (const o of this.obstacles) if (!o.done && o.reactionMs === null && this.time - o.shownAt < o.rollS) o.to = Math.max(-this.half - 1, Math.min(this.half + 1, o.to + this.car.u - wasU));
     this.meet(out);
     this.moveAnimal(out);
     for (const r of this.rivals) this.moveRival(r, dt);
@@ -254,21 +265,22 @@ export class RaceEngine {
     this.sputterLeft -= dt;
     d.steer += (c.steer - d.steer) * Math.min(1, dt * (c.steer ? 5.5 : 8));
     d.boost += ((this.boostLeft > 0 ? 1 : 0) - d.boost) * Math.min(1, dt * 3);
-    const soft = smooth(this.half, this.half + 3, Math.abs(d.u)), gas = auto || c.gas ? 1 : 0.4;
+    const soft = smooth(this.half, this.half + 3, Math.abs(d.u)), gas = auto || c.gas ? 1 : 0.4, fast = Math.max(1, d.v / 45);
+    if (gas === 1 && !c.brake && soft < 0.5) this.goodS += dt;
     const top = this.cruise * gas * (1 + 0.35 * d.boost) * (1 - 0.34 * soft) * (this.sputterLeft > 0 ? 0.62 : 1), want = c.brake ? 0 : top;
     d.v += Math.max(-(c.brake ? 24 : 9), Math.min(11 + 10 * d.boost, (want - d.v) * 0.9)) * dt;
     // Steering help follows the road and looks ahead. Near the edge the car is always eased back.
-    const q = this.road.at(d.s + d.v * 0.35), back = Math.sign(d.u) * 0.32 * smooth(this.half * 0.72, this.half + 5, Math.abs(d.u));
+    const q = this.road.at(d.s + (d.v * 0.35) / fast ** 2), back = Math.sign(d.u) * 0.32 * smooth(this.half * 0.72, this.half + 5, Math.abs(d.u));
     const turned = (to: number) => Math.atan2(Math.sin(to - d.yaw), Math.cos(to - d.yaw)), along = Math.atan2(-q.tx, -q.tz) + back;
     let turn: number;
     if (help === "off") turn = -d.steer * (0.95 - 0.5 * smooth(18, 45, d.v)) + turned(along) * 0.35 * (1 - Math.abs(d.steer));
     else {
       // With help the stick chooses how fast to move sideways, not how hard to turn: a key held too long can't spin the car.
       const sideways = Math.atan2(help === "lot" ? 7 : 8.5, Math.max(14, d.v));
-      turn = -this.road.curve(d.s + 4) * d.v * (help === "lot" ? 1 : 0.75) + turned(along - d.steer * sideways) * (help === "lot" ? 4 : 3.2);
+      turn = -this.road.curve(d.s + 4) * d.v * (help === "lot" ? 1 : Math.min(1, 0.75 * fast)) + turned(along - d.steer * sideways) * (help === "lot" ? 4 : 3.2) * fast;
     }
-    d.yaw += Math.max(-1.3, Math.min(1.3, turn)) * smooth(0, 9, d.v) * dt;
-    const fx = -Math.sin(d.yaw), fz = -Math.cos(d.yaw), grip = Math.min(1, dt * (4.4 - 1.2 * soft));
+    d.yaw += Math.max(-1.3 * fast, Math.min(1.3 * fast, turn)) * smooth(0, 9, d.v) * dt;
+    const fx = -Math.sin(d.yaw), fz = -Math.cos(d.yaw), grip = Math.min(1, dt * (4.4 - 1.2 * soft) * fast * fast);
     d.vx += (fx * d.v - d.vx) * grip;
     d.vz += (fz * d.v - d.vz) * grip;
     d.x += d.vx * dt;
@@ -314,7 +326,7 @@ export class RaceEngine {
     this.next ??= this.practice ? (this.id % 3 === 2 && c.obstacles !== "none" ? "obstacle" : c.signs ? "sign" : "obstacle") : this.kind();
     if (this.next === "sign" && now >= this.nextAt - FRAME_S) {
       // Never two pictures at once, also when the car has lost speed.
-      const last = this.signs[this.signs.length - 1], s = Math.max(this.car.s + v * (this.nextAt - now + this.level.sign), last ? last.s + v * this.level.sign * 1.4 : 0);
+      const last = this.signs[this.signs.length - 1], s = Math.max(this.car.s + v * (this.nextAt - now + this.seen("sign", v)), last ? last.s + v * this.seen("sign", v) * 1.4 : 0);
       this.signs.push({ id: ++this.id, s, go: this.go(), picture: null, standsAt: now, shownAt: null, answerMs: null, afterSwitch: this.switchedAt !== null, animal: false, withObstacle: false, done: false });
       this.queue();
     } else if (this.next === "obstacle" && now >= this.nextAt && (this.level.both > 0 || !this.signs.some((s) => s.shownAt !== null && !s.done))) {
@@ -322,7 +334,7 @@ export class RaceEngine {
       this.roll(out, false);
       this.queue();
     }
-    for (const s of this.signs) if (s.shownAt === null && s.s - this.car.s <= v * this.level.sign) {
+    for (const s of this.signs) if (s.shownAt === null && s.s - this.car.s <= v * this.seen("sign", v)) {
       s.shownAt = now;
       s.picture = s.go ? this.goPicture : this.goPicture === 0 ? 1 : 0;
       s.animal = this.animal !== null;
@@ -341,9 +353,9 @@ export class RaceEngine {
     this.next = null;
   }
   private roll(out: RaceEvent[], withSign: boolean) {
-    const side = this.side(), k = side === "R" ? 1 : -1, v = Math.max(8, this.car.v), most = this.half + 1;
+    const side = this.side(), k = side === "R" ? 1 : -1, v = Math.max(8, this.car.v), most = this.half + 1, seen = this.seen("obstacle", v);
     const to = Math.max(-most, Math.min(most, this.car.u + k * (0.15 + this.rng() * 0.55)));
-    const o: Obstacle = { id: ++this.id, kind: this.obstacleKind(), side, s: this.car.s + v * this.level.obstacle, from: to + k * 15, to, u: to + k * 15, r: 1.1 + this.rng() * 0.2, shownAt: this.time, rollS: this.level.obstacle * 0.5, hitAt: null, reactionMs: null, animal: this.animal !== null, withSign, done: false };
+    const o: Obstacle = { id: ++this.id, kind: this.obstacleKind(), side, s: this.car.s + v * seen, from: to + k * 15, to, u: to + k * 15, r: 1.1 + this.rng() * 0.2, shownAt: this.time, rollS: seen * 0.5, hitAt: null, reactionMs: null, animal: this.animal !== null, withSign, done: false };
     this.obstacles.push(o);
     out.push({ type: "obstacle_shown", obstacle: o });
   }
@@ -361,6 +373,7 @@ export class RaceEngine {
         d.vx *= 0.5;
         d.vz *= 0.5;
         d.knock = 1;
+        this.goodS *= CRASH_KEEPS;
         this.boostLeft = 0;
         this.merit -= 1.2;
         this.streak = 0;
@@ -404,7 +417,7 @@ export class RaceEngine {
       this.animalAt = this.time + ANIMAL_EVERY_S[c.animals === "many" ? "many" : "few"] - ANIMAL_S;
       return;
     }
-    if (c.animals === "none" || this.practice || this.finishAt !== null || this.time < this.animalAt || d.v > this.cruise * 1.1 || d.v < this.cruise * 0.7 || !this.road.straight(d.s, d.v * 4.1)) return;
+    if (c.animals === "none" || this.practice || this.finishAt !== null || this.time < this.animalAt || d.v > this.cruise * 1.1 || d.v < this.cruise * 0.7 || !this.road.straight(d.s, Math.min(STRAIGHT_M, d.v * 4.1))) return;
     const side = this.animalSide();
     this.animal = { id: ++this.id, kind: this.animalKind(), side, shownAt: this.time, s: d.s + 33, u: (side === "R" ? 1 : -1) * 18, k: 0 };
     out.push({ type: "animal", animal: this.animal });

@@ -1179,6 +1179,8 @@ a.gamecard:hover {
   inline-size: 100%;
   block-size: 100%;
   border: 0;
+  /* Shown for a moment before the game's own page is drawn: the same as the loader before it, not black. */
+  background: var(--bg-canvas);
 }
 .playscreen .emb-mazeloader {
   block-size: 100%;

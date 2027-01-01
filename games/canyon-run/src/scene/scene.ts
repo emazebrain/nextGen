@@ -72,7 +72,7 @@ export class RaceScene {
     gl.toneMappingExposure = 0.92;
     gl.shadowMap.enabled = true;
     gl.shadowMap.type = THREE.PCFSoftShadowMap;
-    gl.domElement.style.cssText = "position:absolute;inset:0;width:100%;height:100%;display:block";
+    gl.domElement.style.cssText = "position:absolute;inset:0;width:100%;height:100%;display:block;visibility:hidden";
     gl.domElement.setAttribute("aria-hidden", "true");
     mount.append(gl.domElement);
     scene.fog = new THREE.FogExp2(0xc07038, 0.0029);
@@ -159,6 +159,8 @@ export class RaceScene {
     for (const s of this.signs) s.show(null);
     for (const o of shown) o.visible = false;
     this.draw(engine, 1 / 60);
+    // Some graphics cards show a half-made canvas as black squares, so it stays unseen until its first whole picture.
+    this.gl.domElement.style.visibility = "";
   }
 
   private resize() {
@@ -379,7 +381,7 @@ export class RaceScene {
     const t = this.time.value, fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw), dist = 7.3 + 0.8 * d.boost, much = this.calm ? 0 : SHAKE[this.settings.shake], shake = much * (0.012 * Math.min(1, d.v / 50) + 0.05 * d.knock), cam = this.camera;
     cam.position.set(d.x - fx * dist - fz * c.x, c.y + 3.15 + shake * Math.sin(t * 31), d.z - fz * dist + fx * c.x);
     cam.lookAt(d.x + fx * 9, c.y + 1.75 + (this.road.at(d.s + 30).y - heroY) * 0.22, d.z + fz * 9);
-    cam.fov += (58 + 7 * Math.min(1, d.v / 46) + (this.calm ? 0 : 5 * d.boost) - cam.fov) * Math.min(1, dt * 3);
+    cam.fov += (58 + 7 * Math.min(1, d.v / 46) + (this.calm ? 0 : 9 * (1 - 46 / Math.max(46, d.v))) + (this.calm ? 0 : 5 * d.boost) - cam.fov) * Math.min(1, dt * 3);
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
     this.sky.position.copy(cam.position);
