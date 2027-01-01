@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Canyon Run: look test</title>
+<meta name="claude:search" content="A drivable look test for a racing game: one loop of road through a red desert canyon at sunset, seen from behind a rusty off-road racer. Drive with the arrow keys or an Xbox controller, press Space or A to boost. It shows how smoothly the page runs on the computer.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:dark;--ink:#fff6ea;--hot:#ffb057;--u:clamp(13px,2.1vh,34px)}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:#2a140a;color:var(--ink);font:600 var(--u)/1.45 "Avenir Next",Avenir,"Segoe UI",system-ui,sans-serif;overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+.hud{position:fixed;inset:0;pointer-events:none;text-shadow:0 .08em .3em #2009}
+.speed{position:absolute;inset-inline-end:3.5vw;bottom:4vh;text-align:end;font-size:calc(var(--u)*1.2)}
+.speed b{display:block;font-size:calc(var(--u)*4.4);line-height:.95;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+.note{position:absolute;inset-inline-start:3.5vw;bottom:4vh;font-size:calc(var(--u)*.95);max-width:34em;opacity:.92}
+.note small{display:block;font-size:inherit;opacity:.8;font-weight:500}
+.card{position:fixed;inset:0;display:grid;align-content:end;justify-items:start;padding:7vh 5vw;background:linear-gradient(75deg,#1a0b05d9 0,#1a0b0599 38%,#1a0b0500 68%)}
+.card[hidden]{display:none}
+h1{font-size:calc(var(--u)*3.6);line-height:1;font-weight:700;letter-spacing:-.03em;text-wrap:balance}
+.card p{max-width:30em;margin-top:1em;font-weight:500}
+dl{display:grid;grid-template-columns:auto 1fr;gap:.35em 1.4em;margin-top:1.3em}
+dt{opacity:.75;font-weight:500}dd{margin:0}
+.row{display:flex;flex-wrap:wrap;gap:.7em;margin-top:1.7em}
+button{font:inherit;color:#2a1206;background:var(--hot);border:0;border-radius:.45em;min-height:44px;padding:.55em 1.3em;cursor:pointer}
+button.quiet{background:#fff6ea24;color:var(--ink)}
+button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+button[disabled]{opacity:.6;cursor:default}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="A car on a desert road"></canvas>
+<div class="hud" id="hud" hidden><div class="note"><span id="pad"></span><small id="fps"></small></div><div class="speed"><b id="mph">0</b>mph</div></div>
+<main class="card" id="card">
+  <h1 id="title">Canyon Run</h1>
+  <p id="lead">A look test: one loop of desert road. Is this the look you want?</p>
+  <dl id="keys">
+    <dt>Steer</dt><dd>Left and right arrows, or left stick</dd>
+    <dt>Boost</dt><dd>Space, or A</dd>
+    <dt>Brake</dt><dd>Down arrow, or left trigger</dd>
+    <dt>Pause</dt><dd>Esc, or Menu</dd>
+  </dl>
+  <div class="row"><button id="go" disabled>Building the canyon…</button><button class="quiet" id="quality" hidden></button><button class="quiet" id="full" hidden>Full screen</button></div>
+</main>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

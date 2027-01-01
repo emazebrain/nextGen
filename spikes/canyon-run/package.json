@@ -1,0 +1,19 @@
+{
+  "name": "@emb/canyon-run-spike",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Look test: one drivable stretch of desert canyon, to judge how realistic a racing game can look in a browser. No patient data, no session rules, not a game for the Library.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "look": "node scripts/look.cjs"
+  },
+  "dependencies": {
+    "three": "0.170.0"
+  },
+  "devDependencies": {
+    "vite": "^6.3.0",
+    "vite-plugin-singlefile": "^2.0.3"
+  }
+}
