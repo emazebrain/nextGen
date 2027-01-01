@@ -1,0 +1,24 @@
+{
+  "name": "@emb/game-reef-run",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Reef Run (ADR 0074): a realistic speed boat race in cold colors, with the same rules as Canyon Run. Imports only @emb/game-sdk and its renderer.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./manifest": "./src/manifest.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@emb/game-sdk": "workspace:*",
+    "three": "0.170.0"
+  },
+  "devDependencies": {
+    "@types/three": "0.170.0",
+    "typescript": "^5.8.0",
+    "vitest": "^3.2.0"
+  }
+}

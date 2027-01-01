@@ -17,6 +17,7 @@ import { manifest as itsLeftItsRight } from "@emb/game-its-left-its-right/manife
 import { manifest as orbitalOrder } from "@emb/game-orbital-order/manifest";
 import { manifest as peekPeek } from "@emb/game-peek-peek/manifest";
 import { manifest as pictureTrail } from "@emb/game-picture-trail/manifest";
+import { manifest as reefRun } from "@emb/game-reef-run/manifest";
 import { manifest as tunnelRush } from "@emb/game-tunnel-rush/manifest";
 
 export interface GameEntry {
@@ -45,6 +46,7 @@ export const GAMES: GameEntry[] = [
  */
 export const DRAFT_GAMES: GameEntry[] = [
   { manifest: canyonRun, loadFrame: () => import("@emb/game-runtime/frames/canyon-run.js?raw").then((m) => m.default) },
+  { manifest: reefRun, loadFrame: () => import("@emb/game-runtime/frames/reef-run.js?raw").then((m) => m.default) },
 ];
 export const findDraft = (id: string) => DRAFT_GAMES.find((g) => g.manifest.id === id);
 

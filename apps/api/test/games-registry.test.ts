@@ -11,7 +11,7 @@ import { GAME_MANIFESTS, checkStepAgainstGame } from "../src/games.ts";
 
 const GAMES_DIR = join(import.meta.dirname, "../../../games");
 /** Still being built: platform admins try them, and no protocol may hold them (ADR 0072). */
-const DRAFTS = ["canyon-run"];
+const DRAFTS = ["canyon-run", "reef-run"];
 /** Prototypes and drafts, which are not offered to clinics, and Challenge Games, which are never in a protocol (ADR 0047). */
 const NOT_PRODUCTS = new Set<string>(["tunnel-rush-spike", ...DRAFTS, ...CHALLENGE_GAMES]);
 

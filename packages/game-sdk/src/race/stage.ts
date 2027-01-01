@@ -42,6 +42,8 @@ export interface Look {
   exposure: number;
   /** How far the vehicle leans into a bend; below zero it leans out. */
   lean: number;
+  /** Where the camera stands, in metres behind and above the vehicle. */
+  camera: { back: number; up: number };
 }
 /** A vehicle as it is drawn: softer than the engine's numbers. */
 export interface Drawn {
@@ -352,8 +354,8 @@ export abstract class RaceStage<V extends Drawn> implements Scene {
     c.yaw += Math.atan2(Math.sin(way - c.yaw), Math.cos(way - c.yaw)) * Math.min(1, dt * 5);
     c.y += (heroY - c.y) * Math.min(1, dt * 7);
     c.x += (d.steer * 0.5 - c.x) * Math.min(1, dt * 3);
-    const t = this.time.value, fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw), dist = 7.3 + 0.8 * d.boost, much = this.calm ? 0 : SHAKE[this.settings.shake], shake = much * (0.012 * Math.min(1, d.v / 50) + 0.05 * d.knock), cam = this.camera;
-    cam.position.set(d.x - fx * dist - fz * c.x, c.y + 3.15 + shake * Math.sin(t * 31), d.z - fz * dist + fx * c.x);
+    const t = this.time.value, fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw), dist = this.look.camera.back + 0.8 * d.boost, much = this.calm ? 0 : SHAKE[this.settings.shake], shake = much * (0.012 * Math.min(1, d.v / 50) + 0.05 * d.knock), cam = this.camera;
+    cam.position.set(d.x - fx * dist - fz * c.x, c.y + this.look.camera.up + shake * Math.sin(t * 31), d.z - fz * dist + fx * c.x);
     cam.lookAt(d.x + fx * 9, c.y + 1.75 + (this.level(d.s + 30) - heroY) * 0.22, d.z + fz * 9);
     cam.fov += (58 + 7 * Math.min(1, d.v / 46) + (this.calm ? 0 : 9 * (1 - 46 / Math.max(46, d.v))) + (this.calm ? 0 : 5 * d.boost) - cam.fov) * Math.min(1, dt * 3);
     cam.updateProjectionMatrix();

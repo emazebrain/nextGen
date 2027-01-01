@@ -50,6 +50,7 @@ export const GAME_FOCUS: Record<string, readonly [FocusId, FocusId, FocusId]> = 
   "in-my-skin": ["anticipation_timing", "visual_tracking", "inhibition"],
   "coming-closer": ["depth_perception", "anticipation_timing", "inhibition"],
   "canyon-run": ["visuomotor", "inhibition", "selective_attention"],
+  "reef-run": ["visuomotor", "inhibition", "selective_attention"],
   "down-they-go": ["visual_discrimination", "inhibition", "reaction_time"],
 };
 

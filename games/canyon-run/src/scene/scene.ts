@@ -28,7 +28,7 @@ export class DesertScene extends RaceStage<Car> {
   private sputter = 0;
 
   constructor(mount: HTMLElement, settings: RaceSettings, road: Road, pictures: Pictures, half: number, calm: boolean, fixedQuality?: number) {
-    super(mount, settings, road, calm, { air: AIR, sun: SUN, sunLight: new THREE.Color(1, 0.66, 0.36), sunPower: 5.4, sky: makeSky(), below: new THREE.Color(0.34, 0.15, 0.06), skyPower: 0.8, haze: 0.0029, exposure: 0.92, lean: 0.045 }, fixedQuality);
+    super(mount, settings, road, calm, { air: AIR, sun: SUN, sunLight: new THREE.Color(1, 0.66, 0.36), sunPower: 5.4, sky: makeSky(), below: new THREE.Color(0.34, 0.15, 0.06), skyPower: 0.8, haze: 0.0029, exposure: 0.92, lean: 0.045, camera: { back: 7.3, up: 3.15 } }, fixedQuality);
     const { scene, time } = this, mat = surfaces(bake(this.gl)), world = buildWorld(scene, road, mat, time, RICH[settings.scenery]);
     const car = (paint: THREE.Color, flag: THREE.Color | null, seed: number): Car => {
       const parts = buildCar(mat, time, paint, flag, seed);

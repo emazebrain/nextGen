@@ -41,13 +41,14 @@ const ledge = (h: number, x: number, z: number) => {
   const q = h / STAIR + 0.5 * noise(x * 0.02, 2, z * 0.02), i = Math.floor(q);
   return (i + smooth(0.62, 1, q - i)) * STAIR;
 };
-export function cliffs(add: Place, road: Road, material: THREE.Material, sgn: 1 | -1) {
+/** The wall on one side. `base`: how high its foot is all the way, when it does not follow the ground. */
+export function cliffs(add: Place, road: Road, material: THREE.Material, sgn: 1 | -1, base?: number) {
   const cols = 58, rows = N + 1, pos = new Float32Array(rows * cols * 3), side = new Float32Array(rows * cols * 3);
   for (let r = 0; r < rows; r++) {
     const s = r * STEP, p = road.at(s), w = road.floorWidth(s, sgn), gx = p.x - p.tz * sgn * w, gz = p.z + p.tx * sgn * w;
     const gap = smooth(-0.06, -0.3, noise(gx * 0.0062, sgn * 3, gz * 0.0062));
     const H = (30 + 34 * (0.5 + noise(gx * 0.009, sgn * 7, gz * 0.009)) + 8 * noise(gx * 0.05, 4, gz * 0.05)) * (1 - 0.86 * gap);
-    const foot = road.ground(s, sgn * (w + 2)) - 2.2, talus = Math.min(8, H * 0.24) * (0.7 + 0.9 * (0.5 + noise(gx * 0.035, 12, gz * 0.035)));
+    const foot = base ?? road.ground(s, sgn * (w + 2)) - 2.2, talus = Math.min(8, H * 0.24) * (0.7 + 0.9 * (0.5 + noise(gx * 0.035, 12, gz * 0.035)));
     for (let c = 0; c < cols; c++) {
       const t = c / (cols - 1), i = (r * cols + c) * 3;
       let h: number, d: number, ao = 1;
