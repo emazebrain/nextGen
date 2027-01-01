@@ -7,14 +7,17 @@ import { useId, useState, type FormEvent } from "react";
 import { timerPositionFor } from "@emb/session-rules";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useIntl } from "react-intl";
-import { Aperture, ArrowLeft, ChevronDown, Clock, Gamepad2, ListFilter, Play, X } from "lucide-react";
-import type { PlatformParams, SessionMode } from "@emb/game-sdk";
+import { Aperture, ArrowLeft, ChevronDown, Gamepad2, ListFilter, Play, X } from "lucide-react";
+import type { GameManifest, PlatformParams, SessionMode } from "@emb/game-sdk";
 import type { ResultEnvelope } from "@emb/game-runtime/protocol";
 import { Alert, Button, Card, CheckboxField, Chip, EmptyState, PageHeader, Segmented, SelectField } from "@emb/ui";
-import { GAMES, UPCOMING, findGame, launchParams, localText } from "../games/registry.ts";
+import { DRAFT_GAMES, GAMES, UPCOMING, findDraft, findGame, launchParams, localText } from "../games/registry.ts";
 import { FOCUS, FOCUS_KINDS, GAME_FOCUS, gamePicture, hasFocus, type FocusId } from "../games/cards.ts";
+import { GameDetails } from "../games/GameDetails.tsx";
 import { GameFrame } from "../games/GameFrame.tsx";
-import { useT, usePrefs, locales, type Locale, type MessageId } from "../i18n/index.tsx";
+import { useMe } from "../api/queries.ts";
+import { DraftGamePage, DraftPreviewPage } from "./draft-game.tsx";
+import { useT, usePrefs, locales, type Locale } from "../i18n/index.tsx";
 import { useTitle } from "../lib/title.ts";
 import { uuidv7 } from "../lib/ids.ts";
 
@@ -34,23 +37,7 @@ export function LibraryPage() {
       <FocusFilter chosen={chosen} onChange={setChosen} shown={games.length} />
       <ul className="gamegrid">
         {games.map(({ manifest: m }) => (
-          <li key={m.id}>
-            <Link to={`/library/${m.id}${focusQuery(params)}`} className="gamecard gamecard--picture">
-              <img className="gamecard__picture" src={gamePicture(m.id, locale)} alt="" width={800} height={450} />
-              <span className="gamecard__body">
-                <span className="gamecard__name">{localText(m.name, locale)}</span>
-                <span className="gamecard__meta">
-                  <span>{t("library.ages", { from: m.ageRange[0], to: m.ageRange[1] })}</span>
-                  <span aria-hidden="true">·</span>
-                  <span>{t("library.minutes", { n: m.minutes })}</span>
-                </span>
-                <span className="gamecard__summary">{localText(m.summary, locale)}</span>
-                <span className="gamecard__focuses">
-                  {GAME_FOCUS[m.id]?.map((f) => <Focus key={f} id={f} />)}
-                </span>
-              </span>
-            </Link>
-          </li>
+          <GameCard key={m.id} manifest={m} query={focusQuery(params)} />
         ))}
         {chosen.length === 0 && UPCOMING.map((g) => (
           <li key={g.id}>
@@ -66,6 +53,7 @@ export function LibraryPage() {
           </li>
         ))}
       </ul>
+      <DraftGames />
       <h2 className="app-sectiontitle">{t("opkLibrary.title")}</h2>
       <ul className="gamegrid">
         <li>
@@ -81,6 +69,48 @@ export function LibraryPage() {
         </li>
       </ul>
     </div>
+  );
+}
+
+function GameCard({ manifest: m, query = "", draft = false }: { manifest: GameManifest; query?: string; draft?: boolean }) {
+  const t = useT();
+  const { locale } = usePrefs();
+  return (
+    <li>
+      <Link to={`/library/${m.id}${query}`} className="gamecard gamecard--picture">
+        <img className="gamecard__picture" src={gamePicture(m.id, locale)} alt="" width={800} height={450} />
+        <span className="gamecard__body">
+          <span className="gamecard__name">{localText(m.name, locale)}</span>
+          {draft && <Chip tone="warning">{t("draft.chip")}</Chip>}
+          <span className="gamecard__meta">
+            <span>{t("library.ages", { from: m.ageRange[0], to: m.ageRange[1] })}</span>
+            <span aria-hidden="true">·</span>
+            <span>{t("library.minutes", { n: m.minutes })}</span>
+          </span>
+          <span className="gamecard__summary">{localText(m.summary, locale)}</span>
+          <span className="gamecard__focuses">
+            {GAME_FOCUS[m.id]?.map((f) => <Focus key={f} id={f} />)}
+          </span>
+        </span>
+      </Link>
+    </li>
+  );
+}
+
+/** Racing games, a group of their own. While the only one is a draft, platform admins alone see the group (ADR 0072). */
+function DraftGames() {
+  const t = useT();
+  const me = useMe();
+  if (!me.data?.is_platform_admin) return null;
+  return (
+    <>
+      <h2 className="app-sectiontitle">{t("draft.group")}</h2>
+      <ul className="gamegrid">
+        {DRAFT_GAMES.map(({ manifest: m }) => (
+          <GameCard key={m.id} manifest={m} draft />
+        ))}
+      </ul>
+    </>
   );
 }
 
@@ -157,6 +187,11 @@ function Focus({ id }: { id: FocusId }) {
 }
 
 export function GamePage() {
+  const { gameId = "" } = useParams();
+  return findDraft(gameId) ? <DraftGamePage key={gameId} /> : <LiveGamePage />;
+}
+
+function LiveGamePage() {
   const t = useT();
   const { locale } = usePrefs();
   const navigate = useNavigate();
@@ -225,49 +260,7 @@ export function GamePage() {
           <h2 id="g-about" className="app-cardtitle">
             {t("patient.details")}
           </h2>
-          <dl className="app-dl">
-            <div>
-              <dt>{t("game.skills")}</dt>
-              <dd className="chips">
-                {m.taxonomy.skills.map((s) => (
-                  <Chip key={s} tone="brand">
-                    {t(`skill.${s}` as MessageId)}
-                  </Chip>
-                ))}
-              </dd>
-            </div>
-            <div>
-              <dt>{t("game.regions")}</dt>
-              <dd dir="ltr" className="emb-tnum">
-                {m.taxonomy.regions.join(", ")}
-              </dd>
-            </div>
-            <div>
-              <dt>{t("game.modes")}</dt>
-              <dd className="chips">
-                {m.capabilities.modes.map((md) => (
-                  <Chip key={md}>{t("game.mode", { mode: md })}</Chip>
-                ))}
-              </dd>
-            </div>
-            <div>
-              <dt>{t("game.lifeLoss")}</dt>
-              <dd>{m.lifeLossEvents.map((ev) => localText(ev.label, locale)).join(" · ")}</dd>
-            </div>
-            <div>
-              <dt>
-                <Clock size={16} aria-hidden="true" className="inline-icon" />
-                {t("library.minutes", { n: m.minutes })}
-              </dt>
-              <dd>{t("library.ages", { from: m.ageRange[0], to: m.ageRange[1] })}</dd>
-            </div>
-            {m.credits && (
-              <div>
-                <dt>{t("library.credits")}</dt>
-                <dd>{localText(m.credits, locale)}</dd>
-              </div>
-            )}
-          </dl>
+          <GameDetails manifest={m} />
         </Card>
         <Card as="section" labelledBy="g-try">
           <form className="pform" onSubmit={start}>
@@ -392,6 +385,11 @@ export function GamePage() {
 
 /** Full-screen preview: the real game in demo mode. Nothing is saved. */
 export function GamePreviewPage() {
+  const { gameId = "" } = useParams();
+  return findDraft(gameId) ? <DraftPreviewPage key={gameId} /> : <LivePreviewPage />;
+}
+
+function LivePreviewPage() {
   const t = useT();
   const intl = useIntl();
   const { locale } = usePrefs();

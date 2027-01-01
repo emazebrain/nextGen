@@ -1,13 +1,18 @@
 /** Materials: rock and ground laid on by position in the world, and worn metal laid on by position on the car. */
 import * as THREE from "three";
-import { SUN } from "./light.js";
+import { LENGTH } from "../road.ts";
+import type { Surfaces } from "./bake.ts";
+import { SUN } from "./light.ts";
+
+type Uniforms = Record<string, { value: unknown }>;
+const kind = (v: unknown) => (v instanceof THREE.Texture ? "sampler2D" : v instanceof THREE.Color ? "vec3" : "float");
 
 const PARS = /* glsl */ `
 varying vec3 vWp; varying vec3 vWn; varying vec3 vSide; const vec3 sunD=vec3(SUNXYZ); vec3 gN; float gR; float gM;
 vec2 unp(vec4 t){ return t.xy*2.-1.; }
 `.replace("SUNXYZ", SUN.toArray().map((x) => x.toFixed(4)).join(","));
 /** Adds world position and normal, then colour, roughness, metal and bumps from `body`. */
-function patch(material, uniforms, body, { local = false, key }) {
+function patch(material: THREE.MeshStandardMaterial, uniforms: Uniforms, body: string, { local = false, still = false, key }: { local?: boolean; still?: boolean; key: string }) {
   material.customProgramCacheKey = () => key;
   material.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms);
@@ -22,9 +27,9 @@ function patch(material, uniforms, body, { local = false, key }) {
         #ifdef USE_INSTANCING
           wq=instanceMatrix*wq; wn=mat3(instanceMatrix)*wn;
         #endif
-        ${local ? "vWp=position; vWn=normal;" : "vWp=(modelMatrix*wq).xyz; vWn=mat3(modelMatrix)*wn;"}`);
+        ${local ? "vWp=position; vWn=normal;" : still ? "vWp=mat3(modelMatrix)*wq.xyz; vWn=mat3(modelMatrix)*wn;" : "vWp=(modelMatrix*wq).xyz; vWn=mat3(modelMatrix)*wn;"}`);
     s.fragmentShader = s.fragmentShader
-      .replace("#include <common>", "#include <common>\n" + PARS + Object.keys(uniforms).map((u) => `uniform ${uniforms[u].value?.isTexture ? "sampler2D" : uniforms[u].value?.isColor ? "vec3" : "float"} ${u};`).join("\n"))
+      .replace("#include <common>", "#include <common>\n" + PARS + Object.keys(uniforms).map((u) => `uniform ${kind(uniforms[u]!.value)} ${u};`).join("\n"))
       .replace("#include <map_fragment>", `gN=normalize(vWn); gR=roughness; gM=metalness;\n${body}`)
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor=gR;")
       .replace("#include <metalnessmap_fragment>", "float metalnessFactor=gM;")
@@ -44,12 +49,14 @@ const ROCK = /* glsl */ `
     c*=vSide.z;
   #endif
   n2=normalize(n2-.9*sunD*max(dot(n2,sunD),0.)*smoothstep(.12,-.08,gs)); gN=n2; gR=.93; gM=0.; diffuseColor.rgb=c; }`;
+/** Waves along the road that fit a whole number of times in one round, so that the end meets the start. */
+const along = (f: number) => ((Math.round((f * LENGTH) / (2 * Math.PI)) * 2 * Math.PI) / LENGTH).toFixed(7);
 const GROUND = /* glsl */ `
 { vec2 p=vWp.xz; float u=vSide.x; float s=vSide.y;
   vec4 a=texture2D(sandT,p*.27),a2=texture2D(sandT,mat2(.8,-.6,.6,.8)*p*.071+.3),m=texture2D(mudT,p*.2); float big=clamp(.5+(texture2D(rockT,p*.0063).a-.735)*5.+(texture2D(rockT,p*.021+.4).a-.735)*3.,0.,1.);
   float road=1.-smoothstep(8.,13.,abs(u)+4.*(big-.5)); float hard=smoothstep(.66,.86,big+.08*road+2.5*(m.a-.5));
-  float wob=.9*sin(s*.021)+.5*sin(s*.057+1.); float tr=0.; for(int i=0;i<4;i++){ float o=(float(i)-1.5)*3.1+wob*(i%2==0?1.:-1.4)+sin(s*.013+float(i)*2.)*1.3; float d=min(abs(u-o-.85),abs(u-o+.85)); tr=max(tr,smoothstep(.34,.12,d)*(.65+.35*sin(s*.031+float(i)))); }
-  float lug=.5+.5*sin(s*17.); tr*=road;
+  float wob=.9*sin(s*${along(0.021)})+.5*sin(s*${along(0.057)}+1.); float tr=0.; for(int i=0;i<4;i++){ float o=(float(i)-1.5)*3.1+wob*(i%2==0?1.:-1.4)+sin(s*${along(0.013)}+float(i)*2.)*1.3; float d=min(abs(u-o-.85),abs(u-o+.85)); tr=max(tr,smoothstep(.34,.12,d)*(.65+.35*sin(s*${along(0.031)}+float(i)))); }
+  float lug=.5+.5*sin(s*${along(17)}); tr*=road;
   vec3 sand=vec3(.70,.345,.135)*(.45+.62*a.b/.6)*(.72+.32*a2.b/.6); vec3 mud=vec3(.56,.265,.115)*(.25+.82*m.b/.6);
   vec3 c=mix(sand,mud,hard); c*=1.-.34*tr*(.82+.18*lug); c*=mix(.84,1.1,big);
   vec2 n=mix(unp(a)*1.25+unp(a2)*.5,unp(m)*1.5,hard)*(1.-.5*tr);
@@ -62,20 +69,36 @@ const METAL = /* glsl */ `
   float dust=clamp(smoothstep(1.15,.35,vWp.y)*.75+.45*smoothstep(.5,1.,gN.y)*g.b,0.,1.)*dusty; c=mix(c,vec3(.52,.27,.12),dust*(.55+.45*f.b));
   gR=mix(mix(roughness,.5,f.g*.4),.95,max(rust,dust)); gM=metalness*(1.-max(rust*.9,dust)); diffuseColor.rgb=c; }`;
 
-export function surfaces(t) {
+export interface MetalLook {
+  wear?: number;
+  rough?: number;
+  metalness?: number;
+  dusty?: number;
+  side?: THREE.Side;
+}
+export interface Materials {
+  rock: THREE.Material;
+  /** Rock that travels with the player, so its picture must stay on it. */
+  far: THREE.Material;
+  cliff: THREE.Material;
+  ground: THREE.Material;
+  metal: (color: THREE.Color, look?: MetalLook) => THREE.MeshStandardMaterial;
+}
+export function surfaces(t: Surfaces): Materials {
   const rockU = { rockT: { value: t.rock }, sandy: { value: 1 } };
   const rock = patch(new THREE.MeshStandardMaterial({ roughness: 0.93 }), rockU, ROCK, { key: "rock" });
+  const far = patch(new THREE.MeshStandardMaterial({ roughness: 0.93 }), rockU, ROCK, { key: "far", still: true });
   const cliff = patch(new THREE.MeshStandardMaterial({ roughness: 0.93, defines: { HAS_SIDE: "" } }), rockU, ROCK, { key: "cliff" });
   cliff.defines = { ...cliff.defines, HAS_SIDE: "" };
   const ground = patch(new THREE.MeshStandardMaterial({ roughness: 0.95 }), { sandT: { value: t.sand }, mudT: { value: t.mud }, rockT: { value: t.rock } }, GROUND, { key: "ground" });
   ground.defines = { ...ground.defines, HAS_SIDE: "" };
-  const metal = (color, { wear = 0.4, rough = 0.42, metalness = 0.5, dusty = 1, side = THREE.FrontSide } = {}) =>
+  const metal: Materials["metal"] = (color, { wear = 0.4, rough = 0.42, metalness = 0.5, dusty = 1, side = THREE.FrontSide } = {}) =>
     patch(new THREE.MeshStandardMaterial({ color, roughness: rough, metalness, side }), { grimeT: { value: t.grime }, wear: { value: wear }, dusty: { value: dusty } }, METAL, { local: true, key: "metal" });
-  return { rock, cliff, ground, metal };
+  return { rock, far, cliff, ground, metal };
 }
 
 /** Cloth that waves, with torn edges, and lets the sun through. `time` is shared by every flag. */
-export function cloth(color, map, time) {
+export function cloth(color: THREE.Color, map: THREE.Texture, time: { value: number }) {
   const m = new THREE.MeshStandardMaterial({ color, map, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.9 });
   m.onBeforeCompile = (s) => {
     s.uniforms.time = time;

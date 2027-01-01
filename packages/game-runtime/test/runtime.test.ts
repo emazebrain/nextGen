@@ -31,9 +31,9 @@ const params = (extra: Partial<LaunchParams> = {}): LaunchParams => ({
   ...extra,
 });
 
-function fakeGame(onInit: (ctx: InitContext) => void, monochrome = false): GameDefinition {
+function fakeGame(onInit: (ctx: InitContext) => void, monochrome = false, inputs: string[] = []): GameDefinition {
   return {
-    manifest: { id: "fake", version: "1.0.0", capabilities: { practice: false, monochrome } } as GameDefinition["manifest"],
+    manifest: { id: "fake", version: "1.0.0", inputs, capabilities: { practice: false, monochrome } } as GameDefinition["manifest"],
     strings: { en: { "instructions.title": "Fake", "instructions.text": "Tap things." } },
     create: () => ({
       init: async (ctx) => onInit(ctx),
@@ -202,6 +202,33 @@ describe("game runtime", () => {
     (document.querySelector("[data-resume]") as HTMLButtonElement).click(); // reduced motion: "Ready?" + tap
     (document.querySelector("[data-go]") as HTMLButtonElement).click();
     expect(ctx.session.state.paused).toBe(false);
+  });
+});
+
+describe("a controller", () => {
+  it("presses the card's button with A and pauses with Start, only in games that take one (ADR 0072)", async () => {
+    const buttons = Array.from({ length: 16 }, () => ({ pressed: false }));
+    Object.defineProperty(navigator, "getGamepads", { configurable: true, value: () => [{ connected: true, buttons, axes: [0, 0] }] });
+    const press = async (i: number) => {
+      buttons[i]!.pressed = true;
+      await new Promise((r) => setTimeout(r, 60));
+      buttons[i]!.pressed = false;
+      await new Promise((r) => setTimeout(r, 60));
+    };
+    for (const inputs of [["keyboard", "gamepad"], ["keyboard"]]) {
+      document.body.innerHTML = "";
+      messages.length = 0;
+      boot(fakeGame(() => {}, false, inputs), window);
+      await until(() => messages.find((m) => m.type === "ready"));
+      send({ type: "launch", sessionId: "0192f3a0-0000-7000-8000-000000000002", params: params(), demo: false });
+      const play = await until(() => document.querySelector("[data-play]") ?? undefined), takes = inputs.includes("gamepad");
+      await new Promise((r) => setTimeout(r, 560));
+      await press(0);
+      expect(play.isConnected).toBe(!takes);
+      await press(9);
+      expect(document.querySelector("[data-resume]") !== null).toBe(takes);
+    }
+    Reflect.deleteProperty(navigator, "getGamepads");
   });
 });
 

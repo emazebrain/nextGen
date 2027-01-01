@@ -46,7 +46,8 @@ export interface GameManifest {
   entry: string;
   renderer: "pixi" | "three" | "canvas2d";
   orientation: Array<"landscape" | "portrait">;
-  inputs: Array<"touch" | "mouse" | "keyboard">;
+  /** "gamepad": the runtime's own buttons answer to a controller too (A presses, Start pauses; ADR 0072). */
+  inputs: Array<"touch" | "mouse" | "keyboard" | "gamepad">;
   maxLevel: number;
   capabilities: {
     modes: SessionMode[];
@@ -63,6 +64,8 @@ export interface GameManifest {
      * (0–3000 ms; design doc §8.1, ADR 0014). Default 0.
      */
     lifeLossGraceMs?: number;
+    /** The sides the game can be played for, while one of its two versions is not built yet (ADR 0072). Default: both. */
+    hemispheres?: Array<"left" | "right">;
   };
   /**
    * What the hemisphere choice changes in this game, shown under it in the protocol builder (ADR 0011),

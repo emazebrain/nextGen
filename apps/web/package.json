@@ -20,6 +20,7 @@
     "@emb/db": "workspace:*",
     "@emb/game-beep-beep": "workspace:*",
     "@emb/game-block-crasher": "workspace:*",
+    "@emb/game-canyon-run": "workspace:*",
     "@emb/game-catch-me": "workspace:*",
     "@emb/game-coming-closer": "workspace:*",
     "@emb/game-down-they-go": "workspace:*",

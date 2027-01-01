@@ -597,6 +597,21 @@
   }
 }
 
+/* A game that is still being built: its page and its results. */
+.draftgame {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+.draftgame__notes {
+  display: grid;
+  gap: var(--space-2);
+  margin-block-start: var(--space-4);
+}
+.draftgame__notes > p {
+  margin: 0;
+}
+
 /* ------------------------------------------------------------ More, Settings */
 .more-list {
   list-style: none;

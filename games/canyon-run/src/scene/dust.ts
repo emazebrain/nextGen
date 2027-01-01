@@ -1,11 +1,16 @@
 /** Dust: soft puffs that always face the camera, lit by the sun and lost in the haze. They fade where they meet the ground. */
 import * as THREE from "three";
 
-export function makeDust(max) {
+interface Puff {
+  x: number; y: number; z: number; vx: number; vy: number; vz: number;
+  size: number; grow: number; life: number; full: number; alpha: number;
+  floor: number; turn: number; k: number; d: number;
+}
+export function makeDust(max: number) {
   const q = new THREE.PlaneGeometry(1, 1), g = new THREE.InstancedBufferGeometry(), a = new Float32Array(max * 4), b = new Float32Array(max * 4);
   g.index = q.index;
-  g.setAttribute("position", q.attributes.position);
-  g.setAttribute("uv", q.attributes.uv);
+  g.setAttribute("position", q.getAttribute("position"));
+  g.setAttribute("uv", q.getAttribute("uv"));
   const A = new THREE.InstancedBufferAttribute(a, 4).setUsage(THREE.DynamicDrawUsage), B = new THREE.InstancedBufferAttribute(b, 4).setUsage(THREE.DynamicDrawUsage);
   g.setAttribute("place", A);
   g.setAttribute("look", B);
@@ -17,17 +22,17 @@ export function makeDust(max) {
   mesh.frustumCulled = false;
   mesh.userData.air = true;
   mesh.renderOrder = 5;
-  const p = Array.from({ length: max }, () => ({ life: 0 }));
+  const p = Array.from({ length: max }, (): Puff => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, size: 0, grow: 0, life: 0, full: 1, alpha: 0, floor: 0, turn: 0, k: 0, d: 0 }));
   let next = 0;
   return {
     mesh,
     amount: 1,
-    puff(x, y, z, vx, vy, vz, size, grow, life, alpha) {
-      Object.assign(p[next], { x, y, z, vx, vy, vz, size, grow, life, full: life, alpha, floor: y - 0.25, turn: Math.random() * 6.3, k: Math.random() });
+    puff(x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, grow: number, life: number, alpha: number): void {
+      Object.assign(p[next]!, { x, y, z, vx, vy, vz, size, grow, life, full: life, alpha, floor: y - 0.25, turn: Math.random() * 6.3, k: Math.random() });
       next = (next + 1) % max;
     },
-    update(dt, cam) {
-      const live = [];
+    update(dt: number, cam: THREE.Vector3): void {
+      const live: Puff[] = [];
       for (const o of p) {
         if (o.life <= 0) continue;
         o.life -= dt;

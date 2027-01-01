@@ -1,13 +1,17 @@
 /** Canyon floor, cliffs, far mesas, rocks, dry bushes, the scrap gate and the flag poles. */
 import * as THREE from "three";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { at, fbm, floorWidth, ground, LENGTH, N, noise, road, seeded, smooth, STEP } from "./track.js";
-import { cloth } from "./surfaces.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { seeded } from "@emb/game-sdk/random";
+import { fbm, LENGTH, N, noise, smooth, STEP, type Road } from "../road.ts";
+import { cloth, type Materials } from "./surfaces.ts";
 
-const CHUNK = 50;
+type Rand = () => number;
+/** Adds something that stands by the road, near `s`. */
+type Place = (o: THREE.Object3D, s: number) => void;
+const CHUNK = 48;
 /** Cuts a long strip (rows × cols) into pieces the camera can skip when they are out of sight. */
-function strips(scene, rows, cols, pos, side, material, flip) {
-  const ix = [];
+function strips(add: Place, rows: number, cols: number, pos: Float32Array, side: Float32Array, material: THREE.Material, flip: boolean) {
+  const ix: number[] = [];
   for (let r = 0; r < rows - 1; r++)
     for (let c = 0; c < cols - 1; c++) {
       const a = r * cols + c, b = a + cols;
@@ -17,11 +21,11 @@ function strips(scene, rows, cols, pos, side, material, flip) {
   all.setAttribute("position", new THREE.BufferAttribute(pos, 3));
   all.setIndex(ix);
   all.computeVertexNormals();
-  const nor = all.attributes.normal.array;
-  // The loop closes: the first and last rows share one normal.
-  for (let c = 0; c < cols * 3; c++) nor[c] = nor[(rows - 1) * cols * 3 + c] = (nor[c] + nor[(rows - 1) * cols * 3 + c]) / 2;
-  const small = [];
-  for (let r = 0; r < CHUNK; r++) for (let c = 0; c < cols - 1; c++) for (let k = 0; k < 6; k++) small.push(ix[c * 6 + k] + r * cols);
+  const nor = all.getAttribute("normal").array as Float32Array;
+  // The road comes back: the first and last rows share one normal.
+  for (let c = 0; c < cols * 3; c++) nor[c] = nor[(rows - 1) * cols * 3 + c] = (nor[c]! + nor[(rows - 1) * cols * 3 + c]!) / 2;
+  const small: number[] = [];
+  for (let r = 0; r < CHUNK; r++) for (let c = 0; c < cols - 1; c++) for (let k = 0; k < 6; k++) small.push(ix[c * 6 + k]! + r * cols);
   for (let r = 0; r < rows - 1; r += CHUNK) {
     const g = new THREE.BufferGeometry(), from = r * cols * 3, to = (r + CHUNK + 1) * cols * 3;
     g.setAttribute("position", new THREE.BufferAttribute(pos.slice(from, to), 3));
@@ -30,43 +34,43 @@ function strips(scene, rows, cols, pos, side, material, flip) {
     g.setIndex(small);
     const m = new THREE.Mesh(g, material);
     m.receiveShadow = m.castShadow = true;
-    scene.add(m);
+    add(m, (r + CHUNK / 2) * STEP);
   }
 }
 
-function floor(scene, material) {
+function floor(add: Place, road: Road, material: THREE.Material) {
   const cols = 65, rows = N + 1, pos = new Float32Array(rows * cols * 3), side = new Float32Array(rows * cols * 3);
   for (let r = 0; r < rows; r++) {
-    const s = (r % N) * STEP, p = at(s), l = floorWidth(s, -1) + 7, w = floorWidth(s, 1) + 7;
+    const s = r * STEP, p = road.at(s), l = road.floorWidth(s, -1) + 7, w = road.floorWidth(s, 1) + 7;
     for (let c = 0; c < cols; c++) {
       const k = (c / (cols - 1)) * 2 - 1, e = Math.sign(k) * Math.abs(k) ** 1.35, u = e < 0 ? e * l : e * w, i = (r * cols + c) * 3, edge = (u < 0 ? l : w) - Math.abs(u);
       pos[i] = p.x - p.tz * u;
-      pos[i + 1] = ground(s, u);
+      pos[i + 1] = road.ground(s, u);
       pos[i + 2] = p.z + p.tx * u;
       side[i] = u;
       side[i + 1] = r * STEP;
       side[i + 2] = 0.5 + 0.5 * smooth(5, 15, edge);
     }
   }
-  strips(scene, rows, cols, pos, side, material, false);
+  strips(add, rows, cols, pos, side, material, false);
 }
 
 const STAIR = 6.5;
 /** Ledges: rock steps back a little at each layer. */
-const ledge = (h, x, z) => {
+const ledge = (h: number, x: number, z: number) => {
   const q = h / STAIR + 0.5 * noise(x * 0.02, 2, z * 0.02), i = Math.floor(q);
   return (i + smooth(0.62, 1, q - i)) * STAIR;
 };
-function cliffs(scene, material, sgn) {
+function cliffs(add: Place, road: Road, material: THREE.Material, sgn: 1 | -1) {
   const cols = 58, rows = N + 1, pos = new Float32Array(rows * cols * 3), side = new Float32Array(rows * cols * 3);
   for (let r = 0; r < rows; r++) {
-    const s = (r % N) * STEP, p = at(s), w = floorWidth(s, sgn), gx = p.x - p.tz * sgn * w, gz = p.z + p.tx * sgn * w;
+    const s = r * STEP, p = road.at(s), w = road.floorWidth(s, sgn), gx = p.x - p.tz * sgn * w, gz = p.z + p.tx * sgn * w;
     const gap = smooth(-0.06, -0.3, noise(gx * 0.0062, sgn * 3, gz * 0.0062));
     const H = (30 + 34 * (0.5 + noise(gx * 0.009, sgn * 7, gz * 0.009)) + 8 * noise(gx * 0.05, 4, gz * 0.05)) * (1 - 0.86 * gap);
-    const foot = ground(s, sgn * (w + 2)) - 2.2, talus = Math.min(8, H * 0.24) * (0.7 + 0.9 * (0.5 + noise(gx * 0.035, 12, gz * 0.035)));
+    const foot = road.ground(s, sgn * (w + 2)) - 2.2, talus = Math.min(8, H * 0.24) * (0.7 + 0.9 * (0.5 + noise(gx * 0.035, 12, gz * 0.035)));
     for (let c = 0; c < cols; c++) {
       const t = c / (cols - 1), i = (r * cols + c) * 3;
-      let h, d, ao = 1;
+      let h: number, d: number, ao = 1;
       if (t < 0.16) {
         const k = t / 0.16;
         h = talus * k ** 1.25;
@@ -94,11 +98,11 @@ function cliffs(scene, material, sgn) {
       side[i + 2] = Math.min(1.1, ao);
     }
   }
-  strips(scene, rows, cols, pos, side, material, sgn < 0);
+  strips(add, rows, cols, pos, side, material, sgn < 0);
 }
 
-function mesa(rand, R, H) {
-  const g = new THREE.CylinderGeometry(R * 0.76, R * 1.12, H, 110, 48, false), p = g.attributes.position, sx = 0.7 + rand() * 0.6, o = rand() * 400;
+function mesa(rand: Rand, R: number, H: number) {
+  const g = new THREE.CylinderGeometry(R * 0.76, R * 1.12, H, 110, 48, false), p = g.getAttribute("position"), sx = 0.7 + rand() * 0.6, o = rand() * 400;
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i), rr = Math.hypot(x, z);
     if (rr < R * 0.3) continue;
@@ -109,8 +113,8 @@ function mesa(rand, R, H) {
   return g;
 }
 
-function boulder(rand, detail) {
-  const g = new THREE.IcosahedronGeometry(1, detail), p = g.attributes.position, o = rand() * 300, v = new THREE.Vector3(), cuts = Array.from({ length: 9 }, () => [new THREE.Vector3(rand() - 0.5, rand() - 0.4, rand() - 0.5).normalize(), 0.55 + rand() * 0.3]);
+export function boulder(rand: Rand, detail: number): THREE.BufferGeometry {
+  const g = new THREE.IcosahedronGeometry(1, detail), p = g.getAttribute("position"), o = rand() * 300, v = new THREE.Vector3(), cuts = Array.from({ length: 9 }, (): [THREE.Vector3, number] => [new THREE.Vector3(rand() - 0.5, rand() - 0.4, rand() - 0.5).normalize(), 0.55 + rand() * 0.3]);
   for (let i = 0; i < p.count; i++) {
     v.fromBufferAttribute(p, i);
     for (const [n, d] of cuts) {
@@ -120,12 +124,11 @@ function boulder(rand, detail) {
     v.multiplyScalar(1 + 0.16 * fbm(v.x * 2 + o, v.y * 2, v.z * 2, 3));
     p.setXYZ(i, v.x, v.y * 0.8, v.z);
   }
-  const flat = mergeSmooth(g);
-  return flat;
+  return mergeSmooth(g);
 }
 /** Icosahedra come as loose triangles; this gives shared corners shared normals. */
-function mergeSmooth(g) {
-  const p = g.attributes.position, n = new Map(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), key = (i) => `${p.getX(i).toFixed(3)},${p.getY(i).toFixed(3)},${p.getZ(i).toFixed(3)}`;
+function mergeSmooth(g: THREE.BufferGeometry) {
+  const p = g.getAttribute("position"), n = new Map<string, THREE.Vector3>(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), key = (i: number) => `${p.getX(i).toFixed(3)},${p.getY(i).toFixed(3)},${p.getZ(i).toFixed(3)}`;
   for (let i = 0; i < p.count; i += 3) {
     a.fromBufferAttribute(p, i);
     b.fromBufferAttribute(p, i + 1);
@@ -134,14 +137,14 @@ function mergeSmooth(g) {
     for (let k = 0; k < 3; k++) n.set(key(i + k), (n.get(key(i + k)) ?? new THREE.Vector3()).add(f));
   }
   for (let i = 0; i < p.count; i++) {
-    a.copy(n.get(key(i))).normalize();
-    g.attributes.normal.setXYZ(i, a.x, a.y, a.z);
+    a.copy(n.get(key(i))!).normalize();
+    g.getAttribute("normal").setXYZ(i, a.x, a.y, a.z);
   }
   return g;
 }
 
-export function flagPicture(seed) {
-  const c = document.createElement("canvas"), w = (c.width = 256), h = (c.height = 160), x = c.getContext("2d"), r = seeded(seed);
+export function flagPicture(seed: number): THREE.Texture {
+  const c = document.createElement("canvas"), w = (c.width = 256), h = (c.height = 160), x = c.getContext("2d")!, r = seeded(seed);
   x.fillStyle = "#fff";
   x.beginPath();
   x.moveTo(0, 4);
@@ -178,95 +181,102 @@ export function flagPicture(seed) {
   t.anisotropy = 4;
   return t;
 }
-const tube = (a, b, r, n = 8) => {
+const tube = (a: THREE.Vector3, b: THREE.Vector3, r: number, n = 8): THREE.BufferGeometry => {
   const d = new THREE.Vector3().subVectors(b, a), g = new THREE.CylinderGeometry(r, r, d.length(), n);
   g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()));
   return g.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
 };
 
-export function buildWorld(scene, mat, time) {
-  const rand = seeded(7), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), S = new THREE.Vector3(), V = (x, y, z) => new THREE.Vector3(x, y, z);
-  floor(scene, mat.ground);
-  cliffs(scene, mat.cliff, -1);
-  cliffs(scene, mat.cliff, 1);
-  // Open desert behind the gaps, and mesas far away.
-  const plain = new THREE.Mesh(new THREE.CircleGeometry(2400, 64).rotateX(-Math.PI / 2), mat.rock);
-  plain.position.y = -4.5;
-  scene.add(plain);
-  for (let i = 0; i < 19; i++) {
-    const far = i < 15, a = (i / (far ? 15 : 4)) * 6.283 + rand() * 0.3, d = far ? 640 + rand() * 620 : 70 + rand() * 60, H = far ? 110 + rand() * 120 : 70 + rand() * 30, m = new THREE.Mesh(mesa(rand, far ? 90 + rand() * 110 : 34 + rand() * 14, H), mat.rock);
-    m.position.set(Math.cos(a) * d, H / 2 - 8, Math.sin(a) * d);
-    scene.add(m);
-  }
-  // Rocks: at the foot of the cliffs, along the edges, and a few on the road.
-  const hits = [], sets = [0, 1, 2].map((i) => ({ g: boulder(rand, i === 0 ? 3 : 2), m: [] }));
-  const put = (s, u, size, set, sink = 0.25) => {
-    const p = at(s), x = p.x - p.tz * u, z = p.z + p.tx * u;
-    M.compose(V(x, ground(s, u) + size * (0.5 - sink), z), Q.setFromEuler(E.set(rand() * 0.6, rand() * 6.3, rand() * 0.6)), S.set(size * (0.8 + rand() * 0.5), size * (0.7 + rand() * 0.5), size * (0.8 + rand() * 0.5)));
-    sets[set].m.push(M.clone());
-    return { x, z };
+export interface World {
+  /** Brings every stretch of canyon to the round of the road that the player is on. */
+  follow: (s: number, x: number, z: number) => void;
+  /** The gate of scrap metal again, for the finish. */
+  finish: THREE.Object3D;
+}
+/** `rich`: how much stands around, 0 to 1. */
+export function buildWorld(scene: THREE.Scene, road: Road, mat: Materials, time: { value: number }, rich: number): World {
+  const placed: Array<{ o: THREE.Object3D; s: number; x: number; z: number }> = [], add: Place = (o, s) => {
+    placed.push({ o, s, x: o.position.x, z: o.position.z });
+    scene.add(o);
   };
-  for (let i = 0; i < 1100; i++) {
-    const s = rand() * LENGTH, sg = rand() < 0.5 ? -1 : 1, w = floorWidth(s, sg), k = rand(), u = sg * (k < 0.65 ? w - 5 * rand() ** 2 + 2 : 13 + (w - 13) * rand());
-    put(s, u, k < 0.65 ? 0.4 + 2.5 * rand() ** 3 : 0.15 + 0.9 * rand() ** 3, Math.floor(rand() * 3));
+  const distant = new THREE.Group();
+  scene.add(distant);
+  const rand = seeded(7), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), S = new THREE.Vector3(), V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+  floor(add, road, mat.ground);
+  cliffs(add, road, mat.cliff, -1);
+  cliffs(add, road, mat.cliff, 1);
+  // Open desert behind the gaps, and mesas far away. They stay as far away as they are, like hills on the skyline.
+  const plain = new THREE.Mesh(new THREE.CircleGeometry(2400, 64).rotateX(-Math.PI / 2), mat.far);
+  plain.position.y = -4.5;
+  distant.add(plain);
+  for (let i = 0; i < 15; i++) {
+    const a = (i / 15) * 6.283 + rand() * 0.3, d = 640 + rand() * 620, H = 110 + rand() * 120, m = new THREE.Mesh(mesa(rand, 90 + rand() * 110, H), mat.far);
+    m.position.set(Math.cos(a) * d, H / 2 - 8, Math.sin(a) * d);
+    distant.add(m);
   }
-  for (let i = 0; i < 26; i++) {
-    const s = 130 + ((LENGTH - 170) * (i + rand() * 0.5)) / 26, size = 0.75 + rand() * 0.5, u = (rand() * 2 - 1) * 8.5;
-    hits.push({ ...put(s, u, size, 0, 0.1), r: size * 0.95, s });
-    for (let k = 0; k < 5; k++) put(s + rand() * 4 - 2, u + rand() * 3 - 1.5, 0.12 + rand() * 0.16, 1);
+  // Rocks: at the foot of the cliffs and along the edges. Nothing that stays is ever on the road.
+  const sets = [0, 1, 2].map((i) => ({ g: boulder(rand, i === 0 ? 3 : 2), m: [] as Array<[number, THREE.Matrix4]> }));
+  const put = (s: number, u: number, size: number, set: number, sink = 0.25) => {
+    const p = road.at(s), x = p.x - p.tz * u, z = p.z + p.tx * u;
+    M.compose(V(x, road.ground(s, u) + size * (0.5 - sink), z), Q.setFromEuler(E.set(rand() * 0.6, rand() * 6.3, rand() * 0.6)), S.set(size * (0.8 + rand() * 0.5), size * (0.7 + rand() * 0.5), size * (0.8 + rand() * 0.5)));
+    sets[set]!.m.push([s, M.clone()]);
+  };
+  for (let i = 0; i < 1200 * (0.35 + 0.65 * rich); i++) {
+    const s = rand() * LENGTH, sg = rand() < 0.5 ? -1 : 1, w = road.floorWidth(s, sg), k = rand(), u = sg * (k < 0.65 ? w - 5 * rand() ** 2 + 2 : 13 + (w - 13) * rand());
+    put(s, u, k < 0.65 ? 0.4 + 2.5 * rand() ** 3 : 0.15 + 0.5 * rand() ** 3, Math.floor(rand() * 3));
   }
-  const addSet = (g, list, material, shadow = true) => {
+  const addSet = (g: THREE.BufferGeometry, list: Array<[number, THREE.Matrix4]>, material: THREE.Material, shadow = true) => {
     // Grouped by stretch of road, so what is behind you costs nothing.
-    const groups = new Map();
-    for (const m of list) {
-      const k = Math.round(Math.atan2(m.elements[14], m.elements[12]) * 2.2);
+    const groups = new Map<number, THREE.Matrix4[]>(), size = LENGTH / 16;
+    for (const [s, m] of list) {
+      const k = Math.floor(s / size);
       groups.set(k, [...(groups.get(k) ?? []), m]);
     }
-    for (const l of groups.values()) {
+    for (const [k, l] of groups) {
       const im = new THREE.InstancedMesh(g, material, l.length);
       l.forEach((m, i) => im.setMatrixAt(i, m));
       im.castShadow = shadow;
       im.receiveShadow = true;
       im.computeBoundingSphere();
-      scene.add(im);
+      add(im, (k + 0.5) * size);
     }
   };
   for (const x of sets) addSet(x.g, x.m, mat.rock);
   // Small stones and dry bushes.
-  const stones = [], bushes = [];
-  for (let i = 0; i < 3600; i++) {
-    const s = rand() * LENGTH, u = (rand() < 0.5 ? -1 : 1) * (2 + 24 * rand() ** 0.7), p = at(s), k = 0.03 + 0.09 * rand() ** 2;
-    M.compose(V(p.x - p.tz * u, ground(s, u) + k * 0.3, p.z + p.tx * u), Q.setFromEuler(E.set(rand() * 6, rand() * 6, rand() * 6)), S.set(k * 1.4, k, k * 1.2));
-    stones.push(M.clone());
+  const stones: Array<[number, THREE.Matrix4]> = [], bushes: Array<[number, THREE.Matrix4]> = [];
+  for (let i = 0; i < 3600 * rich; i++) {
+    const s = rand() * LENGTH, u = (rand() < 0.5 ? -1 : 1) * (2 + 24 * rand() ** 0.7), p = road.at(s), k = 0.03 + 0.09 * rand() ** 2;
+    M.compose(V(p.x - p.tz * u, road.ground(s, u) + k * 0.3, p.z + p.tx * u), Q.setFromEuler(E.set(rand() * 6, rand() * 6, rand() * 6)), S.set(k * 1.4, k, k * 1.2));
+    stones.push([s, M.clone()]);
   }
   addSet(boulder(rand, 1), stones, mat.rock, false);
-  const blades = [];
+  const blades: THREE.BufferGeometry[] = [];
   for (let i = 0; i < 46; i++) {
     const a = rand() * 6.283, l = 0.35 + rand() * 0.6, lean = 0.25 + rand() * 0.9, g = new THREE.ConeGeometry(0.009 + rand() * 0.008, l, 3, 1, true).translate(0, l / 2, 0).rotateZ(lean).rotateY(a);
     blades.push(g);
   }
   const bush = mergeGeometries(blades);
-  for (let i = 0; i < 620; i++) {
-    const s = rand() * LENGTH, sg = rand() < 0.5 ? -1 : 1, w = floorWidth(s, sg), u = sg * (11 + (w - 12) * rand()), p = at(s), k = 0.7 + rand() * 1.1;
-    M.compose(V(p.x - p.tz * u, ground(s, u) - 0.03, p.z + p.tx * u), Q.setFromEuler(E.set(0, rand() * 6, 0)), S.set(k, k * (0.7 + rand() * 0.5), k));
-    bushes.push(M.clone());
+  for (let i = 0; i < 640 * rich; i++) {
+    const s = rand() * LENGTH, sg = rand() < 0.5 ? -1 : 1, w = road.floorWidth(s, sg), u = sg * (11 + (w - 12) * rand()), p = road.at(s), k = 0.7 + rand() * 1.1;
+    M.compose(V(p.x - p.tz * u, road.ground(s, u) - 0.03, p.z + p.tx * u), Q.setFromEuler(E.set(0, rand() * 6, 0)), S.set(k, k * (0.7 + rand() * 0.5), k));
+    bushes.push([s, M.clone()]);
   }
   addSet(bush, bushes, new THREE.MeshStandardMaterial({ color: new THREE.Color(0.42, 0.24, 0.1), roughness: 1, side: THREE.DoubleSide }));
 
   // Flag poles by the road, and a gate of scrap metal at the line.
   const rusty = mat.metal(new THREE.Color(0.2, 0.09, 0.05), { wear: 0.9, rough: 0.8, metalness: 0.5, dusty: 0 }), flagG = new THREE.PlaneGeometry(2.5, 1.5, 18, 8).translate(1.25, 0, 0), flags = [cloth(new THREE.Color(0.62, 0.05, 0.02), flagPicture(3), time), cloth(new THREE.Color(0.75, 0.3, 0.05), flagPicture(8), time)];
   for (let i = 0; i < 22; i++) {
-    const s = 60 + (i * LENGTH) / 22, sg = i % 2 ? 1 : -1, u = sg * 12.6, p = at(s), g = new THREE.Group(), h = 4.4 + rand(), pole = new THREE.Mesh(mergeGeometries([tube(V(0, -0.4, 0), V(0.1, h, 0), 0.05), tube(V(-0.35, 0.05, 0.1), V(0.06, 1.3, 0), 0.035), tube(V(0.2, 0.05, -0.3), V(0.06, 1.3, 0), 0.035)]), rusty), f = new THREE.Mesh(flagG, flags[i % 2]);
+    const s = 60 + (i * LENGTH) / 22, sg = i % 2 ? 1 : -1, u = sg * 12.6, p = road.at(s), g = new THREE.Group(), h = 4.4 + rand(), pole = new THREE.Mesh(mergeGeometries([tube(V(0, -0.4, 0), V(0.1, h, 0), 0.05), tube(V(-0.35, 0.05, 0.1), V(0.06, 1.3, 0), 0.035), tube(V(0.2, 0.05, -0.3), V(0.06, 1.3, 0), 0.035)]), rusty), f = new THREE.Mesh(flagG, flags[i % 2]!);
     f.position.set(0.1, h - 0.85, 0);
     pole.castShadow = f.castShadow = true;
     g.add(pole, f);
-    g.position.set(p.x - p.tz * u, ground(s, u), p.z + p.tx * u);
+    g.position.set(p.x - p.tz * u, road.ground(s, u), p.z + p.tx * u);
     g.rotation.y = -0.6 + rand() * 0.5;
-    scene.add(g);
+    add(g, s);
   }
-  const gate = [], W = 12.5, top = 8.2;
+  const gate: THREE.BufferGeometry[] = [], W = 12.5, top = 8.2;
   for (const sg of [-1, 1]) {
-    for (const [dx, dz] of [[-0.6, -0.6], [0.6, -0.6], [-0.6, 0.6], [0.6, 0.6]]) gate.push(tube(V(sg * W + dx, -1, dz), V(sg * W + dx * 0.7, top + 0.8, dz * 0.7), 0.11));
+    for (const [dx, dz] of [[-0.6, -0.6], [0.6, -0.6], [-0.6, 0.6], [0.6, 0.6]] as const) gate.push(tube(V(sg * W + dx, -1, dz), V(sg * W + dx * 0.7, top + 0.8, dz * 0.7), 0.11));
     for (let y = 0; y < 8; y++) for (const dz of [-0.55, 0.55]) gate.push(tube(V(sg * W - 0.58, y * 1.05, dz), V(sg * W + 0.58, y * 1.05 + 1.05, dz), 0.05), tube(V(sg * W - 0.58, y * 1.05 + 1.05, dz), V(sg * W + 0.58, y * 1.05 + 1.05, dz), 0.05));
     for (let k = 0; k < 4; k++) gate.push(new THREE.TorusGeometry(0.42, 0.19, 10, 22).rotateX(Math.PI / 2).rotateZ((rand() - 0.5) * 0.15).translate(sg * (W - 1.5), 0.2 + k * 0.37, 0.2 * (rand() - 0.5)));
   }
@@ -274,10 +284,24 @@ export function buildWorld(scene, mat, time) {
   for (let i = 0; i < 20; i++) for (const dz of [-0.45, 0.45]) gate.push(tube(V(-W + i * 1.25, top + (i % 2 ? 0.5 : -0.5), dz), V(-W + (i + 1) * 1.25, top + (i % 2 ? -0.5 : 0.5), dz), 0.05));
   for (let i = 0; i < 26; i++) gate.push(new THREE.ConeGeometry(0.07, 0.7 + rand() * 0.9, 6).rotateZ((rand() - 0.5) * 0.5).translate(-W + i, top + 0.95, 0));
   for (let i = 0; i < 9; i++) gate.push(new THREE.BoxGeometry(1.5 + rand(), 0.9 + rand() * 0.5, 0.05).rotateZ((rand() - 0.5) * 0.16).translate(-W + 2.5 + i * 2.5, top + (rand() - 0.5) * 0.4, 0.55));
-  const p0 = at(0), G = new THREE.Mesh(mergeGeometries(gate.map((g) => (g.index ? g.toNonIndexed() : g))), rusty);
+  const p0 = road.at(0), G = new THREE.Mesh(mergeGeometries(gate.map((g) => (g.index ? g.toNonIndexed() : g))), rusty);
   G.castShadow = G.receiveShadow = true;
   G.position.set(p0.x, p0.y, p0.z);
   G.rotation.y = Math.atan2(-p0.tx, -p0.tz);
-  scene.add(G);
-  return { hits };
+  add(G, 0);
+  const finish = G.clone(), at = { x: 0, z: 0 };
+  finish.visible = false;
+  scene.add(finish);
+  return {
+    finish,
+    follow(s, x, z) {
+      distant.position.set(x, 0, z);
+      for (const q of placed) {
+        const k = Math.round((s - q.s) / LENGTH);
+        at.x = q.x + k * road.shift.x;
+        at.z = q.z + k * road.shift.z;
+        if (q.o.position.x !== at.x || q.o.position.z !== at.z) q.o.position.set(at.x, q.o.position.y, at.z);
+      }
+    },
+  };
 }

@@ -40,10 +40,11 @@ const GRIME = `
 void main(){ float r=smoothstep(-.02,.28,fbm(vUv,3,7,1)+.25*ridge(vUv,7,4,9)-.16); float s=0.; for(int i=0;i<3;i++){ float a=float(i)*1.1+.3; vec2 q=vUv+.01*fbm(vUv,4,2,i); float l=abs(gn(vec2(q.x*(i==1?9.:120.),q.y*(i==1?120.:9.)),360,40+i)); s=max(s,smoothstep(.03,.0,l)*step(.1,fbm(vUv,5,3,90+i))); }
  gl_FragColor=vec4(r,s,.5+fbm(vUv,9,5,33),smoothstep(.16,.2,fbm(vUv,14,5,71))); }`;
 
-export function bake(gl) {
-  const scene = new THREE.Scene(), cam = new THREE.Camera(), quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
+export type Surfaces = Record<"rock" | "sand" | "mud" | "grime", THREE.Texture>;
+export function bake(gl: THREE.WebGLRenderer): Surfaces {
+  const scene = new THREE.Scene(), cam = new THREE.Camera(), quad = new THREE.Mesh<THREE.PlaneGeometry, THREE.Material>(new THREE.PlaneGeometry(2, 2));
   scene.add(quad);
-  const run = (body, size) => {
+  const run = (body: string, size: number) => {
     const rt = new THREE.WebGLRenderTarget(size, size, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, depthBuffer: false, anisotropy: Math.min(8, gl.capabilities.getMaxAnisotropy()) });
     quad.material = new THREE.ShaderMaterial({ vertexShader: "varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }", fragmentShader: NOISE + body });
     gl.setRenderTarget(rt);

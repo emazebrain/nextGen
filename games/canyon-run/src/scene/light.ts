@@ -2,12 +2,13 @@
 import * as THREE from "three";
 
 export const SUN = new THREE.Vector3(0.62, 0.34, -0.71).normalize();
-const v = (a) => `vec3(${a.map((x) => x.toFixed(4)).join(",")})`;
+const v = (a: readonly number[]) => `vec3(${a.map((x) => x.toFixed(4)).join(",")})`;
 const AIR = /* glsl */ `
 const vec3 SUN=${v(SUN.toArray())};
 vec3 haze(vec3 d){ float s=max(dot(d,SUN),0.); vec3 c=mix(${v([0.66, 0.3, 0.13])},${v([0.98, 0.5, 0.2])},pow(s,2.)); return c+${v([1.0, 0.52, 0.2])}*(.5*pow(s,9.)+.5*pow(s,40.)); }
 `;
-export function installHaze() {
+/** Swaps the renderer's own fog for the canyon's, for every material made after this. */
+export function installHaze(): void {
   THREE.ShaderChunk.fog_pars_vertex = "#ifdef USE_FOG\n varying vec3 vAir;\n#endif";
   THREE.ShaderChunk.fog_vertex = "#ifdef USE_FOG\n vAir=(inverse(viewMatrix)*mvPosition).xyz;\n#endif";
   THREE.ShaderChunk.fog_pars_fragment = `#ifdef USE_FOG\n varying vec3 vAir; uniform vec3 fogColor; uniform float fogDensity;\n${AIR}\n#endif`;

@@ -12,6 +12,7 @@ import { DEFAULT_PROGRESSION, isOpkStep, isVideoStep, stepInput, type GameStepIn
 import type { GameManifest } from "@emb/game-sdk";
 import { Alert, Button, CheckboxField, Chip, IconButton, Segmented, SelectField } from "@emb/ui";
 import { GAMES, findGame, localText } from "../../games/registry.ts";
+import { GameSettings } from "../../games/GameSettings.tsx";
 import { useT, usePrefs } from "../../i18n/index.tsx";
 import { useVideo } from "../../api/queries.ts";
 import { formatDuration, VideoSourceChip } from "../admin/videos.tsx";
@@ -386,61 +387,7 @@ export function StepEditor({ step: s, manifest: m, onChange }: { step: GameStepI
       {params.length > 0 && (
         <fieldset className="stepedit__fieldset">
           <legend className="emb-field__label">{t("stepEditor.gameSettings")}</legend>
-          {params.map(([key, def]) => {
-            // A setting can depend on another (e.g. movement only for a textured background).
-            const when = def["x-ui"]?.visibleWhen;
-            const valueOf = (k: string) => s.game_params[k] ?? (m.paramsSchema.properties[k]?.default as boolean | number | string | undefined);
-            // A setting that depends on one the brain region sets stays visible: the row may choose either value.
-            if (when && Object.entries(when).some(([k, v]) => !lockedByRegion.has(k) && valueOf(k) !== v)) return null;
-            const label = def["x-ui"] ? localText(def["x-ui"].label, locale) : key;
-            if (lockedByRegion.has(key))
-              return (
-                <div key={key} className="stepedit__group">
-                  <p className="emb-field__label">{label}</p>
-                  <p className="emb-field__hint">{t("stepRegion.lockedByRegion")}</p>
-                </div>
-              );
-            const help = def["x-ui"]?.help ? localText(def["x-ui"].help, locale) : undefined;
-            const value = s.game_params[key] ?? (def.default as boolean | number | string | undefined);
-            if (def.type === "boolean") {
-              return (
-                <CheckboxField
-                  key={key}
-                  label={label}
-                  {...(help ? { hint: help } : {})}
-                  checked={value === true}
-                  onChange={(e) => set("game_params", { ...s.game_params, [key]: e.target.checked })}
-                />
-              );
-            }
-            const step = def["x-ui"]?.step ?? 1;
-            const options = def.enum ?? (def.minimum !== undefined && def.maximum !== undefined ? Array.from({ length: Math.floor((def.maximum - def.minimum) / step) + 1 }, (_, i) => def.minimum! + i * step) : []);
-            const optionLabel = (o: string | number) => {
-              const l = def["x-ui"]?.options?.[String(o)];
-              return l ? localText(l, locale) : String(o);
-            };
-            const setValue = (v: string) => set("game_params", { ...s.game_params, [key]: def.type === "string" ? v : Number(v) });
-            if (def["x-ui"]?.widget === "segmented") {
-              return (
-                <div key={key} className="stepedit__group">
-                  <Segmented legend={label} name={`${id}-${key}`} value={String(value ?? "")} onChange={setValue} options={options.map((o) => ({ value: String(o), label: optionLabel(o) }))} />
-                  {help && <p className="emb-field__hint">{help}</p>}
-                </div>
-              );
-            }
-            return (
-              <div key={key} className="emb-field">
-                <SelectField label={label} value={String(value ?? "")} onChange={(e) => setValue(e.target.value)}>
-                  {options.map((o) => (
-                    <option key={String(o)} value={String(o)}>
-                      {optionLabel(o)}
-                    </option>
-                  ))}
-                </SelectField>
-                {help && <p className="emb-field__hint">{help}</p>}
-              </div>
-            );
-          })}
+          <GameSettings manifest={m} values={s.game_params} onChange={(game_params) => set("game_params", game_params)} locked={lockedByRegion} id={id} />
         </fieldset>
       )}
       <div className="stepedit__fieldset">
