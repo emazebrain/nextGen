@@ -10,8 +10,10 @@ import { CHALLENGE_GAMES } from "@emb/challenge";
 import { GAME_MANIFESTS, checkStepAgainstGame } from "../src/games.ts";
 
 const GAMES_DIR = join(import.meta.dirname, "../../../games");
-/** Prototypes, which are not offered to clinics, and Challenge Games, which are never in a protocol (ADR 0047). */
-const NOT_PRODUCTS = new Set<string>(["tunnel-rush-spike", ...CHALLENGE_GAMES]);
+/** Still being built: platform admins try them, and no protocol may hold them (ADR 0072). */
+const DRAFTS = ["canyon-run"];
+/** Prototypes and drafts, which are not offered to clinics, and Challenge Games, which are never in a protocol (ADR 0047). */
+const NOT_PRODUCTS = new Set<string>(["tunnel-rush-spike", ...DRAFTS, ...CHALLENGE_GAMES]);
 
 describe("the API's game list", () => {
   const packages = readdirSync(GAMES_DIR).filter((d) => !NOT_PRODUCTS.has(d) && existsSync(join(GAMES_DIR, d, "src/manifest.ts")));
@@ -20,6 +22,11 @@ describe("the API's game list", () => {
     expect(packages.length).toBeGreaterThan(0);
     const ids = await Promise.all(packages.map(async (d) => ((await import(join(GAMES_DIR, d, "src/manifest.ts"))) as { manifest: { id: string } }).manifest.id));
     expect(Object.keys(GAME_MANIFESTS).sort()).toEqual(ids.sort());
+  });
+
+  it("refuses a game that is still being built in a protocol step", () => {
+    const step = { step_type: "game", game_id: "canyon-run", session_mode: "timed", duration_s: 180, lives: null, lives_auto: false, monochrome: false, trial_window_ms: null, game_params: {} };
+    expect(checkStepAgainstGame(step as never, 0)).not.toEqual([]);
   });
 
   it("accepts It's Left, It's Right in a protocol step, in a mode the game supports", () => {

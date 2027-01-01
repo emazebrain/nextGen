@@ -27,10 +27,10 @@ describe("library game page", () => {
 
 describe("game skills", () => {
   it("every game's skills have an English and a Hebrew label", async () => {
-    const { GAMES } = await import("../src/games/registry.ts");
+    const { DRAFT_GAMES, GAMES } = await import("../src/games/registry.ts");
     const en = (await import("../src/i18n/messages/en.json")).default as Record<string, string>;
     const he = (await import("../src/i18n/messages/he.json")).default as Record<string, string>;
-    for (const g of GAMES) {
+    for (const g of [...GAMES, ...DRAFT_GAMES]) {
       const skills = new Set([...g.manifest.taxonomy.skills, ...g.manifest.metrics.flatMap((m) => m.skills ?? [])]);
       for (const s of skills) {
         expect(en[`skill.${s}`], `${g.manifest.id}: ${s}`).toBeTruthy();
@@ -42,11 +42,11 @@ describe("game skills", () => {
 
 describe("game cards", () => {
   it("every game has a snapshot and three focuses it really lists, named in both languages", async () => {
-    const { GAMES } = await import("../src/games/registry.ts");
+    const { DRAFT_GAMES, GAMES } = await import("../src/games/registry.ts");
     const { GAME_FOCUS, gamePicture } = await import("../src/games/cards.ts");
     const en = (await import("../src/i18n/messages/en.json")).default as Record<string, string>;
     const he = (await import("../src/i18n/messages/he.json")).default as Record<string, string>;
-    for (const { manifest: m } of GAMES) {
+    for (const { manifest: m } of [...GAMES, ...DRAFT_GAMES]) {
       expect(gamePicture(m.id, "en"), m.id).toBeTruthy();
       expect(gamePicture(m.id, "he"), m.id).toBeTruthy();
       const focuses = GAME_FOCUS[m.id] ?? [];
@@ -66,7 +66,9 @@ describe("game cards", () => {
     const router = createMemoryRouter([{ path: "/library", element: <LibraryPage /> }], { initialEntries: ["/library"] });
     render(
       <PrefsProvider initialLocale="en">
-        <RouterProvider router={router} />
+        <QueryClientProvider client={makeQueryClient()}>
+          <RouterProvider router={router} />
+        </QueryClientProvider>
       </PrefsProvider>,
     );
     const card = await screen.findByRole("link", { name: /Peek Peek.*Working memory.*Organized search.*Spatial attention/ });
@@ -84,7 +86,9 @@ describe("game cards", () => {
     );
     render(
       <PrefsProvider initialLocale="en">
-        <RouterProvider router={router} />
+        <QueryClientProvider client={makeQueryClient()}>
+          <RouterProvider router={router} />
+        </QueryClientProvider>
       </PrefsProvider>,
     );
     const user = userEvent.setup();

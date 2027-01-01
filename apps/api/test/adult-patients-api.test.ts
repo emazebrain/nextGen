@@ -10,9 +10,12 @@ describe.skipIf(!ADMIN_URL)("adult patients API", () => {
   let yael: Api;
   let ids: Awaited<ReturnType<typeof seedClinics>>;
   const sent: Array<{ to: string; url: string; forSelf: boolean }> = [];
+  /** Born `n` years and two days ago, so that the age is right on every day of the year and in every time zone. */
   const years = (n: number) => {
     const d = new Date();
-    return `${d.getUTCFullYear() - n}-01-15`;
+    d.setUTCDate(d.getUTCDate() - 2);
+    d.setUTCFullYear(d.getUTCFullYear() - n);
+    return d.toISOString().slice(0, 10);
   };
   const base = { preferred_locale: "en" };
   const create = (body: Record<string, unknown>) => yael("/v1/patients", { method: "POST", body: { clinic_id: ids.clinic, ...base, ...body } });

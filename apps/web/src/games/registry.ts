@@ -7,6 +7,7 @@ import type { GameManifest, LocalText, PlatformParams } from "@emb/game-sdk";
 import { timerPositionFor } from "@emb/session-rules";
 import { manifest as beepBeep } from "@emb/game-beep-beep/manifest";
 import { manifest as blockCrasher } from "@emb/game-block-crasher/manifest";
+import { manifest as canyonRun } from "@emb/game-canyon-run/manifest";
 import { manifest as catchMe } from "@emb/game-catch-me/manifest";
 import { manifest as echoKeys } from "@emb/game-echo-keys/manifest";
 import { manifest as inMySkin } from "@emb/game-in-my-skin/manifest";
@@ -37,6 +38,15 @@ export const GAMES: GameEntry[] = [
   { manifest: comingCloser, loadFrame: () => import("@emb/game-runtime/frames/coming-closer.js?raw").then((m) => m.default) },
   { manifest: downTheyGo, loadFrame: () => import("@emb/game-runtime/frames/down-they-go.js?raw").then((m) => m.default) },
 ];
+
+/**
+ * Games still being built (ADR 0072). Only platform admins see them, in the Library and nowhere else: no protocol can
+ * hold one, the API doesn't know them, and nothing they measure is saved.
+ */
+export const DRAFT_GAMES: GameEntry[] = [
+  { manifest: canyonRun, loadFrame: () => import("@emb/game-runtime/frames/canyon-run.js?raw").then((m) => m.default) },
+];
+export const findDraft = (id: string) => DRAFT_GAMES.find((g) => g.manifest.id === id);
 
 /** v1 games still being rebuilt on the SDK (design doc §8.4). All seven are native now. */
 export const UPCOMING: Array<{ id: string; name: LocalText }> = [];

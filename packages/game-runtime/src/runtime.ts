@@ -126,6 +126,7 @@ class Run {
     this.watchFocus();
     this.heartbeat = this.win.setInterval(() => this.post({ type: "heartbeat", activeMs: Math.round(this.session.tick(this.now()).activeMs), phase: this.session.tick(this.now()).phase, clock: this.now() }), 1000);
     this.loop();
+    if (this.def.manifest.inputs?.includes("gamepad")) this.watchPad();
     this.showInstructions(async () => {
       const wantPractice = this.params.practice !== "off" && this.def.manifest.capabilities.practice && !!this.game.startPractice;
       if (wantPractice) {
@@ -208,6 +209,27 @@ class Run {
     if (snap.phase === "ended") this.finish(snap);
     else this.rafId = this.win.requestAnimationFrame(this.loop);
   };
+
+  /** A player with a controller never needs the mouse: A presses the button of a card, Start pauses (ADR 0072). */
+  private watchPad() {
+    let was = { a: true, start: true }, shown = 0;
+    const look = () => {
+      let pad: Gamepad | undefined;
+      try {
+        pad = [...(this.win.navigator.getGamepads?.() ?? [])].find((p) => p?.connected) ?? undefined;
+      } catch {
+        return; // no controllers in this browser or frame
+      }
+      const a = pad?.buttons[0]?.pressed === true, start = pad?.buttons[9]?.pressed === true, open = !this.els.overlay.hidden, now = this.now();
+      if (!open) shown = now;
+      // A press that was meant for the game must not answer the card that has just come up.
+      if (open && now - shown > 500 && a && !was.a) this.els.overlay.querySelector<HTMLButtonElement>("button:focus, [data-autofocus]")?.click();
+      else if (!open && start && !was.start) this.pause("manual");
+      was = { a, start };
+      if (this.els.root.isConnected) this.win.requestAnimationFrame(look);
+    };
+    look();
+  }
 
   private checkEnd() {
     const snap = this.session.snapshot();

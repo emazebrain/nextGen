@@ -1,12 +1,14 @@
 // Builds dist/frames/<game-id>.js: one self-contained script per game (runtime + game + renderer),
 // injected by the host into an opaque-origin sandboxed iframe. No network, no external files.
+// Names after the command build only those games: node scripts/build-frames.mjs canyon-run
 import { readdirSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "vite";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const frames = readdirSync(join(root, "frames")).filter((f) => f.endsWith(".ts"));
+const only = process.argv.slice(2);
+const frames = readdirSync(join(root, "frames")).filter((f) => f.endsWith(".ts") && (!only.length || only.includes(basename(f, ".ts"))));
 for (const f of frames) {
   const id = basename(f, ".ts");
   await build({

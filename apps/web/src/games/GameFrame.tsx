@@ -83,5 +83,5 @@ export function GameFrame(p: GameFrameProps) {
   }, [doc]);
 
   if (!doc) return <MazeLoader label={p.loadingLabel} />;
-  return <iframe ref={frame} className="gameframe" title={p.title} sandbox="allow-scripts" srcDoc={doc} />;
+  return <iframe ref={frame} className="gameframe" title={p.title} sandbox="allow-scripts" allow="gamepad *" srcDoc={doc} />;
 }
