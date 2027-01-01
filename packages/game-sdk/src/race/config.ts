@@ -1,4 +1,4 @@
-/** Canyon Run: levels and settings (ADR 0072). Pure data. */
+/** The racing games: levels and settings (ADR 0072, 0074). Pure data, the same for every world. */
 import type { Bends } from "./road.ts";
 
 export type Difficulty = 1 | 2 | 3 | 4 | 5;
@@ -52,7 +52,6 @@ export const HALF_WIDTH: Record<RoadWidth, number> = { wide: 9, medium: 7.5, nar
 /** Seconds from one animal to the next, before waiting for a straight stretch. */
 export const ANIMAL_EVERY_S = { few: 20, many: 10 } as const;
 
-export type SignPictures = "objects" | "letters" | "numbers";
 export type Scenery = "low" | "medium" | "high";
 export interface RaceSettings {
   difficulty: Difficulty;
@@ -66,7 +65,8 @@ export interface RaceSettings {
   /** "main": three of four from the side opposite the trained hemisphere. */
   obstacleSide: "main" | "equal";
   signs: boolean;
-  signPictures: SignPictures;
+  /** One of the sets of pictures that the game offers. */
+  signPictures: string;
   noGo: number;
   ruleSwitch: boolean;
   gas: "auto" | "player";
@@ -81,9 +81,12 @@ export interface RaceSettings {
   durationS: number | null;
 }
 
-const PREFIX = "canyon_run.";
-/** What the therapist chose, with what the level says for everything left on "auto". */
-export function raceSettings(p: Record<string, unknown>): RaceSettings {
+/**
+ * What the therapist chose, with what the level says for everything left on "auto". `game` is the name in front of the
+ * game's own settings, `pictures` the sets of sign pictures it offers, the first one unless another is chosen.
+ */
+export function raceSettings(p: Record<string, unknown>, game: string, pictures: readonly string[]): RaceSettings {
+  const PREFIX = `${game}.`;
   const d = ([1, 2, 3, 4, 5].includes(Number(p.difficulty)) ? Number(p.difficulty) : 1) as Difficulty, level = LEVELS[d];
   const pick = <T extends string>(key: string, allowed: readonly T[], other: T): T => (allowed.includes(p[PREFIX + key] as T) ? (p[PREFIX + key] as T) : other);
   const num = (key: string, lo: number, hi: number, other: number) => (typeof p[PREFIX + key] === "number" ? Math.max(lo, Math.min(hi, p[PREFIX + key] as number)) : other);
@@ -101,7 +104,7 @@ export function raceSettings(p: Record<string, unknown>): RaceSettings {
     obstacles: obstacles === "none" && !signs ? "few" : obstacles,
     obstacleSide: pick("obstacle_side", ["main", "equal"] as const, "main"),
     signs,
-    signPictures: pick("sign_pictures", ["objects", "letters", "numbers"] as const, "objects"),
+    signPictures: pick("sign_pictures", pictures, pictures[0]!),
     noGo: num("no_go_percent", 10, 50, 25) / 100,
     ruleSwitch: signs && p[PREFIX + "rule_switch"] === true,
     gas: pick("gas", ["auto", "player"] as const, "auto"),

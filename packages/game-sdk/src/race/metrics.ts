@@ -1,10 +1,10 @@
-/** Canyon Run's results: what happened at every obstacle, sign and animal, and the sums of it. Pure. */
-import { median, spread } from "@emb/game-sdk/stats";
-import type { AnimalKind, Obstacle, ObstacleKind, RaceEngine, Side, Sign } from "./engine.ts";
+/** The results of a race: what happened at every obstacle, sign and animal, and the sums of it. Pure. */
+import { median, spread } from "../stats.ts";
+import type { Obstacle, RaceEngine, Side, Sign } from "./engine.ts";
 
 export interface ObstacleRow {
   t_ms: number;
-  kind: ObstacleKind;
+  kind: string;
   side: Side;
   avoided: boolean;
   reaction_ms: number | null;
@@ -21,7 +21,7 @@ export interface SignRow {
 }
 export interface AnimalRow {
   t_ms: number;
-  kind: AnimalKind;
+  kind: string;
   side: Side;
 }
 export interface RaceLog {

@@ -1,46 +1,10 @@
-/** What the race puts on the road: the sign over it, and the things that roll into the way. */
+/** The things that roll into the way. */
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import type { ObstacleKind } from "../engine.ts";
-import { join, wheel } from "./car.ts";
+import { boulder } from "@emb/game-sdk/race/terrain";
+import type { ObstacleKind } from "../cast.ts";
+import { wheel } from "./car.ts";
 import type { Materials } from "./surfaces.ts";
-import { boulder } from "./world.ts";
-
-const BOARD_W = 10.5, BOARD_H = 7.35, CLEAR = 4.6;
-/** A tall frame with a blank board. `show` puts a picture on it from one drawn frame to the next. */
-export function buildSign(mat: Materials, pictures: [HTMLCanvasElement, HTMLCanvasElement], half: number) {
-  const g = new THREE.Group(), rusty = mat.metal(new THREE.Color(0.16, 0.07, 0.04), { wear: 0.8, rough: 0.8, metalness: 0.5, dusty: 0 }), parts: THREE.BufferGeometry[] = [], post = half + 2.2, top = CLEAR + BOARD_H;
-  const bar = (w: number, h: number, d: number, x: number, y: number, z: number, r = 0) => parts.push(new THREE.BoxGeometry(w, h, d).rotateZ(r).translate(x, y, z));
-  for (const k of [-1, 1]) {
-    bar(0.34, top + 1.6, 0.34, k * post, (top + 1.6) / 2 - 1, 0);
-    bar(0.2, 4.6, 0.2, k * (post - 1.5), 1.2, 0, k * 0.75);
-  }
-  bar(post * 2, 0.28, 0.28, 0, CLEAR - 0.1, -0.25);
-  bar(post * 2, 0.28, 0.28, 0, top + 0.1, -0.25);
-  for (let i = -3; i <= 3; i++) bar(0.14, BOARD_H, 0.14, (i * BOARD_W) / 6, CLEAR + BOARD_H / 2, -0.25);
-  const frame = new THREE.Mesh(join(parts), rusty);
-  const plate = new THREE.PlaneGeometry(BOARD_W, BOARD_H).translate(0, CLEAR + BOARD_H / 2, 0.02);
-  const blank = new THREE.Mesh(plate, mat.metal(new THREE.Color(0.24, 0.12, 0.07), { wear: 0.55, rough: 0.85, metalness: 0.3, dusty: 0 }));
-  const faces = pictures.map((c) => {
-    const t = new THREE.CanvasTexture(c);
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 8;
-    // Lit by itself, so that it reads the same in the sun and in the shade, and not lost in the haze.
-    const m = new THREE.Mesh(plate, new THREE.MeshBasicMaterial({ map: t, fog: false, color: new THREE.Color(0.92, 0.92, 0.92) }));
-    m.visible = false;
-    return m;
-  });
-  frame.castShadow = blank.castShadow = true;
-  g.add(frame, blank, ...faces);
-  g.visible = false;
-  return {
-    group: g,
-    show(picture: 0 | 1 | null) {
-      blank.visible = picture === null;
-      faces.forEach((f, i) => (f.visible = i === picture));
-    },
-  };
-}
 
 /** One of each kind, about one metre in radius, ready to be drawn again and again. */
 export function buildObstacles(mat: Materials, rand: () => number): Record<ObstacleKind, () => THREE.Object3D> {

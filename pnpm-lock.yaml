@@ -779,7 +779,13 @@ importers:
       '@emb/session-rules':
         specifier: workspace:*
         version: link:../session-rules
+      three:
+        specifier: 0.170.0
+        version: 0.170.0
     devDependencies:
+      '@types/three':
+        specifier: 0.170.0
+        version: 0.170.0
       typescript:
         specifier: ^5.8.0
         version: 5.9.3

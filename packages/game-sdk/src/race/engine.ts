@@ -1,5 +1,5 @@
 /**
- * Canyon Run's rules. Pure: no clock, no picture, no chance but the one it is given. `update` moves the race by the
+ * The rules of the racing games (ADR 0072, 0074). Pure: no clock, no picture, no chance but the one it is given. `update` moves the race by the
  * seconds the host's clock moved.
  *
  * Every obstacle stops in the car's own way, so avoiding it always takes a move. It comes rolling from one side. A
@@ -10,10 +10,13 @@ import { ANIMAL_EVERY_S, ANIMAL_S, BOOST_S, CRASH_KEEPS, FRAME_S, HALF_WIDTH, LE
 import { smooth, type Road } from "./road.ts";
 
 export type Side = "L" | "R";
-export const OBSTACLE_KINDS = ["rock", "barrel", "wheel"] as const;
-export type ObstacleKind = (typeof OBSTACLE_KINDS)[number];
-export const ANIMAL_KINDS = ["coyote", "horse", "vulture", "fox"] as const;
-export type AnimalKind = (typeof ANIMAL_KINDS)[number];
+/** What belongs to one world. It changes what things look like and how the vehicle feels, never what is asked of the player. */
+export interface Cast {
+  obstacles: readonly string[];
+  animals: readonly string[];
+  /** How soon the vehicle goes where it points. A car on sand: 4.4. Lower is softer. */
+  grip: number;
+}
 
 export interface Controls {
   /** -1 = fully left, 1 = fully right. */
@@ -41,7 +44,7 @@ export interface Car {
 }
 export interface Obstacle {
   id: number;
-  kind: ObstacleKind;
+  kind: string;
   side: Side;
   s: number;
   /** Where it came from, where it stops, and where it is now. */
@@ -73,7 +76,7 @@ export interface Sign {
 }
 export interface Animal {
   id: number;
-  kind: AnimalKind;
+  kind: string;
   side: Side;
   shownAt: number;
   s: number;
@@ -164,10 +167,10 @@ export class RaceEngine {
   private readonly go: () => boolean;
   private readonly side: () => Side;
   private readonly animalSide: () => Side;
-  private readonly animalKind: () => AnimalKind;
-  private readonly obstacleKind: () => ObstacleKind;
+  private readonly animalKind: () => string;
+  private readonly obstacleKind: () => string;
 
-  constructor(readonly settings: RaceSettings, readonly road: Road, private readonly rng: () => number, readonly practice = false) {
+  constructor(readonly settings: RaceSettings, readonly road: Road, private readonly cast: Cast, private readonly rng: () => number, readonly practice = false) {
     const c = settings, main: Side = c.main > 0 ? "R" : "L";
     this.level = LEVELS[practice ? 1 : c.difficulty];
     this.half = HALF_WIDTH[practice ? "wide" : c.road];
@@ -183,8 +186,8 @@ export class RaceEngine {
     this.go = () => (practice ? dealt++ % 2 === 0 : dealt++ < 2 || few());
     this.side = deck(() => sides(c.obstacleSide === "main" && !practice ? main : null), rng);
     this.animalSide = deck(() => sides(c.animalSide === "equal" ? null : c.animalSide === "right" ? "R" : "L"), rng); // physical-ok: a side of the screen
-    this.animalKind = deck(() => [...ANIMAL_KINDS], rng);
-    this.obstacleKind = deck(() => [...OBSTACLE_KINDS], rng);
+    this.animalKind = deck(() => [...cast.animals], rng);
+    this.obstacleKind = deck(() => [...cast.obstacles], rng);
     this.nextAt = practice ? 3.4 : 4;
     this.animalAt = 9 + rng() * 5;
     // Three quarters of a clean race is enough to pass everyone.
@@ -280,7 +283,7 @@ export class RaceEngine {
       turn = -this.road.curve(d.s + 4) * d.v * (help === "lot" ? 1 : Math.min(1, 0.75 * fast)) + turned(along - d.steer * sideways) * (help === "lot" ? 4 : 3.2) * fast;
     }
     d.yaw += Math.max(-1.3 * fast, Math.min(1.3 * fast, turn)) * smooth(0, 9, d.v) * dt;
-    const fx = -Math.sin(d.yaw), fz = -Math.cos(d.yaw), grip = Math.min(1, dt * (4.4 - 1.2 * soft) * fast * fast);
+    const fx = -Math.sin(d.yaw), fz = -Math.cos(d.yaw), grip = Math.min(1, dt * (this.cast.grip - 1.2 * soft) * fast * fast);
     d.vx += (fx * d.v - d.vx) * grip;
     d.vz += (fz * d.v - d.vz) * grip;
     d.x += d.vx * dt;
