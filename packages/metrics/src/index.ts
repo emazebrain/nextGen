@@ -4,7 +4,8 @@
  * Every point is compared with this child's own baseline: the mean of their
  * first sessions of the same game at the same difficulty, on the same side
  * (hemisphere) and in the same colour mode (ADR 0009: the sides look and
- * reward differently, so they are different visual tasks). Scores are
+ * reward differently, so they are different visual tasks), and with a
+ * controller or without one (ADR 0075). Scores are
  * direction-adjusted so that higher is always better and 100 means "the same
  * as their baseline". A harder level gets a fresh baseline, so moving up a
  * difficulty never reads as a decline.
@@ -33,9 +34,14 @@ export interface SessionInput {
   monochrome?: boolean;
 }
 
-/** What makes two sessions comparable for a baseline: game, difficulty, side and colour mode. */
+/** Played with an Xbox-style controller (ADR 0075). Results from before this was recorded were not. */
+export function withController(s: SessionInput): boolean {
+  return s.metrics?.played_with === "controller";
+}
+
+/** What makes two sessions comparable for a baseline: game, difficulty, side, colour mode, and controller or not. */
 export function baselineGroup(s: SessionInput): string {
-  return `${s.game_id}|${s.difficulty}|${s.hemisphere ?? "-"}|${s.monochrome ? "bw" : "colour"}`;
+  return `${s.game_id}|${s.difficulty}|${s.hemisphere ?? "-"}|${s.monochrome ? "bw" : "colour"}|${withController(s) ? "pad" : "-"}`;
 }
 
 /** What a metric means, from the game's manifest. */
@@ -74,6 +80,10 @@ export interface TrendPoint {
   isBaseline: boolean;
   /** True when difficulty differs from the previous point of the same game. */
   difficultyChanged: boolean;
+  /** Played with a controller. */
+  controller: boolean;
+  /** True when the player went to or from a controller since the previous point of the same game. */
+  controllerChanged: boolean;
 }
 
 export interface Trend {
@@ -147,9 +157,10 @@ export function trend(sessions: readonly SessionInput[], games: readonly GameInf
   const o = { ...DEFAULTS, ...options };
   const ordered = [...sessions].sort(byTime);
 
-  // Baselines: per game × difficulty × side × colour mode × metric, mean of the first N sessions that have a value.
+  // Baselines: per game × difficulty × side × colour mode × controller or not × metric, mean of the first N sessions that have a value.
   const seen = new Map<string, number[]>(); // key → values so far
   const lastDifficulty = new Map<string, number>(); // game → difficulty
+  const lastController = new Map<string, boolean>(); // game → played with a controller
   const points: TrendPoint[] = [];
 
   for (const s of ordered) {
@@ -181,6 +192,8 @@ export function trend(sessions: readonly SessionInput[], games: readonly GameInf
     if (values === 0) continue;
     const prevDiff = lastDifficulty.get(s.game_id);
     lastDifficulty.set(s.game_id, s.difficulty);
+    const controller = withController(s), prevController = lastController.get(s.game_id);
+    lastController.set(s.game_id, controller);
     const value = view.kind === "standard" ? metricValue(s, view.key) : null;
 
     points.push({
@@ -192,6 +205,8 @@ export function trend(sessions: readonly SessionInput[], games: readonly GameInf
       score: scores.length ? round1(mean(scores)) : null,
       isBaseline,
       difficultyChanged: prevDiff !== undefined && prevDiff !== s.difficulty,
+      controller,
+      controllerChanged: prevController !== undefined && prevController !== controller,
     });
   }
 

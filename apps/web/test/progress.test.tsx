@@ -159,3 +159,16 @@ describe("Progress history and brain regions", () => {
     expect(within(history).getByText("Right · Frontal lobe (DLPFC (dorsolateral prefrontal))")).toBeInTheDocument();
   });
 });
+
+describe("sessions played with a controller (ADR 0075)", () => {
+  it("marks the change in the chart, explains the baseline and says how each game was played", async () => {
+    const way = (played_with: string) => ({ metrics: { final_jnd: 5, played_with } });
+    mockApi([1, 2, 3, 4, 5].map((i) => ({ ...session(i, 10 - i, 3, i < 4 ? 0.8 : 0.5, 5), ...way(i < 4 ? "touch" : "controller") })).reverse());
+    renderProgress();
+    expect(await screen.findByText(/have a baseline of their own/)).toBeInTheDocument();
+    expect(document.querySelectorAll(".trend__change--pad")).toHaveLength(1);
+    expect(screen.getByText("With a controller")).toBeInTheDocument();
+    expect(screen.getAllByText("Controller")).toHaveLength(2);
+    expect(screen.getAllByText("Finger")).toHaveLength(3);
+  });
+});

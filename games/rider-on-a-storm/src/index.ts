@@ -4,6 +4,7 @@
  * timer, speed, packs and tokens (`ownHud`), because their places are the same for everyone (exception to ADR 0008).
  */
 import type { GameDefinition, GameModule, InitContext, PauseReason, SessionStatus } from "@emb/game-sdk";
+import type { PadButton } from "@emb/game-sdk/pad";
 import { LINE_LOG_MS } from "@emb/game-sdk/eyes";
 import { HALF_WIDTH, LINE_HALF_WIDTH, lineX, partAt, type Item, type PathPart } from "./course.ts";
 import { isCounting, RideEngine, type RideEvent } from "./engine.ts";
@@ -46,7 +47,6 @@ class RiderOnAStorm implements GameModule {
   private way: InputWay = "touch";
   private ways = new Map<InputWay, number>();
   private target: number | null = null;
-  private padWas: { a: boolean; dir: number } = { a: false, dir: 0 };
   private el!: Record<"time" | "speed" | "packs" | "tokens" | "say" | "pit" | "live", HTMLElement>;
   private sayUntil = 0;
   private screen: ScreenLog = { items: [], parts: [] };
@@ -67,6 +67,7 @@ class RiderOnAStorm implements GameModule {
     this.scene.prepare(this.settings.sprints.flatMap((s) => [s.object, ...s.distractors]));
     this.engine = new RideEngine({ settings: this.settings, seed: this.seed, practice: true });
     window.addEventListener("keydown", this.onKeyDown);
+    ctx.pad.onPress(this.onPad);
     window.addEventListener("keyup", this.onKeyUp);
     window.addEventListener("blur", this.letGo);
     ctx.mount.addEventListener("pointerdown", this.onPointerDown);
@@ -235,7 +236,7 @@ class RiderOnAStorm implements GameModule {
     this.say("", 0);
   }
   private steering() {
-    const pad = this.gamepad();
+    const pad = this.stick();
     const axis = (this.keys.has("ArrowRight") || this.keys.has("d") ? 1 : 0) - (this.keys.has("ArrowLeft") || this.keys.has("a") ? 1 : 0) || pad;
     if (axis) {
       this.target = null;
@@ -247,23 +248,20 @@ class RiderOnAStorm implements GameModule {
     const all = [...this.ways.values()].reduce((a, b) => a + b, 0), most = [...this.ways].sort((a, b) => b[1] - a[1])[0];
     return most && most[1] >= all * 0.9 ? most[0] : "mixed";
   }
-  /** Reads an Xbox-style controller: stick or arrows to steer; at a pit stop, left and right to choose and A to answer. */
-  private gamepad(): number {
-    const p = [...(navigator.getGamepads?.() ?? [])].find((x) => x?.connected);
-    if (!p) return 0;
-    const stick = p.axes[0] ?? 0;
-    const dir = p.buttons[14]?.pressed ? -1 : p.buttons[15]?.pressed ? 1 : Math.abs(stick) > 0.18 ? stick : 0;
-    const a = p.buttons[0]?.pressed === true, was = this.padWas;
-    this.padWas = { a, dir };
-    if (this.engine.phase === "pit") {
-      const buttons = [...this.el.pit.querySelectorAll("button")], at = buttons.indexOf(document.activeElement as HTMLButtonElement);
-      if (Math.abs(dir) > 0.5 && Math.abs(was.dir) <= 0.5) buttons[(at + (dir > 0 ? 1 : at < 0 ? 4 : 3)) % 4]?.focus();
-      if (a && !was.a && at >= 0) buttons[at]!.click();
-      return 0;
-    }
+  /** The stick or the arrows of a controller steer. */
+  private stick(): number {
+    const x = this.ctx.pad.x(), dir = Math.abs(x) > 0.18 ? x : 0;
+    if (this.engine.phase === "pit") return 0;
     if (dir) this.moved();
     return this.riding ? dir : 0;
   }
+  /** At a pit stop: left and right to choose, and A to answer. */
+  private onPad = (b: PadButton) => {
+    if (this.engine.phase !== "pit" || this.paused) return;
+    const buttons = [...this.el.pit.querySelectorAll("button")], at = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    if (b === "left" || b === "right") buttons[(at + (b === "right" ? 1 : at < 0 ? 4 : 3)) % 4]?.focus();
+    if (b === "a" && at >= 0) buttons[at]!.click();
+  };
   private letGo = () => {
     this.keys.clear();
     this.pointer = null;

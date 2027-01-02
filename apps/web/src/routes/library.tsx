@@ -14,6 +14,7 @@ import { Alert, Button, Card, CheckboxField, Chip, EmptyState, PageHeader, Segme
 import { DRAFT_GAMES, GAMES, UPCOMING, findDraft, findGame, launchParams, localText } from "../games/registry.ts";
 import { FOCUS, FOCUS_KINDS, GAME_FOCUS, gamePicture, hasFocus, type FocusId } from "../games/cards.ts";
 import { GameDetails } from "../games/GameDetails.tsx";
+import { usePad } from "../lib/pad.ts";
 import { GameFrame } from "../games/GameFrame.tsx";
 import { useMe } from "../api/queries.ts";
 import { DraftGamePage, DraftPreviewPage } from "./draft-game.tsx";
@@ -433,6 +434,7 @@ function LivePreviewPage() {
   });
 
   const back = () => navigate(`/library/${gameId}${focusQuery(q)}`);
+  usePad({ a: () => (closed || error) && back() });
   if (!game) return null;
 
   if (closed || error) {

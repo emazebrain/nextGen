@@ -11,6 +11,7 @@ import { fixationSize, parseObject, type Direction, type OpkObject } from "@emb/
 import { Alert, Button } from "@emb/ui";
 import { useT } from "../../i18n/index.tsx";
 import { uuidv7 } from "../../lib/ids.ts";
+import { usePad } from "../../lib/pad.ts";
 import { noteActivity } from "../../lib/idle.ts";
 import { enterFullscreen } from "../fullscreen.ts";
 import { loadPictures } from "./pictures.ts";
@@ -181,6 +182,12 @@ export function OpkStep({
     });
   };
   if (finishRef) finishRef.current = () => finish(false);
+  const begin = () => {
+    startedAt.current = new Date().toISOString();
+    setPhase("running");
+  };
+  // A controller: A starts and goes on. Stopping early stays with the mouse and the finger.
+  usePad({ a: () => !paused && (phase === "ready" ? begin() : phase === "ended" && finish(true)) });
 
   // Watching counts as using the app: the idle sign-out must not end a step that is playing.
   useEffect(() => {
@@ -212,10 +219,7 @@ export function OpkStep({
           <Button
             size="lg"
             icon={<Play size={20} aria-hidden="true" />}
-            onClick={() => {
-              startedAt.current = new Date().toISOString();
-              setPhase("running");
-            }}
+            onClick={begin}
           >
             {t("opk.start")}
           </Button>

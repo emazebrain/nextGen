@@ -93,6 +93,7 @@ export function PatientProgress() {
         <span className="progress-score">
           {r.score !== null ? num(r.score) : "—"}
           {r.isBaseline && <Chip>{t("progress.chart.settingBaseline")}</Chip>}
+          {r.controller && <Chip>{t("progress.chart.controller")}</Chip>}
         </span>
       ),
     },
@@ -169,6 +170,8 @@ export function PatientProgress() {
               session: (n) => t("progress.chart.session", { n }),
               score: (score) => t("progress.chart.score", { score }),
               settingBaseline: t("progress.chart.settingBaseline"),
+              controller: t("progress.chart.controller"),
+              noController: t("progress.chart.noController"),
               noScore: t("progress.chart.noScore"),
               date,
               game: gameName,
@@ -177,7 +180,7 @@ export function PatientProgress() {
             }}
           />
         )}
-        <p className="app-muted progress-note">{t("progress.note", { name })}</p>
+        <p className="app-muted progress-note">{t("progress.note", { name })}{tr.points.some((pt) => pt.controller) && ` ${t("progress.note.controller")}`}</p>
       </Card>
 
       {/* Coming Closer has a view of its own: where each stop fell, from too early to too late. */}
@@ -330,6 +333,9 @@ function AssignmentList({
   );
 }
 
+/** What most presses were made with; results from before this was recorded have none (ADR 0075). */
+const playedWith = (s: GameSessionView) => (typeof s.metrics?.played_with === "string" ? s.metrics.played_with : null);
+
 function History({ sessions, gameName, date, patientId }: { sessions: GameSessionView[]; gameName: (id: string) => string; date: (s: string) => string; patientId: string }) {
   const t = useT();
   const intl = useIntl();
@@ -354,6 +360,7 @@ function History({ sessions, gameName, date, patientId }: { sessions: GameSessio
     { id: "difficulty", header: t("progress.col.difficulty"), numeric: true, cell: (s) => s.difficulty },
     { id: "mode", header: t("progress.col.mode"), hideOnCard: true, cell: (s) => t("game.mode", { mode: s.session_mode }) },
     ...(sessions.some((s) => s.region) ? [{ id: "region", header: t("progress.col.region"), cell: (s: GameSessionView) => region(s) }] : []),
+    ...(sessions.some(playedWith) ? [{ id: "played", header: t("progress.col.played"), cell: (s: GameSessionView) => (playedWith(s) ? t("progress.playedWith", { way: playedWith(s) }) : "—") }] : []),
     { id: "result", header: t("progress.col.result"), cell: (s) => t("result.status", { status: s.status }) },
     { id: "accuracy", header: t("result.accuracy"), numeric: true, cell: (s) => (s.accuracy !== null ? intl.formatNumber(s.accuracy, { style: "percent" }) : "—") },
     { id: "rt", header: t("result.rt"), numeric: true, hideOnCard: true, cell: (s) => (s.rt_median_ms !== null ? t("result.ms", { n: s.rt_median_ms }) : "—") },

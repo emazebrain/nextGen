@@ -12,6 +12,7 @@
 import "pixi.js/unsafe-eval";
 import { Application, Container, FillGradient, Graphics, type Ticker } from "pixi.js";
 import type { GameDefinition, GameModule, InitContext, PauseReason, SessionStatus } from "@emb/game-sdk";
+import { type PadButton } from "@emb/game-sdk/pad";
 import { BALL_R, BlockEngine, BOARD_H, BOARD_W, BRICK_H, BRICK_W, PADDLE_H, PADDLE_Y, type Brick, type LevelOut, type UpdateOut } from "./engine.ts";
 import { clamp, PRACTICE_S, type Difficulty, type SpecialKind } from "./levels.ts";
 import { sceneForLevel, SceneView } from "./scenes.ts";
@@ -21,6 +22,8 @@ import { manifest } from "./manifest.ts";
 
 export { manifest };
 
+/** A stick that is let go is rarely at exactly 0. */
+const STICK_REST = 0.15;
 const KEY_SPEED = 720; // board px per second while an arrow key is held
 const TOP_INSET = 72; // the host's HUD (timer, hearts) sits above the board
 const BOTTOM_INSET = 20;
@@ -170,6 +173,7 @@ class BlockCrasher implements GameModule {
     this.app.renderer.on("resize", () => this.layout());
     this.app.ticker.add((tk) => this.tick(tk));
     window.addEventListener("keydown", this.onKeyDown);
+    ctx.pad.onPress(this.onPad);
     window.addEventListener("keyup", this.onKeyUp);
     ctx.mount.addEventListener("pointerdown", this.onPointerDown);
     ctx.mount.addEventListener("pointermove", this.onPointerMove);
@@ -379,7 +383,7 @@ class BlockCrasher implements GameModule {
     const e = this.engine;
     if (!e) return;
     if (this.accepting && this.kind) {
-      const dir = (this.keys.right ? 1 : 0) - (this.keys.left ? 1 : 0);
+      const stick = this.ctx.pad.x(), dir = (this.keys.right ? 1 : 0) - (this.keys.left ? 1 : 0) || (Math.abs(stick) > STICK_REST ? stick : 0);
       if (dir) e.movePaddle(e.paddleX + dir * KEY_SPEED * dt);
       const out = e.update(dt);
       this.onUpdate(out);
@@ -585,6 +589,11 @@ class BlockCrasher implements GameModule {
   }
 
   // ---------------------------------------------------------------- input
+
+  /** A controller: A sends the ball; the stick is read in every frame. */
+  private onPad = (b: PadButton) => {
+    if (b === "a") this.serve();
+  };
 
   private onKeyDown = (e: KeyboardEvent) => {
     if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") {

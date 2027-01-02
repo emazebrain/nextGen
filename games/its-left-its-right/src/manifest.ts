@@ -13,7 +13,7 @@ export const manifest: GameManifest = {
   entry: "index.js",
   renderer: "pixi",
   orientation: ["landscape", "portrait"],
-  inputs: ["touch", "mouse"],
+  inputs: ["touch", "mouse", "keyboard", "gamepad"],
   maxLevel: 30,
   ageRange: [4, 16],
   minutes: 5,

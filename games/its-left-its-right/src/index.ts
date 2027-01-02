@@ -29,6 +29,7 @@ import type {
   SessionStatus,
   TrialOutcome,
 } from "@emb/game-sdk";
+import { sideOf, type PadButton } from "@emb/game-sdk/pad";
 import type { AgeBand, BodyPart, Side } from "./assets.ts";
 import { posesFor } from "./assets.ts";
 import { bodyPartsForLevel, MAX_LEVEL, nextLevel, rotationRange, timeLimit } from "./config.ts";
@@ -154,6 +155,7 @@ class ItsLeftItsRight implements GameModule {
     this.drawBackground();
 
     window.addEventListener("keydown", this.onKey);
+    ctx.pad.onPress(this.onPad);
     ctx.session.onEnd(() => this.stopAll());
   }
 
@@ -422,6 +424,14 @@ class ItsLeftItsRight implements GameModule {
     if (this.ended || this.paused || !this.buttonsEnabled) return;
     this.render(this.engine.answer(side, this.clock));
   }
+
+  /** A controller: the left or the right button, or a push to that side. A starts. */
+  private onPad = (b: PadButton) => {
+    const side = sideOf(b);
+    if (!this.startBtn.hidden) {
+      if (b === "a") this.begin();
+    } else if (side) this.tapSide(side);
+  };
 
   private onKey = (e: KeyboardEvent) => {
     if (e.repeat) return;

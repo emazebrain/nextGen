@@ -12,6 +12,7 @@
 import "pixi.js/unsafe-eval";
 import { Application, Container, FillGradient, Graphics, Sprite, Texture, type Ticker } from "pixi.js";
 import type { EndReason, GameDefinition, GameModule, InitContext, LevelHistoryRow, PauseReason, SessionStatus, TrialOutcome } from "@emb/game-sdk";
+import { LEFT_THUMB, RIGHT_THUMB, type PadButton } from "@emb/game-sdk/pad";
 import { FREEZE_MS, MAX_LEVEL, clamp, nextLevel, startLevel } from "./config.ts";
 import { coverage, judge, viewAt, type StopResult } from "./engine.ts";
 import { manifest } from "./manifest.ts";
@@ -132,6 +133,7 @@ class InMySkin implements GameModule {
     this.drawBackground();
 
     window.addEventListener("keydown", this.onKey);
+    ctx.pad.onPress(this.onPad);
     ctx.mount.addEventListener("pointerdown", this.onPointer);
     ctx.session.onEnd(() => this.stopAll());
   }
@@ -376,6 +378,16 @@ class InMySkin implements GameModule {
     this.clearRound();
   }
 
+  /**
+   * A controller stops with the thumb of the side the Stop button is on, so that the hand that works stays the one
+   * the step asks for: the arrows or the stick on the left, a round button on the right (ADR 0075). A starts.
+   */
+  private onPad = (b: PadButton) => {
+    if (!this.startBtn.hidden) {
+      if (b === "a") this.begin();
+    } else if ((this.ctx.params.hemisphere === "right" ? LEFT_THUMB : RIGHT_THUMB).has(b)) this.stop();
+  };
+
   private onKey = (e: KeyboardEvent) => {
     if (e.repeat || (e.key !== " " && e.key !== "Enter")) return;
     e.preventDefault();
@@ -500,6 +512,9 @@ class InMySkin implements GameModule {
       .ims-stop:active:not(:disabled){transform:translateY(5px);box-shadow:0 3px 0 rgb(0 0 0 / .22)}
       .ims-stop:disabled{opacity:.45;cursor:default}
       .ims-stop svg{width:44px;height:44px}
+      .ims-pad{display:none;position:absolute;top:-14px;${side}:-6px;width:44px;height:44px;border-radius:50%;background:#FFFFFF;color:#1B1B1B;align-items:center;justify-content:center;font:800 24px ${font};box-shadow:0 2px 6px rgb(0 0 0 / .35)}
+      [data-pad] .ims-pad{display:flex}
+      .ims-pad svg{width:28px;height:28px}
       .ims-msg{position:absolute;inset-inline:0;inset-block-start:${HUD_SPACE + 8}px;display:flex;justify-content:center;pointer-events:none;font-family:${font};z-index:15}
       .ims-say{padding:10px 24px;border-radius:999px;background:${L.ink};color:#FFFFFF;font-size:24px;font-weight:700}
     `;
@@ -520,6 +535,13 @@ class InMySkin implements GameModule {
     const label = document.createElement("span");
     label.textContent = this.ctx.t("stop");
     this.stopBtn.appendChild(label);
+    // Shown while a controller is connected: which part of it stops the picture.
+    const pad = document.createElement("span");
+    pad.className = "ims-pad";
+    pad.setAttribute("aria-hidden", "true");
+    if (side === "left") pad.innerHTML = `<svg viewBox="0 0 24 24"><path d="M9 2h6v7h7v6h-7v7H9v-7H2V9h7z" fill="currentColor"/></svg>`;
+    else pad.textContent = "A";
+    this.stopBtn.appendChild(pad);
     this.stopBtn.hidden = true;
     this.stopBtn.disabled = true;
     this.stopBtn.addEventListener("pointerdown", (e) => {

@@ -3,6 +3,7 @@
  * (design doc §8.3). Games import ONLY this package. Types only; no runtime.
  */
 import type { EndReason, SessionMode, SessionStatus } from "@emb/session-rules";
+import type { Pad } from "./pad.ts";
 
 export type { EndReason, SessionMode, SessionStatus };
 
@@ -46,7 +47,7 @@ export interface GameManifest {
   entry: string;
   renderer: "pixi" | "three" | "canvas2d";
   orientation: Array<"landscape" | "portrait">;
-  /** "gamepad": the runtime's own buttons answer to a controller too (A presses, Start pauses; ADR 0072). */
+  /** "gamepad": the runtime reads a controller: A presses its buttons, Start pauses, and the game gets the rest (ADR 0072, 0075). */
   inputs: Array<"touch" | "mouse" | "keyboard" | "gamepad">;
   maxLevel: number;
   capabilities: {
@@ -218,6 +219,11 @@ export interface InitContext {
   tokens: Record<string, string>;
   /** Black and white (params.monochrome): tokens are greys; the game draws greys only. */
   monochrome: boolean;
+  /**
+   * The controller, for a game that lists the input "gamepad" (ADR 0075). `mount.dataset.pad` is "on" while one is
+   * connected, so that a game can show which button to press.
+   */
+  pad: Pad;
 }
 
 export type PauseReason = "app_hidden" | "manual" | "instructions" | "therapist_hold" | "focus_lost";
