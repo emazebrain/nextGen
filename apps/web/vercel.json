@@ -3,6 +3,6 @@
   "rewrites": [
     { "source": "/api/:path*", "destination": "https://embapi-production.up.railway.app/api/:path*" },
     { "source": "/v1/:path*", "destination": "https://embapi-production.up.railway.app/v1/:path*" },
-    { "source": "/((?!api/|v1/).*)", "destination": "/index.html" }
+    { "source": "/((?!api/|v1/|assets/).*)", "destination": "/index.html" }
   ]
 }

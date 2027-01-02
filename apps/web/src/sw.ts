@@ -9,13 +9,26 @@
  *   gets it when it is the only window, so that a refresh shows the newest version.
  * API data is never cached here: offline data comes from the encrypted spaces.
  */
-import { cleanupOutdatedCaches, createHandlerBoundToURL, precacheAndRoute } from "workbox-precaching";
+import { addPlugins, cleanupOutdatedCaches, createHandlerBoundToURL, precacheAndRoute } from "workbox-precaching";
 import { NavigationRoute, registerRoute } from "workbox-routing";
 import { createPartialResponse } from "workbox-range-requests";
 
 declare const self: ServiceWorkerGlobalScope & { __WB_MANIFEST: Array<{ url: string; revision: string | null }> };
 
 const VIDEO_CACHE = "emb-videos-v1";
+
+/**
+ * While a release goes live, a request for a file of another version can be answered with the app's start page. Saved
+ * as a game's file it would break that game on this device, in every later version too. Such an answer is not stored,
+ * and one that was stored before is fetched again.
+ */
+const startPageInstead = (request: Request, response: Response) => /\/assets\//.test(new URL(request.url).pathname) && !!response.headers.get("content-type")?.includes("text/html");
+addPlugins([
+  {
+    cacheWillUpdate: async ({ request, response }) => (response.status < 400 && !startPageInstead(request, response) ? response : null),
+    cachedResponseWillBeUsed: async ({ request, cachedResponse }) => (cachedResponse && !startPageInstead(request, cachedResponse) ? cachedResponse : null),
+  },
+]);
 
 precacheAndRoute(self.__WB_MANIFEST);
 cleanupOutdatedCaches();

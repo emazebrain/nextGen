@@ -48,6 +48,8 @@ if (existing.rowCount) {
     await signUp(`gil@${SYNTHETIC_EMAIL_DOMAIN}`, "Gil Mizrahi"),
     await signUp(`tal@${SYNTHETIC_EMAIL_DOMAIN}`, "Tal Peretz"),
     await signUp(`shira@${SYNTHETIC_EMAIL_DOMAIN}`, "Shira Ben David"),
+    // A game whose file is missing after a release (ADR 0077).
+    await signUp(`keren@${SYNTHETIC_EMAIL_DOMAIN}`, "Keren Amit"),
     await signUp(`noam@${SYNTHETIC_EMAIL_DOMAIN}`, "Noam Shapiro"),
     await signUp(`maya@${SYNTHETIC_EMAIL_DOMAIN}`, "Maya Levin"),
     await signUp(`ofir@${SYNTHETIC_EMAIL_DOMAIN}`, "Ofir Navon"),
