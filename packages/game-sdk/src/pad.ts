@@ -53,7 +53,11 @@ export class PadReader {
   connected = false;
   x = 0;
 
-  constructor(private readonly nav: { getGamepads?: () => ArrayLike<Reading | null> }) {}
+  // Written out: the API reads this file through the games' settings, with Node's own type stripping.
+  private readonly nav: { getGamepads?: () => ArrayLike<Reading | null> };
+  constructor(nav: PadReader["nav"]) {
+    this.nav = nav;
+  }
 
   /** Looks at the controller and returns what was pressed since the last look. What was held at the first look is not new. */
   poll(): PadButton[] {
