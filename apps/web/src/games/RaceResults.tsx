@@ -1,6 +1,6 @@
-/** What a race of Canyon Run measured (ADR 0072), for the therapist: counts first, because one race has few of some things. */
+/** What a race of Canyon Run or Reef Run measured (ADR 0072, 0074), for the therapist: counts first, because one race has few of some things. */
 import { Card } from "@emb/ui";
-import type { Count, Part, RaceResult } from "@emb/game-canyon-run/metrics";
+import type { Count, Part, RaceResult } from "@emb/game-sdk/race/metrics";
 import { animalLooks } from "../challenge/eye/animals.ts";
 import type { EyeSummary } from "../challenge/eye/analysis.ts";
 import { useT, type MessageId } from "../i18n/index.tsx";
@@ -40,7 +40,7 @@ export function RaceResults({ metrics, eye }: { metrics: Record<string, unknown>
       {race.all.obstacles.of > 0 && (
         <Card className="chal-card chal-card--wide">
           <h2 className="app-cardtitle">{t("race.sides")}</h2>
-          {/* physical-ok: real sides of the road */}
+          {/* physical-ok: real sides of the course */}
           <StackTable caption={t("race.sides")} head={[t("challenge.measure"), t("race.fromLeft"), t("race.fromRight")]} rows={[row("obstacles", [race.left, race.right]), row("reaction", [race.left, race.right])]} />
         </Card>
       )}

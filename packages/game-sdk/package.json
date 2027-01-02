@@ -16,15 +16,18 @@
     "./places": "./src/places.ts",
     "./eyes": "./src/eyes.ts",
     "./rules": "./src/rules.ts",
-    "./shapes": "./src/shapes.ts"
+    "./shapes": "./src/shapes.ts",
+    "./race/*": "./src/race/*.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@emb/session-rules": "workspace:*"
+    "@emb/session-rules": "workspace:*",
+    "three": "0.170.0"
   },
   "devDependencies": {
+    "@types/three": "0.170.0",
     "typescript": "^5.8.0"
   }
 }

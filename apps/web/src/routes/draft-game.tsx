@@ -94,7 +94,7 @@ export function DraftGamePage() {
           </h2>
           <GameDetails manifest={m} />
           <div className="draftgame__notes">
-            {m.hemisphereNote && <p>{localText(m.hemisphereNote.left, locale)}</p>}
+            {m.hemisphereNote && <p>{localText(m.hemisphereNote[m.capabilities.hemispheres?.[0] ?? "left"], locale)}</p>}
             <p>{t("draft.inputs")}</p>
           </div>
         </Card>

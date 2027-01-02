@@ -6,8 +6,7 @@
   "description": "Canyon Run (ADR 0072): a realistic racing game. Steer, avoid obstacles, answer go and no-go signs, and keep driving while animals run by. Imports only @emb/game-sdk and its renderer.",
   "exports": {
     ".": "./src/index.ts",
-    "./manifest": "./src/manifest.ts",
-    "./metrics": "./src/metrics.ts"
+    "./manifest": "./src/manifest.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",

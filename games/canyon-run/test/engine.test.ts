@@ -1,13 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { seeded } from "@emb/game-sdk/random";
-import { ANIMAL_S, raceSettings, type RaceSettings } from "../src/config.ts";
-import { RaceEngine, type Controls, type RaceEvent } from "../src/engine.ts";
-import { obstacleRow, signRow, summarise, type RaceLog } from "../src/metrics.ts";
-import { Road } from "../src/road.ts";
+import { ANIMAL_S, raceSettings, type RaceSettings } from "@emb/game-sdk/race/config";
+import { RaceEngine, type Controls, type RaceEvent } from "@emb/game-sdk/race/engine";
+import { obstacleRow, signRow, summarise, type RaceLog } from "@emb/game-sdk/race/metrics";
+import { Road } from "@emb/game-sdk/race/road";
+import { CAST } from "../src/cast.ts";
+import { PICTURE_SETS } from "../src/pictures.ts";
 
 const IDLE: Controls = { steer: 0, press: false, gas: true, brake: false };
 const settings = (own: Record<string, unknown> = {}, p: Record<string, unknown> = {}): RaceSettings =>
-  raceSettings({ difficulty: 3, hemisphere: "left", session_mode: "timed", duration_s: 180, ...p, ...Object.fromEntries(Object.entries(own).map(([k, v]) => [`canyon_run.${k}`, v])) });
+  raceSettings({ difficulty: 3, hemisphere: "left", session_mode: "timed", duration_s: 180, ...p, ...Object.fromEntries(Object.entries(own).map(([k, v]) => [`canyon_run.${k}`, v])) }, "canyon_run", PICTURE_SETS);
 type Driver = (e: RaceEngine) => Partial<Controls>;
 /** Steers around what is in the way and answers signs as told. */
 const good: Driver = (e) => {
@@ -16,7 +18,7 @@ const good: Driver = (e) => {
   return { steer: away ? (e.car.u < o.to ? -1 : 1) : !o && Math.abs(e.car.u) > 2 ? -Math.sign(e.car.u) * 0.5 : 0, press: !!sign && sign.go && e.time - sign.shownAt! > 0.5 };
 };
 function race(s: RaceSettings, drive: Driver, seconds = 180, seed = 5) {
-  const e = new RaceEngine(s, new Road(s.bends), seeded(seed)), events: Array<RaceEvent & { t: number }> = [], log: RaceLog = { obstacles: [], signs: [], animals: [] };
+  const e = new RaceEngine(s, new Road(s.bends), CAST, seeded(seed)), events: Array<RaceEvent & { t: number }> = [], log: RaceLog = { obstacles: [], signs: [], animals: [] };
   let widest = 0, straight = true;
   for (let i = 0; i < seconds * 60; i++) {
     for (const x of e.update(1 / 60, { ...IDLE, ...drive(e) })) {
@@ -44,8 +46,8 @@ describe("the race", () => {
     expect(idle.e.place).toBeGreaterThan(4);
   });
   it("starts last and moves up only by driving well", () => {
-    expect(new RaceEngine(settings(), new Road("equal"), seeded(1)).place).toBe(6);
-    expect(new RaceEngine(settings({ rivals: 2 }), new Road("equal"), seeded(1)).place).toBe(3);
+    expect(new RaceEngine(settings(), new Road("equal"), CAST, seeded(1)).place).toBe(6);
+    expect(new RaceEngine(settings({ rivals: 2 }), new Road("equal"), CAST, seeded(1)).place).toBe(3);
   });
   it("sends three of four obstacles from the chosen side, and one in four signs is no-go", () => {
     const { log } = race(settings(), good, 600), r = log.obstacles.filter((o) => o.side === "R").length / log.obstacles.length, no = log.signs.filter((s) => !s.go).length / log.signs.length;
@@ -98,7 +100,7 @@ describe("the race", () => {
     expect(m.obstacle_reaction_ms).toBeNull();
   });
   it("gives the practice one thing of each kind", () => {
-    const s = settings(), e = new RaceEngine(s, new Road("equal"), seeded(3), true), seen: string[] = [];
+    const s = settings(), e = new RaceEngine(s, new Road("equal"), CAST, seeded(3), true), seen: string[] = [];
     for (let i = 0; i < 20 * 60; i++) for (const x of e.update(1 / 60, { ...IDLE, ...good(e) })) if (x.type === "sign_done") seen.push(x.sign.go ? "go" : "no-go"); else if (x.type === "obstacle_done") seen.push("obstacle");
     expect(new Set(seen)).toEqual(new Set(["go", "no-go", "obstacle"]));
   });

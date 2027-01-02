@@ -1,26 +1,14 @@
 /** The two pictures of the signs, drawn once for the board on the road and once for the card with the rules. */
-import type { SignPictures } from "./config.ts";
+import { board, write } from "@emb/game-sdk/race/board";
 
-export const PICTURE_W = 640, PICTURE_H = 448;
-/** Same board, same colours: only the picture itself tells the two apart. */
-export function signPicture(kind: SignPictures, which: 0 | 1, letters: string): HTMLCanvasElement {
-  const c = document.createElement("canvas"), x = c.getContext("2d")!, w = (c.width = PICTURE_W), h = (c.height = PICTURE_H);
-  x.fillStyle = "#3a1508";
-  x.fillRect(0, 0, w, h);
-  x.fillStyle = "#ffe2ab";
-  x.beginPath();
-  x.roundRect(16, 16, w - 32, h - 32, 26);
-  x.fill();
-  x.fillStyle = x.strokeStyle = "#35120a";
-  x.lineJoin = x.lineCap = "round";
-  if (kind !== "objects") {
-    x.font = "900 400px Arial, 'Helvetica Neue', sans-serif";
-    x.textAlign = "center";
-    const s = kind === "letters" ? (letters[which] ?? "?") : "37"[which]!, m = x.measureText(s);
-    x.fillText(s, w / 2, h / 2 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2);
+export const PICTURE_SETS = ["objects", "letters", "numbers"] as const;
+const LOOK = { edge: "#3a1508", face: "#ffe2ab", ink: "#35120a" };
+export function signPicture(set: string, which: 0 | 1, letters: string): HTMLCanvasElement {
+  const { c, x } = board(LOOK);
+  if (set !== "objects") {
+    write(x, set === "letters" ? (letters[which] ?? "?") : "37"[which]!);
     return c;
   }
-  x.translate(w / 2, h / 2);
   if (which === 0) {
     // A fuel can: wide, with a handle, a spout and a cross pressed into its side.
     x.beginPath();
@@ -38,7 +26,7 @@ export function signPicture(kind: SignPictures, which: 0 | 1, letters: string): 
     x.moveTo(98, -92);
     x.lineTo(150, -160);
     x.stroke();
-    x.strokeStyle = "#ffe2ab";
+    x.strokeStyle = LOOK.face;
     x.lineWidth = 18;
     x.beginPath();
     x.moveTo(-80, -45);
@@ -61,7 +49,7 @@ export function signPicture(kind: SignPictures, which: 0 | 1, letters: string): 
       x.save();
       x.translate(k * 165, 0);
       x.rotate(k > 0 ? 0.35 : Math.PI + 0.35);
-      x.fillStyle = "#ffe2ab";
+      x.fillStyle = LOOK.face;
       x.fillRect(4, -32, 110, 64);
       x.restore();
     }

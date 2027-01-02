@@ -1,5 +1,5 @@
 /**
- * The road: bends and straights through a canyon that repeat after one round. Pure. The rules, the wheels and the
+ * The road: bends and straights, through a canyon or along a sea channel, that repeat after one round. Pure. The rules, the vehicles and the
  * picture all ask it where the ground is, so they always agree.
  *
  * `s` is metres along the road and never starts again: after one round the same stretch comes back, moved by `shift`.

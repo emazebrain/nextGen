@@ -1,42 +1,9 @@
 /** Materials: rock and ground laid on by position in the world, and worn metal laid on by position on the car. */
 import * as THREE from "three";
-import { LENGTH } from "../road.ts";
-import type { Surfaces } from "./bake.ts";
+import type { Surfaces } from "@emb/game-sdk/race/bake";
+import { LENGTH } from "@emb/game-sdk/race/road";
+import { patch } from "@emb/game-sdk/race/surface";
 import { SUN } from "./light.ts";
-
-type Uniforms = Record<string, { value: unknown }>;
-const kind = (v: unknown) => (v instanceof THREE.Texture ? "sampler2D" : v instanceof THREE.Color ? "vec3" : "float");
-
-const PARS = /* glsl */ `
-varying vec3 vWp; varying vec3 vWn; varying vec3 vSide; const vec3 sunD=vec3(SUNXYZ); vec3 gN; float gR; float gM;
-vec2 unp(vec4 t){ return t.xy*2.-1.; }
-`.replace("SUNXYZ", SUN.toArray().map((x) => x.toFixed(4)).join(","));
-/** Adds world position and normal, then colour, roughness, metal and bumps from `body`. */
-function patch(material: THREE.MeshStandardMaterial, uniforms: Uniforms, body: string, { local = false, still = false, key }: { local?: boolean; still?: boolean; key: string }) {
-  material.customProgramCacheKey = () => key;
-  material.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, uniforms);
-    s.vertexShader = s.vertexShader
-      .replace("#include <common>", "#include <common>\nvarying vec3 vWp; varying vec3 vWn; varying vec3 vSide;\n#ifdef HAS_SIDE\n attribute vec3 side;\n#endif")
-      .replace("#include <project_vertex>", `#include <project_vertex>
-        vSide=vec3(0.);
-        #ifdef HAS_SIDE
-          vSide=side;
-        #endif
-        vec4 wq=vec4(transformed,1.); vec3 wn=normal;
-        #ifdef USE_INSTANCING
-          wq=instanceMatrix*wq; wn=mat3(instanceMatrix)*wn;
-        #endif
-        ${local ? "vWp=position; vWn=normal;" : still ? "vWp=mat3(modelMatrix)*wq.xyz; vWn=mat3(modelMatrix)*wn;" : "vWp=(modelMatrix*wq).xyz; vWn=mat3(modelMatrix)*wn;"}`);
-    s.fragmentShader = s.fragmentShader
-      .replace("#include <common>", "#include <common>\n" + PARS + Object.keys(uniforms).map((u) => `uniform ${kind(uniforms[u]!.value)} ${u};`).join("\n"))
-      .replace("#include <map_fragment>", `gN=normalize(vWn); gR=roughness; gM=metalness;\n${body}`)
-      .replace("#include <roughnessmap_fragment>", "float roughnessFactor=gR;")
-      .replace("#include <metalnessmap_fragment>", "float metalnessFactor=gM;")
-      .replace("#include <normal_fragment_maps>", local ? "" : "normal=normalize((viewMatrix*vec4(gN,0.)).xyz)*(gl_FrontFacing?1.:-1.);");
-  };
-  return material;
-}
 
 const ROCK = /* glsl */ `
 { vec3 w=pow(abs(gN),vec3(4.)); w/=w.x+w.y+w.z; vec3 bump=vec3(0.); float tone=0.,hh=0.;
@@ -86,14 +53,14 @@ export interface Materials {
 }
 export function surfaces(t: Surfaces): Materials {
   const rockU = { rockT: { value: t.rock }, sandy: { value: 1 } };
-  const rock = patch(new THREE.MeshStandardMaterial({ roughness: 0.93 }), rockU, ROCK, { key: "rock" });
-  const far = patch(new THREE.MeshStandardMaterial({ roughness: 0.93 }), rockU, ROCK, { key: "far", still: true });
-  const cliff = patch(new THREE.MeshStandardMaterial({ roughness: 0.93, defines: { HAS_SIDE: "" } }), rockU, ROCK, { key: "cliff" });
+  const rock = patch(SUN, new THREE.MeshStandardMaterial({ roughness: 0.93 }), rockU, ROCK, { key: "rock" });
+  const far = patch(SUN, new THREE.MeshStandardMaterial({ roughness: 0.93 }), rockU, ROCK, { key: "far", still: true });
+  const cliff = patch(SUN, new THREE.MeshStandardMaterial({ roughness: 0.93, defines: { HAS_SIDE: "" } }), rockU, ROCK, { key: "cliff" });
   cliff.defines = { ...cliff.defines, HAS_SIDE: "" };
-  const ground = patch(new THREE.MeshStandardMaterial({ roughness: 0.95 }), { sandT: { value: t.sand }, mudT: { value: t.mud }, rockT: { value: t.rock } }, GROUND, { key: "ground" });
+  const ground = patch(SUN, new THREE.MeshStandardMaterial({ roughness: 0.95 }), { sandT: { value: t.sand }, mudT: { value: t.mud }, rockT: { value: t.rock } }, GROUND, { key: "ground" });
   ground.defines = { ...ground.defines, HAS_SIDE: "" };
   const metal: Materials["metal"] = (color, { wear = 0.4, rough = 0.42, metalness = 0.5, dusty = 1, side = THREE.FrontSide } = {}) =>
-    patch(new THREE.MeshStandardMaterial({ color, roughness: rough, metalness, side }), { grimeT: { value: t.grime }, wear: { value: wear }, dusty: { value: dusty } }, METAL, { local: true, key: "metal" });
+    patch(SUN, new THREE.MeshStandardMaterial({ color, roughness: rough, metalness, side }), { grimeT: { value: t.grime }, wear: { value: wear }, dusty: { value: dusty } }, METAL, { local: true, key: "metal" });
   return { rock, far, cliff, ground, metal };
 }
 

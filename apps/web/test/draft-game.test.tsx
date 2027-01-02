@@ -4,7 +4,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryRouter, RouterProvider } from "react-router";
-import { summarise, type RaceLog } from "@emb/game-canyon-run/metrics";
+import { summarise, type RaceLog } from "@emb/game-sdk/race/metrics";
 import { makeQueryClient } from "../src/App.tsx";
 import { animalLooks } from "../src/challenge/eye/animals.ts";
 import type { Trace } from "../src/challenge/eye/trace.ts";
@@ -34,6 +34,7 @@ describe("Canyon Run as a draft", () => {
     show("/library", true);
     expect(await screen.findByRole("heading", { name: "Racing games" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Canyon Run.*Not open to clinics yet/ })).toHaveAttribute("href", "/library/canyon-run");
+    expect(screen.getByRole("link", { name: /Reef Run.*Not open to clinics yet/ })).toHaveAttribute("href", "/library/reef-run");
   });
   it("is hidden from everyone else, also by its address", async () => {
     show("/library/canyon-run", false);
@@ -74,6 +75,21 @@ const log: RaceLog = {
 };
 const engine = { time: 30, place: 2, topSpeed: 130, bestStreak: 3, strayPresses: 1, switchedAt: null, onRoadS: 27, offRoadS: 3, sway: { with: { m: 4, s: 4 }, without: { m: 5, s: 10 } } } as unknown as Parameters<typeof summarise>[1];
 
+describe("Reef Run, a second game with the same rules", () => {
+  it("says which side it is for, and offers its own pictures", async () => {
+    show("/library/reef-run", true);
+    expect(await screen.findByText("Speed boats in cold colors. Most obstacles drift in from the left.")).toBeInTheDocument(); // physical-ok: a side of the screen
+    await userEvent.setup().click(screen.getByText("Game settings"));
+    expect(within(screen.getByRole("combobox", { name: "Pictures on the signs" })).getAllByRole("option").map((o) => o.textContent)).toEqual(["Shapes", "Arrows", "Letters", "Numbers"]);
+  });
+  it("is unknown to protocols", () => expect(findGame("reef-run")).toBeUndefined());
+  it("has the same settings as Canyon Run, so that results compare", () => {
+    const keys = (id: string) => Object.keys(findDraft(id)!.manifest.paramsSchema.properties);
+    expect(keys("reef-run")).toEqual(keys("canyon-run"));
+    expect(findDraft("reef-run")!.manifest.metrics.map((m) => m.key)).toEqual(findDraft("canyon-run")!.manifest.metrics.map((m) => m.key));
+  });
+});
+
 describe("the results of a race", () => {
   it("gives counts, by side and with and without an animal", () => {
     render(
@@ -84,7 +100,7 @@ describe("the results of a race", () => {
     const cells = (table: string, row: string) => within(within(screen.getByRole("table", { name: table })).getByRole("row", { name: new RegExp(row) })).getAllByRole("cell").map((c) => c.textContent);
     expect(cells("Results of this race", "Obstacles avoided")).toEqual(["2 of 3"]);
     expect(cells("Obstacles from the left and from the right", "Obstacles avoided")).toEqual([expect.stringContaining("0 of 1"), expect.stringContaining("2 of 2")]);
-    expect(cells("With an animal beside the road, and without", "Held back")).toEqual([expect.stringContaining("1 of 1"), expect.stringContaining("–")]);
+    expect(cells("With an animal beside the course, and without", "Held back")).toEqual([expect.stringContaining("1 of 1"), expect.stringContaining("–")]);
     expect(screen.queryByText("Where the eyes went for each animal")).toBeNull();
   });
   it("tells whether the eyes went to each animal, how soon and for how long", () => {

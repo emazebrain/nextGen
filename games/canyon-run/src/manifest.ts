@@ -1,6 +1,6 @@
 /** What the app needs to list, set up and chart Canyon Run (ADR 0072). No drawing code here. */
 import type { GameManifest } from "@emb/game-sdk";
-import { LIFE_LOSS_GRACE_MS } from "./config.ts";
+import { LIFE_LOSS_GRACE_MS } from "@emb/game-sdk/race/config";
 
 const AUTO = { en: "By the level", he: "לפי הרמה" };
 const LOW = { en: "Low", he: "נמוך" }, MEDIUM = { en: "Medium", he: "בינוני" }, HIGH = { en: "High", he: "גבוה" };
@@ -26,7 +26,7 @@ export const manifest: GameManifest = {
   capabilities: { modes: ["timed", "lives", "timed_lives"], livesAuto: false, trialWindow: false, practice: true, rng: "seeded", lifeLossGraceMs: LIFE_LOSS_GRACE_MS, hemispheres: ["left"] }, // physical-ok: the trained hemisphere
   hemisphereNote: {
     left: { en: "Desert cars in warm colors. Most obstacles roll in from the right.", he: "מכוניות מדבר בצבעים חמים. רוב המכשולים מתגלגלים מימין." }, // physical-ok: the trained hemisphere
-    right: { en: "The cold version, with speed boats, is not built yet.", he: "הגרסה הקרה, עם סירות מירוץ, עדיין לא נבנתה." }, // physical-ok: the trained hemisphere
+    right: { en: "The cold version is a game of its own: Reef Run, with speed boats.", he: "הגרסה הקרה היא משחק נפרד: מרוץ השונית, עם סירות מירוץ." }, // physical-ok: the trained hemisphere
   },
   recommendedMode: "timed",
   recommendedDurationS: 180,

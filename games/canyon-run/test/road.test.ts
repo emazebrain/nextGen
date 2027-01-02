@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LENGTH, Road, type Bends } from "../src/road.ts";
+import { LENGTH, Road, type Bends } from "@emb/game-sdk/race/road";
 
 const all: Bends[] = ["right", "left", "equal"];
 describe("the road", () => {
