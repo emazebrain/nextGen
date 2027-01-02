@@ -62,7 +62,16 @@ const until = async <T>(fn: () => T | undefined, ms = 2000): Promise<T> => {
   }
 };
 
+// A game that a test leaves running still sends its heartbeat every second, also when jsdom is gone: then it throws.
+const beats: number[] = [], setBeat = window.setInterval.bind(window);
+window.setInterval = ((...a: Parameters<typeof setBeat>) => {
+  const id = setBeat(...a);
+  if (a[1] === 1000) beats.push(id); // not the one jsdom draws its frames with
+  return id;
+}) as typeof window.setInterval;
+
 afterEach(() => {
+  for (const id of beats.splice(0)) window.clearInterval(id);
   messages.length = 0;
   document.body.innerHTML = "";
 });
