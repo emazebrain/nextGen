@@ -20,6 +20,8 @@ export interface ChartText {
   session: (n: number) => string;
   score: (score: string) => string;
   settingBaseline: string;
+  controller: string;
+  noController: string;
   noScore: string;
   date: (iso: string) => string;
   game: (id: string) => string;
@@ -167,6 +169,17 @@ export function TrendChart({ points, text }: { points: TrendPoint[]; text: Chart
         {points.map((p, i) =>
           p.difficultyChanged ? <line key={`c${i}`} x1={x(i) - half} x2={x(i) - half} y1={M.top} y2={laneY + LANE / 2} className="trend__change" /> : null,
         )}
+        {/* to or from a controller: a baseline of its own starts here (ADR 0075) */}
+        {points.map((p, i) =>
+          p.controllerChanged ? (
+            <g key={`p${i}`}>
+              <line x1={x(i) - half} x2={x(i) - half} y1={M.top} y2={H - M.bottom} className="trend__change trend__change--pad" />
+              <text x={x(i) - half + (x(i) > width * 0.7 ? -6 : 6)} y={M.top - 5} className="trend__tick" textAnchor={x(i) > width * 0.7 ? "end" : "start"}>
+                {p.controller ? text.controller : text.noController}
+              </text>
+            </g>
+          ) : null,
+        )}
         {/* x labels */}
         {points.map((_, i) =>
           i % every === 0 || i === points.length - 1 ? (
@@ -207,6 +220,7 @@ export function TrendChart({ points, text }: { points: TrendPoint[]; text: Chart
             {text.game(ap.gameId)} · {text.difficulty} {ap.difficulty}
           </p>
           {text.value(ap) && <p>{text.value(ap)}</p>}
+          {ap.controller && <p>{text.controller}</p>}
           {ap.isBaseline && <p className="trend__tipnote">{text.settingBaseline}</p>}
         </div>
       )}
@@ -218,6 +232,7 @@ export function TrendChart({ points, text }: { points: TrendPoint[]; text: Chart
               ap.score !== null ? text.score(text.number(ap.score)) : text.noScore,
               text.value(ap),
               `${text.difficulty} ${ap.difficulty}`,
+              ap.controller ? text.controller : null,
               ap.isBaseline ? text.settingBaseline : null,
             ]
               .filter(Boolean)

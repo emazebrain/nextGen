@@ -75,9 +75,8 @@ class RightOnTime extends ChallengeGame {
     if (this.now?.type === "line") this.steering.set(way, (this.steering.get(way) ?? 0) + 1);
   }
   private stick(ms: number) {
-    const p = [...(navigator.getGamepads?.() ?? [])].find((x) => x?.connected);
-    if (!p || !this.following) return;
-    const a = p.buttons[14]?.pressed ? -1 : p.buttons[15]?.pressed ? 1 : (p.axes[0] ?? 0);
+    if (!this.following) return;
+    const a = this.ctx.pad.x();
     if (Math.abs(a) < STICK_REST) return;
     this.run!.ship = Math.min(1, Math.max(0, this.run!.ship + (a * STICK_SPEED * ms) / 1000));
     this.steered("controller");

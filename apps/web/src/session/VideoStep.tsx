@@ -11,6 +11,7 @@ import { enterFullscreen, leavePlayerFullscreen } from "./fullscreen.ts";
 import { Alert, Button } from "@emb/ui";
 import { useT } from "../i18n/index.tsx";
 import { uuidv7 } from "../lib/ids.ts";
+import { usePad } from "../lib/pad.ts";
 import { noteActivity } from "../lib/idle.ts";
 import { canKeepVideos, dropVideo, keepVideo, storedVideo } from "./videoCache.ts";
 
@@ -134,6 +135,14 @@ export function VideoStep({
   };
 
   if (finishRef) finishRef.current = finish;
+  // A controller: A goes on once there is something to go on to; Start pauses and plays an uploaded video.
+  usePad({
+    a: () => canContinue && finish(),
+    start: () => {
+      const el = videoRef.current;
+      if (el && !el.ended) void (el.paused ? el.play()?.catch?.(() => undefined) : el.pause());
+    },
+  });
 
   return (
     // Any press on the video brings the page back to full screen when it is not (the browser allows it only in

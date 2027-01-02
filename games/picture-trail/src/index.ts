@@ -11,6 +11,7 @@
 import "pixi.js/unsafe-eval";
 import { Application, ColorMatrixFilter, Container, FillGradient, Graphics, Rectangle, Sprite, Texture, type Ticker } from "pixi.js";
 import type { GameDefinition, GameModule, InitContext, LevelHistoryRow, PauseReason, SessionStatus } from "@emb/game-sdk";
+import { type PadButton } from "@emb/game-sdk/pad";
 import { countForLevel, finalLevelOutcome, MAX_LEVEL, nextLevel, showMs, startLevel, usesLures, type AgeBand, type Difficulty } from "./config.ts";
 import { TrailEngine, type EngineEvent } from "./engine.ts";
 import { linePoints, type Compass, type Direction, type Point } from "./geometry.ts";
@@ -145,6 +146,7 @@ class PictureTrail implements GameModule {
     this.app.ticker.add((tk) => this.tick(tk));
     this.drawBackground();
     window.addEventListener("keydown", this.onKey);
+    ctx.pad.onPress(this.onPad);
     ctx.session.onEnd(() => this.stopAll());
   }
 
@@ -377,6 +379,13 @@ class PictureTrail implements GameModule {
     if (!this.card || this.card.slot !== slot || this.card.phase !== "answer") return;
     this.render(this.engine.tap(this.clock, slot));
   }
+
+  /** A controller: A starts, and presses the picture on the screen. */
+  private onPad = (b: PadButton) => {
+    if (b !== "a") return;
+    if (!this.startBtn.hidden) this.begin();
+    else if (this.card && !this.paused) this.tap(this.card.slot);
+  };
 
   private onKey = (e: KeyboardEvent) => {
     if (e.key !== " " && e.key !== "Enter") return;

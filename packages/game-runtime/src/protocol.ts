@@ -7,6 +7,9 @@ import type { EndReason, LevelHistoryRow, PlatformParams, SessionMode, SessionSt
 
 export type LaunchParams = PlatformParams & Record<string, unknown>;
 
+/** What most presses of a game were made with. Reported as `metrics.played_with` (ADR 0075). */
+export type PlayedWith = "touch" | "mouse" | "pen" | "keyboard" | "controller";
+
 export type HostToFrame =
   | { type: "launch"; sessionId: string; params: LaunchParams; demo: boolean }
   | { type: "pause" }

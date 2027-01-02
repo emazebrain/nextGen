@@ -16,6 +16,7 @@
 import "pixi.js/unsafe-eval";
 import { Application, Container, FillGradient, Graphics, Sprite, Texture, type Ticker } from "pixi.js";
 import type { EndReason, GameDefinition, GameModule, InitContext, LevelHistoryRow, PauseReason, SessionStatus } from "@emb/game-sdk";
+import { type PadButton } from "@emb/game-sdk/pad";
 import { CATEGORIES, MIN_COLOURFULNESS, canRecolour, colourfulness, pictureFileUrl, pictureSvg, poolFor, shiftHue, type Category, type Picture } from "@emb/game-sdk/objects";
 import { MAX_LEVEL, SET_SIZE, clamp, startLevel } from "./config.ts";
 import { Sorter, progressAt, type Action, type Item, type SorterEvent } from "./engine.ts";
@@ -162,6 +163,7 @@ class DownTheyGo implements GameModule {
     this.arrange();
 
     window.addEventListener("keydown", this.onKey);
+    ctx.pad.onPress(this.onPad);
     const m = ctx.mount;
     m.style.touchAction = "none";
     m.addEventListener("pointerdown", this.onDown);
@@ -423,6 +425,16 @@ class DownTheyGo implements GameModule {
   }
 
   // ---------------------------------------------------------------- input
+
+  /** A controller: a push in one of the four directions. A starts. */
+  private onPad = (b: PadButton) => {
+    if (!this.startBtn.hidden) {
+      if (b === "a") this.begin();
+      return;
+    }
+    const v = ({ left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] } as Partial<Record<PadButton, [number, number]>>)[b];
+    if (v) this.act(v[0], v[1]);
+  };
 
   private onKey = (e: KeyboardEvent) => {
     if (e.repeat) return;

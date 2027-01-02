@@ -26,7 +26,8 @@ export const manifest: GameManifest = {
   "inputs": [
     "touch",
     "mouse",
-    "keyboard"
+    "keyboard",
+    "gamepad"
   ],
   "maxLevel": 30,
   "ageRange": [

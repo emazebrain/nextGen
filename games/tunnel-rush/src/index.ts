@@ -12,6 +12,7 @@
 import "pixi.js/unsafe-eval";
 import { Application, Container, FillGradient, Graphics, type Ticker } from "pixi.js";
 import type { GameDefinition, GameModule, InitContext, LevelHistoryRow, PauseReason, SessionStatus } from "@emb/game-sdk";
+import { type PadButton } from "@emb/game-sdk/pad";
 import { clamp, DIFFICULTY, glyphPool, LANES_ALLOWED, PRACTICE_S, VIEW_DEPTH, type Difficulty, type ObjectType } from "./config.ts";
 import { TunnelEngine, type Obstacle, type Pass, type Spin } from "./engine.ts";
 import { buildObject, type BadgeLook } from "./glyphs.ts";
@@ -164,6 +165,7 @@ class TunnelRush implements GameModule {
     this.app.renderer.on("resize", () => this.layout());
     this.app.ticker.add((tk) => this.tick(tk));
     window.addEventListener("keydown", this.onKey);
+    ctx.pad.onPress(this.onPad);
     ctx.mount.addEventListener("pointerdown", this.onPointerDown);
     ctx.mount.addEventListener("pointerup", this.onPointerUp);
     for (let i = 0; i < 40; i++) this.particles.push({ a: ctx.rng() * Math.PI * 2, r: ctx.rng(), v: 0.25 + ctx.rng() * 0.5, s: 1 + ctx.rng() * 2 });
@@ -583,6 +585,12 @@ class TunnelRush implements GameModule {
   }
 
   // ---------------------------------------------------------------- input
+
+  /** A controller: each push to a side is one move. */
+  private onPad = (b: PadButton) => {
+    if (b === "left") this.steer(-1);
+    else if (b === "right") this.steer(1);
+  };
 
   private onKey = (e: KeyboardEvent) => {
     if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") {

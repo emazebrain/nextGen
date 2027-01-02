@@ -7,7 +7,8 @@
  */
 import { Session, timerLayout, timerShown, type EndReason, type SessionRulesConfig, type SessionSnapshot, type TimerLayout } from "@emb/session-rules";
 import type { GameDefinition, GameModule, LevelHistoryRow, PauseReason, SessionApi, TrialEvent } from "@emb/game-sdk";
-import { isHostMessage, type FrameToHost, type HostToFrame, type LaunchParams, type ResultEnvelope } from "./protocol.ts";
+import { PadReader, type PadButton } from "@emb/game-sdk/pad";
+import { isHostMessage, type FrameToHost, type HostToFrame, type LaunchParams, type PlayedWith, type ResultEnvelope } from "./protocol.ts";
 import { HIGH_CONTRAST, PALETTES } from "./palettes.ts";
 import { stars, stdMetrics } from "./stats.ts";
 import { fill, runtimeStrings, type RuntimeKey } from "./strings.ts";
@@ -58,6 +59,9 @@ class Run {
   private levels: LevelHistoryRow[] = [];
   private lifeLostCbs: Array<(n: number | null) => void> = [];
   private endCbs: Array<(s: ResultEnvelope["status"]) => void> = [];
+  private padCbs: Array<(b: PadButton) => void> = [];
+  private padX: () => number = () => 0;
+  private ways = new Map<PlayedWith, number>();
   private startedAt: string | null = null;
   private finished = false;
   private practiceCompleted = false;
@@ -124,11 +128,13 @@ class Run {
       palette,
       tokens: { ...PALETTES[mono ? "mono" : palette] },
       monochrome: mono,
+      pad: { onPress: (fn) => this.padCbs.push(fn), x: () => this.padX() },
     });
     this.els.root.classList.remove("is-building");
     this.watchFocus();
     this.heartbeat = this.win.setInterval(() => this.post({ type: "heartbeat", activeMs: Math.round(this.session.tick(this.now()).activeMs), phase: this.session.tick(this.now()).phase, clock: this.now() }), 1000);
     this.loop();
+    this.watchWays();
     if (this.def.manifest.inputs?.includes("gamepad")) this.watchPad();
     this.showInstructions(async () => {
       const wantPractice = this.params.practice !== "off" && this.def.manifest.capabilities.practice && !!this.game.startPractice;
@@ -213,25 +219,48 @@ class Run {
     else this.rafId = this.win.requestAnimationFrame(this.loop);
   };
 
-  /** A player with a controller never needs the mouse: A presses the button of a card, Start pauses (ADR 0072). */
+  /**
+   * A player with a controller never needs the mouse: A presses the button of a card and Start pauses (ADR 0072).
+   * Every other press goes to the game, but not while a card is open or the game is frozen after a lost life. A
+   * controller that goes away in the middle of a game that was played with it pauses the game.
+   */
   private watchPad() {
-    let was = { a: true, start: true }, shown = 0;
+    const pad = new PadReader(this.win.navigator as Navigator);
+    let shown = 0, used = false, steering = false;
+    this.padX = () => (this.els.overlay.hidden ? pad.x : 0);
     const look = () => {
-      let pad: Gamepad | undefined;
-      try {
-        pad = [...(this.win.navigator.getGamepads?.() ?? [])].find((p) => p?.connected) ?? undefined;
-      } catch {
-        return; // no controllers in this browser or frame
-      }
-      const a = pad?.buttons[0]?.pressed === true, start = pad?.buttons[9]?.pressed === true, open = !this.els.overlay.hidden, now = this.now();
+      const open = !this.els.overlay.hidden, now = this.now(), fresh = pad.poll();
+      if (pad.connected) this.els.stage.dataset.pad = "on";
+      else delete this.els.stage.dataset.pad;
       if (!open) shown = now;
       // A press that was meant for the game must not answer the card that has just come up.
-      if (open && now - shown > 500 && a && !was.a) this.els.overlay.querySelector<HTMLButtonElement>("button:focus, [data-autofocus]")?.click();
-      else if (!open && start && !was.start) this.pause("manual");
-      was = { a, start };
+      if (open && now - shown > 500 && fresh.includes("a")) this.els.overlay.querySelector<HTMLButtonElement>("button:focus, [data-autofocus]")?.click();
+      else if (!open && fresh.includes("start")) this.pause("manual");
+      else if (!open && used && !pad.connected) {
+        used = false;
+        this.pause("manual");
+      } else if (!open && this.els.freeze.hidden) {
+        const pushed = Math.abs(pad.x) > 0.3;
+        if (fresh.length || (pushed && !steering)) {
+          used = true;
+          this.playedWith("controller");
+        }
+        steering = pushed;
+        for (const b of fresh) for (const fn of this.padCbs) fn(b);
+      }
       if (this.els.root.isConnected) this.win.requestAnimationFrame(look);
     };
     look();
+  }
+
+  /** Counts each press by what it was made with, so that a result can be compared with others played the same way (ADR 0075). */
+  private playedWith(way: PlayedWith) {
+    const { phase } = this.session.snapshot();
+    if (this.els.overlay.hidden && (phase === "ready" || phase === "playing")) this.ways.set(way, (this.ways.get(way) ?? 0) + 1);
+  }
+  private watchWays() {
+    this.win.addEventListener("pointerdown", (e) => this.playedWith(e.pointerType === "mouse" || e.pointerType === "pen" ? e.pointerType : "touch"), true);
+    this.win.addEventListener("keydown", (e) => !e.repeat && this.playedWith("keyboard"), true);
   }
 
   private checkEnd() {
@@ -283,6 +312,9 @@ class Run {
     } catch {
       metrics = {};
     }
+    // Most of the presses decide; a Challenge Game keeps its own, finer record.
+    const most = [...this.ways].sort((a, b) => b[1] - a[1])[0];
+    if (most && !this.def.manifest.capabilities.ownHud) metrics = { ...metrics, played_with: most[0] };
     for (const cb of this.endCbs) cb(status);
     const std = stdMetrics(this.trials);
     const envelope: ResultEnvelope = {

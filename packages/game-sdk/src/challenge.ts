@@ -4,6 +4,7 @@
  * adds what is on its screen and what a press means. Session Rules owns the time: it starts with the press that
  * begins the game, stops in a pause and ends the game.
  */
+import { RIGHT_THUMB, sideOf, type PadButton } from "./pad.ts";
 import { EyeLogger, type Seen } from "./eyes.ts";
 import type { EndReason, GameModule, InitContext, PauseReason, SessionStatus } from "./index.ts";
 
@@ -57,7 +58,6 @@ export abstract class ChallengeGame implements GameModule {
   private practiceDone: (() => void) | null = null;
   private readySince = 0;
   private ways = new Map<InputWay, number>();
-  private padWas: number | null = null;
   private pressedAt = 0;
   private interruptions = 0;
   private frames = { drawn: 0, slow: 0, longest_ms: 0 };
@@ -95,6 +95,7 @@ export abstract class ChallengeGame implements GameModule {
     this.buildDom();
     this.setup();
     window.addEventListener("keydown", this.onKeyDown);
+    ctx.pad.onPress(this.onPad);
     ctx.mount.addEventListener("pointerdown", this.onPointerDown);
     ctx.session.onEnd(() => (this.ended = true));
     this.raf = requestAnimationFrame(this.frame);
@@ -186,7 +187,6 @@ export abstract class ChallengeGame implements GameModule {
     const ms = this.lastFrame ? now - this.lastFrame : 16;
     this.lastFrame = now;
     if (this.paused) return;
-    if (this.controls !== "none") this.gamepad(now);
     if (this.mode === "main") {
       this.frames.drawn += 1;
       if (ms > SLOW_FRAME_MS) this.frames.slow += 1;
@@ -239,13 +239,13 @@ export abstract class ChallengeGame implements GameModule {
     e.preventDefault();
     if (!e.repeat) this.onButton("keyboard", e.timeStamp, across);
   };
-  /** An Xbox-style controller: any round button, or for two sides the left and right ones, the cross and the shoulders. */
-  private gamepad(now: number) {
-    const p = [...(navigator.getGamepads?.() ?? [])].find((x) => x?.connected), any = (...list: number[]) => !!p && list.some((i) => p.buttons[i]?.pressed);
-    const down = this.controls === "sides" ? (any(2, 4, 14) ? 0 : any(1, 5, 15) ? 1 : any(0, 3) ? 0.5 : null) : any(0, 1, 2, 3) ? 0.5 : null;
-    if (down !== null && down !== this.padWas) this.onButton("controller", now, down);
-    this.padWas = down;
-  }
+  /** A controller: any round button, or for two sides the left and right ones, the arrows, the stick and the front buttons. */
+  private onPad = (b: PadButton) => {
+    if (this.controls === "none") return;
+    const side = this.controls === "sides" ? sideOf(b) : null;
+    if (side) this.onButton("controller", performance.now(), side === "left" ? 0 : 1);
+    else if (RIGHT_THUMB.has(b)) this.onButton("controller", performance.now(), 0.5);
+  };
 
   private buildDom() {
     const style = document.createElement("style");

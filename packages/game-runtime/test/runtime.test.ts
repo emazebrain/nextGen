@@ -232,6 +232,38 @@ describe("a controller", () => {
   });
 });
 
+describe("a game played with a controller (ADR 0075)", () => {
+  it("gets the presses after the card, says how it was played, and pauses when the controller goes away", async () => {
+    const buttons = Array.from({ length: 16 }, () => ({ pressed: false })), heard: string[] = [];
+    let pads: unknown[] = [{ connected: true, buttons, axes: [0, 0] }];
+    Object.defineProperty(navigator, "getGamepads", { configurable: true, value: () => pads });
+    const press = async (i: number) => {
+      for (const on of [true, false]) {
+        buttons[i]!.pressed = on;
+        await new Promise((r) => setTimeout(r, 60));
+      }
+    };
+    let ctx!: InitContext;
+    messages.length = 0;
+    boot(fakeGame((c) => ((ctx = c), c.pad.onPress((b) => heard.push(b))), false, ["gamepad"]), window);
+    await until(() => messages.find((m) => m.type === "ready"));
+    send({ type: "launch", sessionId: "0192f3a0-0000-7000-8000-000000000003", params: params(), demo: false });
+    await until(() => document.querySelector("[data-play]") ?? undefined);
+    await new Promise((r) => setTimeout(r, 560));
+    await press(0); // answers the card, so the game does not hear it
+    ctx.session.qualifyingInteraction();
+    await press(0);
+    await press(14);
+    expect(heard).toEqual(["a", "left"]);
+    pads = [null];
+    await until(() => document.querySelector("[data-resume]") ?? undefined);
+    send({ type: "quit", by: "therapist" });
+    const ended = await until(() => messages.find((m) => m.type === "ended"));
+    expect((ended as { envelope: ResultEnvelope }).envelope.metrics.played_with).toBe("controller");
+    Reflect.deleteProperty(navigator, "getGamepads");
+  });
+});
+
 describe("standard metrics", () => {
   it("summarises accuracy and reaction times from trials", () => {
     const m = stdMetrics([

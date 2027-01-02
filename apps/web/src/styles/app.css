@@ -1731,6 +1731,9 @@ a.gamecard:hover {
   stroke: var(--chart-axis);
   stroke-width: 1;
 }
+.trend__change--pad {
+  stroke-dasharray: 4 4;
+}
 .trend__cross {
   stroke: var(--chart-axis);
   stroke-width: 1;

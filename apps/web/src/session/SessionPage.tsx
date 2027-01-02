@@ -18,6 +18,7 @@ import type { HostToFrame, LaunchParams, ResultEnvelope } from "@emb/game-runtim
 import { Alert, Button, Card, Chip, Logo, MazeLoader, TextField } from "@emb/ui";
 import { ApiError } from "../api/http.ts";
 import { assignmentKey, sessionsKey, useLaunch, useMe } from "../api/queries.ts";
+import { usePad } from "../lib/pad.ts";
 import { GameFrame } from "../games/GameFrame.tsx";
 import { findGame, localText } from "../games/registry.ts";
 import { useT, usePrefs, type MessageId } from "../i18n/index.tsx";
@@ -753,6 +754,11 @@ function Between({ name, n, total, onGo }: { name: string; n: number; total: num
   const [left, setLeft] = useState(BETWEEN_GAMES_S);
   const go = useRef(onGo);
   go.current = onGo;
+  const press = () => {
+    void enterFullscreen();
+    onGo();
+  };
+  usePad({ a: press });
   useEffect(() => {
     if (left <= 0) {
       go.current();
@@ -773,10 +779,7 @@ function Between({ name, n, total, onGo }: { name: string; n: number; total: num
           <Button
             size="lg"
             icon={<Play size={20} aria-hidden="true" />}
-            onClick={() => {
-              void enterFullscreen();
-              onGo();
-            }}
+            onClick={press}
           >
             {t("run.between.go")}
           </Button>

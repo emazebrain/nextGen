@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activity, scoreAgainst, skillsPlayed, trend, type GameInfo, type SessionInput } from "../src/index.ts";
+import { activity, baselineGroup, scoreAgainst, skillsPlayed, trend, type GameInfo, type SessionInput } from "../src/index.ts";
 
 const games: GameInfo[] = [
   {
@@ -136,5 +136,17 @@ describe("skillsPlayed and activity", () => {
     const now = new Date("2026-10-31T12:00:00.000Z");
     const a = activity([s(30, 3, 0.8, { active_ms: 300_000 }), s(29, 3, 0.8, { active_ms: 150_000, ended_at: "2026-09-01T10:00:00.000Z" }), s(20, 3, 0.8, { active_ms: 120_000 })], now);
     expect(a).toEqual({ sessions: 2, minutes: 7, lastPlayed: "2026-10-30T10:00:00.000Z" });
+  });
+});
+
+describe("played with a controller (ADR 0075)", () => {
+  const pad = { metrics: { played_with: "controller" } };
+  it("gets a baseline of its own, so that changing to a controller is not a jump in the trend", () => {
+    const t = trend([s(1, 2, 0.8), s(2, 2, 0.8), s(3, 2, 0.8), s(4, 2, 0.4, pad), s(5, 2, 0.4, pad), s(6, 2, 0.5, pad)], [], { kind: "standard", key: "accuracy" });
+    expect(t.points.map((p) => p.score)).toEqual([100, 100, 100, 100, 100, 125]);
+    expect(t.points.map((p) => p.controllerChanged)).toEqual([false, false, false, true, false, false]);
+  });
+  it("keeps every other way, and results from before it was recorded, together", () => {
+    expect(baselineGroup(s(1, 2, 1, { metrics: { played_with: "touch" } }))).toBe(baselineGroup(s(1, 2, 1)));
   });
 });
