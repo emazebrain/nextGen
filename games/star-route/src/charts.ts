@@ -4,7 +4,7 @@
  */
 import type { Placed } from "@emb/game-sdk/places";
 import { seeded, shuffle } from "@emb/game-sdk/random";
-import { gameFacts, MARK_S, PRACTICE, ROWS, roundSizes, RULE_S, START_S, type StarSettings } from "./settings.ts";
+import { chartSeconds, gameFacts, MARK_S, PRACTICE, ROWS, roundSizes, RULE_S, START_S, type StarSettings } from "./settings.ts";
 
 /** A fuel sign is a drop with a line in it. Each of the others differs from it in one thing. */
 export const [FUEL, NO_LINE, UPSIDE_DOWN, ROUND] = [0, 1, 2, 3];
@@ -59,22 +59,22 @@ function lay(parts: Array<{ s: number } & ({ type: "intro"; part: 1 | 2 } | { ty
 const chartParts = (n: number, s: number) => Array.from({ length: n }, (_, at) => [{ type: "mark" as const, s: MARK_S }, { type: "chart" as const, at, s }]).flat();
 
 const SEED = 5501;
-export function gamePlan(s: StarSettings): Plan {
+export function gamePlan(s: StarSettings, pad = false): Plan {
   const rnd = seeded(SEED);
   return {
     charts: Array.from({ length: s.charts_n }, () => balanced(s.signs_n, s.fuel_n, rnd)),
-    segments: lay([{ type: "intro", part: 1, s: START_S }, ...chartParts(s.charts_n, s.chart_s), { type: "intro", part: 2, s: RULE_S }]),
+    segments: lay([{ type: "intro", part: 1, s: START_S }, ...chartParts(s.charts_n, chartSeconds(s, pad)), { type: "intro", part: 2, s: RULE_S }]),
     rounds: roundSizes(s).map((n) => roundOf(n, rnd)),
-    memory_ms: gameFacts(s).memory_s * 1000,
+    memory_ms: gameFacts(s, pad).memory_s * 1000,
     practice: false,
   };
 }
 /** One small chart, then one round with three stars. */
-export function practicePlan(round: number): Plan {
+export function practicePlan(round: number, pad = false): Plan {
   const rnd = seeded(SEED + 1 + round);
   return {
     charts: [chartOf(shuffle(Array.from({ length: PRACTICE.signs }, (_, i) => (i < PRACTICE.fuel ? FUEL! : OTHERS[i % 3]!)), rnd))],
-    segments: lay([{ type: "intro", part: 1, s: 3 }, ...chartParts(1, PRACTICE.chart_s), { type: "intro", part: 2, s: 5 }]),
+    segments: lay([{ type: "intro", part: 1, s: 3 }, ...chartParts(1, PRACTICE.chart_s + (pad ? PRACTICE.pad_s : 0)), { type: "intro", part: 2, s: 5 }]),
     rounds: [roundOf(PRACTICE.stars, rnd)],
     memory_ms: PRACTICE.memory_s * 1000,
     practice: true,

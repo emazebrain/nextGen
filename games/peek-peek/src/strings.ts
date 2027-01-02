@@ -2,6 +2,7 @@
 export const strings = {
   en: {
     "instructions.title": "Peek Peek",
+    "instructions.pad": "Controller: move the frame with the stick or the arrows. Press A to open.",
     "instructions.text": "Look at the pictures and remember where they are. Then find every copy.",
     "study": "Remember where they are!",
     "find": "Find all of these",
@@ -14,6 +15,7 @@ export const strings = {
   },
   he: {
     "instructions.title": "פיק פיק",
+    "instructions.pad": "בשלט: מזיזים את המסגרת עם הסטיק או החצים ופותחים עם A.",
     "instructions.text": "הסתכלו על התמונות וזכרו איפה הן. אחר כך מצאו את כל העותקים.",
     "study": "זכרו איפה הן!",
     "find": "מצאו את כל אלה",

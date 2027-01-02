@@ -11,6 +11,7 @@
 import "pixi.js/unsafe-eval";
 import { Application, Container, FillGradient, Graphics, type Ticker } from "pixi.js";
 import type { GameDefinition, GameModule, InitContext, PauseReason, SessionStatus } from "@emb/game-sdk";
+import type { PadButton } from "@emb/game-sdk/pad";
 import { EchoEngine, type FallingObject } from "./engine.ts";
 import { isBlack, type Difficulty } from "./music.ts";
 import { Synth } from "./sound.ts";
@@ -27,6 +28,9 @@ const KEYMAP: Record<number, string[]> = {
   8: ["a", "s", "d", "f", "g", "h", "j", "k"],
   13: ["a", "w", "s", "e", "d", "f", "t", "g", "y", "h", "u", "j", "k"],
 };
+
+/** The buttons of a controller for the five keys, as they lie from left to right, and how they are shown. */
+const PAD_KEYS: ReadonlyArray<readonly [PadButton, string]> = [["left", "◀"], ["right", "▶"], ["x", "X"], ["a", "A"], ["b", "B"]];
 
 interface Look {
   sky: string[];
@@ -105,9 +109,14 @@ class EchoKeys implements GameModule {
     this.app.stage.addChild(this.bg, this.layer);
     this.buildDom();
     this.buildKeys();
+    new ResizeObserver(() => {
+      this.placeBlackKeys();
+      this.layout();
+    }).observe(this.keysEl);
     this.app.renderer.on("resize", () => this.layout());
     this.app.ticker.add((tk) => this.tick(tk));
     window.addEventListener("keydown", this.onKey);
+    ctx.pad.onPress(this.onPad);
     ctx.session.onEnd(() => {
       this.ended = true;
       this.accepting = false;
@@ -127,7 +136,18 @@ class EchoKeys implements GameModule {
     });
   }
 
+  /** A controller plays five keys, one button each (ADR 0076), at the speed and timing of the difficulty. Only before the music starts. */
+  private fiveKeys() {
+    if (this.engine.started || this.engine.keys.length === 5) return;
+    this.keyCount = 5;
+    this.engine = this.makeEngine(this.practice);
+    this.buildKeys();
+    this.layout();
+    this.updateTop();
+  }
+
   async startPractice(): Promise<{ trials: number }> {
+    if (this.ctx.pad.used()) this.fiveKeys();
     const main = this.engine;
     await new Promise<void>((resolve) => {
       this.practiceDone = resolve;
@@ -139,11 +159,13 @@ class EchoKeys implements GameModule {
     });
     this.practice = false;
     this.accepting = false;
-    this.engine = main;
+    // The keyboard may have changed when a controller joined in.
+    this.engine = main.keys.length === this.engine.keys.length ? main : this.makeEngine(false);
     return { trials: 1 };
   }
 
   start(): void {
+    if (this.ctx.pad.used()) this.fiveKeys();
     this.reported.clear();
     this.accepting = true;
     this.say(this.goNoGo ? `${this.ctx.t("start")} ${this.ctx.t("instructions.nogo")}` : this.ctx.t("start"), 0);
@@ -222,6 +244,14 @@ class EchoKeys implements GameModule {
     if (i < 0) return;
     ev.preventDefault();
     this.press(i);
+  };
+
+  /** A controller: its buttons from left to right are the keys from left to right. */
+  private onPad = (b: PadButton) => {
+    const i = PAD_KEYS.findIndex(([name]) => name === b);
+    if (i < 0 || !this.accepting) return;
+    this.fiveKeys();
+    if (this.engine.keys.length === PAD_KEYS.length) this.press(i);
   };
 
   // ---------------------------------------------------------------- events from the engine
@@ -438,6 +468,8 @@ class EchoKeys implements GameModule {
       .ek-key.black{position:absolute;flex:none;z-index:2;block-size:58%;inset-block-start:0;background:${L.black};color:#FFFFFF;font-size:13px;border-radius:0 0 10px 10px;box-shadow:inset 0 -6px 0 rgb(0 0 0 / .35)}
       .ek-key.down{box-shadow:inset 0 -3px 0 rgb(0 0 0 / .12);background:${L.note}}
       .ek-key.black.down{background:${L.nogoSpike}}
+      .ek-pad{display:none;position:absolute;inset-block-start:14px;inset-inline-start:calc(50% - 24px);inline-size:48px;block-size:48px;border-radius:50%;background:${L.ink};color:#FFFFFF;align-items:center;justify-content:center;font-size:24px}
+      [data-pad] .ek-pad{display:flex}
       .ek-key.wrong{animation:ek-nudge .2s}
       .ek-key:focus-visible{outline:4px solid #F5C431;outline-offset:-4px}
       @media (orientation: portrait){.ek-keys{block-size:38%}}
@@ -478,6 +510,14 @@ class EchoKeys implements GameModule {
       b.setAttribute("aria-label", this.ctx.t(`note.${pc}`));
       if (!isBlack(midi)) b.textContent = this.ctx.t(`label.${pc}`);
       b.dataset.key = String(i);
+      if (keys.length === PAD_KEYS.length) {
+        // Shown while a controller is connected: the button that plays this key.
+        const pad = document.createElement("span");
+        pad.className = "ek-pad";
+        pad.setAttribute("aria-hidden", "true");
+        pad.textContent = PAD_KEYS[i]![1];
+        b.append(pad);
+      }
       b.addEventListener("pointerdown", (ev) => {
         ev.preventDefault();
         this.press(i);
@@ -491,10 +531,6 @@ class EchoKeys implements GameModule {
     for (const el of this.keyEls) if (!el.classList.contains("black")) this.keysEl.appendChild(el);
     for (const el of this.keyEls) if (el.classList.contains("black")) this.keysEl.appendChild(el);
     this.placeBlackKeys();
-    new ResizeObserver(() => {
-      this.placeBlackKeys();
-      this.layout();
-    }).observe(this.keysEl);
   }
 
   private placeBlackKeys() {

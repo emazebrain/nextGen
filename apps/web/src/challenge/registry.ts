@@ -5,15 +5,15 @@ import { riderSettings, sessionSeconds } from "@emb/game-rider-on-a-storm/settin
 import * as rock from "@emb/game-rock-or-rocket/manifest";
 import { gameFacts, rockSettings } from "@emb/game-rock-or-rocket/settings";
 import * as signal from "@emb/game-signal-keeper/manifest";
-import { MAX_GAME_S as SIGNAL_S, signalSettings } from "@emb/game-signal-keeper/settings";
+import { limitSeconds, MAX_GAME_S as SIGNAL_S, signalSettings } from "@emb/game-signal-keeper/settings";
 import * as sort from "@emb/game-switch-station/manifest";
 import { gameFacts as switchFacts, switchSettings } from "@emb/game-switch-station/settings";
 import * as crowded from "@emb/game-crowded-sky/manifest";
-import { crowdedSettings, gameFacts as crowdedFacts } from "@emb/game-crowded-sky/settings";
+import { crowdedSettings, forController, gameFacts as crowdedFacts } from "@emb/game-crowded-sky/settings";
 import * as ontime from "@emb/game-right-on-time/manifest";
 import { gameFacts as onTimeFacts, onTimeSettings } from "@emb/game-right-on-time/settings";
 import * as star from "@emb/game-star-route/manifest";
-import { MAX_GAME_S as STAR_S, starSettings } from "@emb/game-star-route/settings";
+import { gameFacts as starFacts, MAX_GAME_S as STAR_S, starSettings } from "@emb/game-star-route/settings";
 import type { GameEntry } from "../games/registry.ts";
 
 export interface ChallengeEntry extends GameEntry {
@@ -30,7 +30,8 @@ export interface ChallengeEntry extends GameEntry {
 }
 
 /** A short game ends itself after its last part (ADR 0058). Session Rules lets it run a little longer, so its own clock
- * never cuts that part. Only Signal Keeper may reach its limit: a route waits for its answer until then. */
+ * never cuts that part. Three games are longer with a controller (ADR 0076), and only the game knows how it is played:
+ * it is always allowed the longer time. */
 const SPARE_S = 5;
 
 export const CHALLENGE_ENTRIES: Record<ChallengeGameId, ChallengeEntry> = {
@@ -56,7 +57,7 @@ export const CHALLENGE_ENTRIES: Record<ChallengeGameId, ChallengeEntry> = {
     manifest: signal.manifest,
     loadFrame: () => import("@emb/game-runtime/frames/signal-keeper.js?raw").then((m) => m.default),
     seconds: () => SIGNAL_S,
-    launch: (x, calm) => ({ duration_s: SIGNAL_S, [signal.SETTINGS_PARAM]: signalSettings(x), [signal.CALM_PARAM]: calm }),
+    launch: (x, calm) => ({ duration_s: limitSeconds(signalSettings(x), true) + SPARE_S, [signal.SETTINGS_PARAM]: signalSettings(x), [signal.CALM_PARAM]: calm }),
     eyes: "looks",
     about: true,
     words: "signal",
@@ -74,7 +75,7 @@ export const CHALLENGE_ENTRIES: Record<ChallengeGameId, ChallengeEntry> = {
     manifest: crowded.manifest,
     loadFrame: () => import("@emb/game-runtime/frames/crowded-sky.js?raw").then((m) => m.default),
     seconds: (x) => crowdedFacts(crowdedSettings(x)).total_s,
-    launch: (x, calm) => ({ duration_s: crowdedFacts(crowdedSettings(x)).total_s + SPARE_S, [crowded.SETTINGS_PARAM]: crowdedSettings(x), [crowded.CALM_PARAM]: calm }),
+    launch: (x, calm) => ({ duration_s: crowdedFacts(forController(crowdedSettings(x))).total_s + SPARE_S, [crowded.SETTINGS_PARAM]: crowdedSettings(x), [crowded.CALM_PARAM]: calm }),
     eyes: "looks",
     about: true,
     words: "crowded",
@@ -92,7 +93,7 @@ export const CHALLENGE_ENTRIES: Record<ChallengeGameId, ChallengeEntry> = {
     manifest: star.manifest,
     loadFrame: () => import("@emb/game-runtime/frames/star-route.js?raw").then((m) => m.default),
     seconds: () => STAR_S,
-    launch: (x, calm) => ({ duration_s: STAR_S + SPARE_S, [star.SETTINGS_PARAM]: starSettings(x), [star.CALM_PARAM]: calm }),
+    launch: (x, calm) => ({ duration_s: starFacts(starSettings(x), true).total_s + SPARE_S, [star.SETTINGS_PARAM]: starSettings(x), [star.CALM_PARAM]: calm }),
     eyes: "looks",
     about: true,
     words: "star",

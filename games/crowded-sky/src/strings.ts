@@ -2,6 +2,7 @@
 export const strings = {
   en: {
     "instructions.title": "Crowded Sky",
+    "instructions.pad": "Controller: move the frame with the stick or the arrows. Press A to choose.",
     "instructions.text": "Some satellites need repair. Find them and tap them.",
     "instructions.dual": "First find as many as you can. Later a sign says which one to find.",
     "how.find": "Find these|The sign shows what to look for in each sky",
@@ -30,6 +31,7 @@ export const strings = {
   },
   he: {
     "instructions.title": "שמיים עמוסים",
+    "instructions.pad": "בשלט: מזיזים את המסגרת עם הסטיק או החצים ובוחרים עם A.",
     "instructions.text": "חלק מהלוויינים צריכים תיקון. מצאו אותם והקישו עליהם.",
     "instructions.dual": "קודם מוצאים כמה שיותר. אחר כך שלט אומר איזה לחפש.",
     "how.find": "מוצאים את אלה|השלט מראה מה לחפש בכל שמיים",

@@ -202,13 +202,13 @@ export function gamePlan(s: CrowdedSettings): Plan {
   return { skies, rounds, practice: false, segments: lay([{ type: "intro", part: 1, s: START_S }, ...skyParts(s.sky_n, s.sky_s), { type: "intro", part: 2, s: RULE_S }, ...roundParts(s.rounds_n, s.round_s)]) };
 }
 /** One small sky, then six rounds. */
-export function practicePlan(s: CrowdedSettings, round: number): Plan {
+export function practicePlan(s: CrowdedSettings, round: number, pad = false): Plan {
   const rnd = seeded(SEED + 1 + round), targets = targetsOf(s.looks_n, rnd);
   return {
     skies: [skyOf(PRACTICE.items, PRACTICE.targets, targets[0]!, s.shapes_n, s.looks_n, round, rnd)],
     rounds: roundsOf(PRACTICE.rounds, 3, s, rnd),
     practice: true,
-    segments: lay([{ type: "intro", part: 1, s: 3 }, ...skyParts(1, PRACTICE.sky_s), { type: "intro", part: 2, s: 4 }, ...roundParts(PRACTICE.rounds, Math.max(s.round_s, 3))]),
+    segments: lay([{ type: "intro", part: 1, s: 3 }, ...skyParts(1, PRACTICE.sky_s + (pad ? PRACTICE.pad_s : 0)), { type: "intro", part: 2, s: 4 }, ...roundParts(PRACTICE.rounds, Math.max(s.round_s, 3))]),
   };
 }
 export const SIGN_MS = SIGN_S * 1000;

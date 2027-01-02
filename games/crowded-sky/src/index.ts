@@ -4,14 +4,14 @@
  * right or not; in the practice a wrong one gets a hint.
  */
 import type { GameDefinition } from "@emb/game-sdk";
-import { ChallengeGame, type Press } from "@emb/game-sdk/challenge";
+import { ChallengeGame, type Press, type Spots } from "@emb/game-sdk/challenge";
 import type { EyeLog, Seen } from "@emb/game-sdk/eyes";
 import { hitOf } from "@emb/game-sdk/places";
 import { Run } from "./engine.ts";
 import { CALM_PARAM, manifest, SETTINGS_PARAM } from "./manifest.ts";
 import { kindOf, outcomeOf, passed, summarise, targetOf, type CrowdedRecord, type CrowdedSummary } from "./report.ts";
 import { CrowdedScene, type Look, type Sign } from "./scene.ts";
-import { crowdedSettings, gameFacts, type CrowdedSettings } from "./settings.ts";
+import { crowdedSettings, forController, gameFacts, type CrowdedSettings } from "./settings.ts";
 import { fits, gamePlan, practicePlan, rulesOf, THINGS } from "./sky.ts";
 import { strings } from "./strings.ts";
 
@@ -25,7 +25,7 @@ export interface CrowdedMetrics extends Record<string, number | string | object>
 const DARK: Look = { sign: null, mark: false, items: null, tapped: null };
 
 class CrowdedSky extends ChallengeGame {
-  protected override readonly controls = "none"; // moving a pointer with keys takes too long
+  protected override readonly controls = "pick"
   private settings!: CrowdedSettings;
   private scene!: CrowdedScene;
   private run: Run | null = null;
@@ -42,7 +42,8 @@ class CrowdedSky extends ChallengeGame {
     const { shape, pattern } = THINGS[sign]!;
     return t(`look.${pattern}`, { shape: t(`sign.${shape}`).toLowerCase() });
   };
-  protected totalSeconds = () => gameFacts(this.settings).total_s;
+  protected totalSeconds = () => gameFacts(this.timed()).total_s;
+  private timed = () => (this.withPad ? forController(this.settings) : this.settings);
 
   instructionsView(): HTMLElement {
     return this.pictures((["find", "sign"] as const).map((k) => [this.scene.picture(k, 320), this.ctx.t(`how.${k}`)]));
@@ -50,12 +51,12 @@ class CrowdedSky extends ChallengeGame {
 
   protected beginPractice(round: number): void {
     this.scene.setPractice(true);
-    this.run = new Run(practicePlan(this.settings, round));
+    this.run = new Run(practicePlan(this.timed(), round, this.withPad));
   }
   protected passedPractice = () => passed(this.run!, this.settings);
   protected beginMain(): void {
     this.scene.setPractice(false);
-    this.run = new Run(gamePlan(this.settings));
+    this.run = new Run(gamePlan(this.timed()));
   }
 
   protected update(t: number): void {
@@ -98,6 +99,9 @@ class CrowdedSky extends ChallengeGame {
     return { as: typeof sign === "number" ? "search" : "find", key: this.said, things: items.map((item, i) => ({ x: this.scene.across(item), wanted: wanted(item[0], i) })) };
   }
 
+  protected override spots(): Spots | null {
+    return this.look.items && { key: this.said, ...this.scene.spots(this.look.items) };
+  }
   protected press({ t, x, y }: Press): void {
     const run = this.run;
     if (!run) return;

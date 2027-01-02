@@ -71,6 +71,12 @@ export class StarScene {
     return { x: x - a.x, y: y - a.y, w: a.w, h: a.h, reach: chart ? Math.max(this.signR(chart) * 1.25, (a.w / (chart / ROWS)) * 0.5) : this.starR() * 1.25 };
   }
 
+  /** Signs or stars, for the frame of a controller. */
+  spots(things: readonly Placed[], chart: boolean) {
+    const { x, y, w, h } = this.area;
+    return { at: things.map(([, a, b]) => [x + (a * w) / 1000, y + (b * h) / 1000] as const), r: chart ? this.signR(things.length) : this.starR(), middle: [x + w / 2, y + h / 2] as const };
+  }
+
   /** Where a sign or a star is across the screen, from 0 to 1. */
   across = ([, x]: Placed) => (this.area.x + (x * this.area.w) / 1000) / this.w;
 

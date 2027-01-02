@@ -169,3 +169,12 @@ describe("the settings", () => {
     expect(starSettings({ ...S, charts_n: 4 }).charts_n).toBe(4);
   });
 });
+
+describe("with a controller (ADR 0076)", () => {
+  it("has the same charts and stars, and more time for each", () => {
+    const a = gamePlan(S), b = gamePlan(S, true), f = gameFacts(S, true);
+    expect([b.charts, b.rounds]).toEqual([a.charts, a.rounds]);
+    expect([f.charts_s, f.memory_s, f.total_s]).toEqual([107.5, 177.5, 295]);
+    expect(b.segments.at(-1)!.to + b.memory_ms).toBe(f.total_s * 1000);
+  });
+});

@@ -2,6 +2,7 @@
 export const strings = {
   en: {
     "instructions.title": "Beep Beep",
+    "instructions.pad": "Controller: press A to take a vehicle, drive it with the stick or the arrows, and press A again.",
     "instructions.text": "Slide the vehicles to clear a way out for the hero.",
     "instructions.text.warm": "Slide the cars to clear a way for the red buggy.",
     "instructions.text.cold": "Slide the boats to clear a way for the blue tugboat.",
@@ -39,6 +40,7 @@ export const strings = {
   },
   he: {
     "instructions.title": "ביפ ביפ",
+    "instructions.pad": "בשלט: לוחצים A כדי לתפוס כלי רכב, מזיזים עם הסטיק או החצים ולוחצים שוב A.",
     "instructions.text": "הזיזו את כלי הרכב ופנו דרך יציאה לגיבור.",
     "instructions.text.warm": "הזיזו את המכוניות ופנו דרך לבאגי האדום.",
     "instructions.text.cold": "הזיזו את הסירות ופנו דרך לגוררת הכחולה.",

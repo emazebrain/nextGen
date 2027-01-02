@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { hitOf } from "@emb/game-sdk/places";
 import { Run } from "../src/engine.ts";
 import { outcomeOf, passed, summarise, targetOf, type CrowdedRecord } from "../src/report.ts";
-import { checkSettings, crowdedSettings, DEFAULT_SETTINGS as START, gameFacts, LIMITS, type CrowdedSettings } from "../src/settings.ts";
+import { checkSettings, crowdedSettings, forController, DEFAULT_SETTINGS as START, gameFacts, LIMITS, type CrowdedSettings } from "../src/settings.ts";
 import { gamePlan, gridOf, placesOf, practicePlan, SAME_PATTERN, SAME_SHAPE, sharesPattern, sharesShape, sideOf, SIZE, TARGET, THINGS, fits, rulesOf, wantedOf, type Item, type Plan, type Rule } from "../src/sky.ts";
 
 /** The game with the same targets all through, as it was before ADR 0065. */
@@ -285,5 +285,13 @@ describe("the settings", () => {
   it("a game with settings that can't be used runs with the starting values", () => {
     expect(crowdedSettings({ ...S, sky_n: 99 })).toBe(START);
     expect(crowdedSettings({ ...S, sky_n: 5 }).sky_n).toBe(5);
+  });
+});
+
+describe("with a controller (ADR 0076)", () => {
+  it("has the same skies and rounds, and more time for each", () => {
+    const a = gamePlan(START), b = gamePlan(forController(START));
+    expect([b.skies, b.rounds]).toEqual([a.skies, a.rounds]);
+    expect([gameFacts(START).total_s, gameFacts(forController(START)).total_s]).toEqual([200, 290]);
   });
 });

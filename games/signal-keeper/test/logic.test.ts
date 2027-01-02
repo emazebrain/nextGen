@@ -3,7 +3,7 @@ import { seeded } from "@emb/game-sdk/random";
 import { Try } from "../src/engine.ts";
 import { answerOf, finished, halfRight, nextLength, summarise, type SignalRecord, type TryRecord } from "../src/report.ts";
 import { distance, practiceRoutes, REACH, routesOf, ROUTES_PER_LENGTH, sideOf, starAt, STARS } from "../src/routes.ts";
-import { checkSettings, DEFAULT_SETTINGS as S, signalSettings, triesThatFit, trySeconds } from "../src/settings.ts";
+import { checkSettings, DEFAULT_SETTINGS as S, limitSeconds, signalSettings, triesThatFit, trySeconds } from "../src/settings.ts";
 
 const record = (tries: TryRecord[]): SignalRecord => ({ v: 1, tries, practice: { tries: 1, passed: true }, input: "touch", interruptions: 0, calm: false, screen: { width: 1180, height: 820, direction: "landscape" }, frames: { drawn: 1, slow: 0, longest_ms: 17 } });
 const done = (length: number, right: boolean, over: Partial<TryRecord> = {}): TryRecord => ({ route: routesOf(length)[0]!, lit: [], asked: 1, taps: [], strays: 0, answer: right ? "right" : "wrong_order", ...over });
@@ -138,5 +138,12 @@ describe("the settings", () => {
     expect(checkSettings({ ...S, tries: 12, least_tries: 13 }).errors).toEqual([{ code: "least_above_tries", field: "least_tries", n: 12 }]);
     expect(checkSettings({ ...S, extra: 1 }).errors[0]).toEqual({ code: "not_a_choice", field: "extra" });
     expect(signalSettings({ ...S, tries: 99 })).toEqual(S);
+  });
+});
+
+describe("with a controller (ADR 0076)", () => {
+  it("lasts longer, so that as many usual routes fit", () => {
+    expect([limitSeconds(S, false), limitSeconds(S, true)]).toEqual([240, 290]);
+    expect(trySeconds(S, 5, true) - trySeconds(S, 5)).toBeCloseTo(3);
   });
 });

@@ -52,6 +52,8 @@ export class SignalScene {
     this.drawStill(this.still.getContext("2d")!);
   };
   private at = (star: number) => [this.area.x + STARS[star]![0] * this.area.half, this.area.y - STARS[star]![1] * this.area.half] as const;
+  /** All the stars, for the frame of a controller, which begins at the ship. */
+  spots = () => ({ at: STARS.map((_, i) => this.at(i)), r: this.area.half * REACH * 0.62, middle: [this.area.x, this.area.y] as const });
   /** Where a star is across the screen, from 0 to 1. */
   across = (star: number) => this.at(star)[0] / this.w;
   /** A place on the game's area as the stars' own measure, from -1 to 1. */

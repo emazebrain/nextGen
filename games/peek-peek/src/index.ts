@@ -12,6 +12,7 @@
 import "pixi.js/unsafe-eval";
 import { Application, Container, FillGradient, Graphics, Polygon, Sprite, Texture, type Ticker } from "pixi.js";
 import type { GameDefinition, GameModule, InitContext, LevelHistoryRow, PauseReason, SessionStatus } from "@emb/game-sdk";
+import type { PadButton } from "@emb/game-sdk/pad";
 import type { Board } from "./board.ts";
 import { clamp, MAX_LEVEL, type Difficulty } from "./config.ts";
 import { PeekPeekEngine, type LivesModel, type TapResult } from "./engine.ts";
@@ -22,6 +23,9 @@ import { manifest } from "./manifest.ts";
 
 export { manifest };
 
+/** The keys that move the frame and choose, and the buttons of a controller that do the same. */
+const KEYS = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Enter", " "];
+const PAD_KEYS: Partial<Record<PadButton, string>> = { left: "ArrowLeft", right: "ArrowRight", up: "ArrowUp", down: "ArrowDown", a: "Enter" };
 const HUD_SPACE = 92;
 const TRAY_SPACE = 132;
 const EDGE = 20;
@@ -155,6 +159,7 @@ class PeekPeek implements GameModule {
     this.app.ticker.add((tk) => this.tick(tk));
     this.drawBackground();
     window.addEventListener("keydown", this.onKey);
+    ctx.pad.onPress(this.onPad);
     ctx.session.onEnd(() => {
       this.ended = true;
       this.locked = true;
@@ -227,6 +232,7 @@ class PeekPeek implements GameModule {
     for (const t of this.tiles.values()) this.setOpen(t, true, false);
     this.showTray(b, b.tray[0]!, "control");
     this.locked = false;
+    if (this.ctx.pad.used()) this.frameFirst();
   }
 
   private startMain() {
@@ -252,6 +258,7 @@ class PeekPeek implements GameModule {
       a.engine.beginHunt(this.clock);
       this.showTray(a.engine.board!, a.engine.target, "hunt");
       this.locked = false;
+      if (this.ctx.pad.used()) this.frameFirst();
     });
   }
 
@@ -680,21 +687,35 @@ class PeekPeek implements GameModule {
   private onKey = (e: KeyboardEvent) => {
     const b = this.active?.engine.board;
     if (!b || this.locked || this.paused || this.ended) return;
-    const keys = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Enter", " "];
-    if (!keys.includes(e.key)) return;
+    if (!KEYS.includes(e.key)) return;
     e.preventDefault();
+    this.steer(e.key);
+  };
+
+  /** A controller (ADR 0076): the arrows or the stick move the frame, A turns the tile. */
+  private onPad = (button: PadButton) => {
+    const key = PAD_KEYS[button];
+    if (key && this.active?.engine.board && !this.locked && !this.paused && !this.ended) this.steer(key);
+  };
+
+  /** The frame begins in the middle of the board. */
+  private frameFirst() {
+    const { cells } = this.active!.engine.board!;
     this.keyboard = true;
-    if (!this.selected) {
-      this.selected = b.cells[Math.floor(b.cells.length / 2)]!.id;
-      this.drawSelection();
-      return;
-    }
-    if (e.key === "Enter" || e.key === " ") {
+    this.selected = cells[Math.floor(cells.length / 2)]!.id;
+    this.drawSelection();
+  }
+
+  private steer(key: string) {
+    const b = this.active!.engine.board!;
+    this.keyboard = true;
+    if (!this.selected) return this.frameFirst();
+    if (key === "Enter" || key === " ") {
       this.onTileTap(this.selected);
       return;
     }
     const cur = b.cellsById[this.selected]!;
-    const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key as "ArrowLeft"]!;
+    const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[key as "ArrowLeft"]!;
     // The nearest cell in that direction (screen directions: never mirrored, the board is physical).
     let best: string | null = null;
     let bestScore = Infinity;
@@ -714,14 +735,14 @@ class PeekPeek implements GameModule {
       this.selected = best;
       this.drawSelection();
     }
-  };
+  }
 
   private drawSelection() {
     for (const t of this.tiles.values()) t.root.getChildByLabel("focus")?.destroy();
     if (!this.keyboard || !this.selected) return;
     const t = this.tiles.get(this.selected);
     if (!t) return;
-    const g = new Graphics().poly(hexPoints(this.hexR * 1.06)).stroke({ width: 4, color: "#F5C431" });
+    const g = new Graphics().poly(hexPoints(this.hexR * 1.1)).stroke({ width: 10, color: "#1B1B1B" }).poly(hexPoints(this.hexR * 1.1)).stroke({ width: 5, color: "#F5C431" });
     g.label = "focus";
     t.root.addChild(g);
   }

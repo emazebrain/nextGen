@@ -8,6 +8,7 @@
 import "pixi.js/unsafe-eval";
 import { Application, Container, FillGradient, Graphics, Rectangle, type Ticker } from "pixi.js";
 import type { GameDefinition, GameModule, InitContext, LevelHistoryRow, PauseReason, SessionStatus } from "@emb/game-sdk";
+import { nextSpot, type PadButton, type Spot } from "@emb/game-sdk/pad";
 import { backgroundTone, CatchMeEngine, NoRepeatPicker, pickBackground, seeded, type BackgroundTone, type Board, type Outcome, type Stage } from "./logic.ts";
 import { hexToRgb, rgbToHex } from "./colors.ts";
 import { LEVEL_UP_COUNT, PRAISE_COUNT, strings } from "./strings.ts";
@@ -94,6 +95,7 @@ class CatchMe implements GameModule {
     });
     this.app.ticker.add((tk) => this.tick(tk));
     this.drawBackground();
+    ctx.pad.onPress(this.onPad);
     ctx.session.onEnd(() => {
       this.ended = true;
       this.inputLocked = true;
@@ -149,6 +151,7 @@ class CatchMe implements GameModule {
 
   private show(stage: Stage) {
     this.stage = stage;
+    this.picked = null;
     this.drawStage(stage, true);
     this.shownAt = this.now();
     this.inputLocked = false;
@@ -386,7 +389,7 @@ class CatchMe implements GameModule {
   private clearBoards() {
     // The trial-window bar lives on the fx layer but is reused across boards: detach it before destroying the rest,
     // or the next tick draws on a destroyed Graphics, throws, and stops the ticker (the game freezes after one board).
-    this.fx.removeChild(this.windowBar);
+    this.fx.removeChild(this.windowBar, this.padFrame);
     for (const c of this.boardsLayer.removeChildren()) c.destroy({ children: true });
     for (const c of this.fx.removeChildren()) c.destroy({ children: true });
     this.tileRects.clear();
@@ -443,7 +446,10 @@ class CatchMe implements GameModule {
         g.cursor = "pointer";
         const forgive = Math.min(10, tileGap / 2);
         g.hitArea = new Rectangle(-forgive, -forgive, tile + forgive * 2, tile + forgive * 2);
-        g.on("pointerdown", () => this.onTap(board, k));
+        g.on("pointerdown", () => {
+          this.padFrame.visible = false;
+          this.onTap(board, k);
+        });
         if (animate && !this.ctx.reducedMotion) {
           g.alpha = 0;
           const delay = (row + col) * 18;
@@ -453,7 +459,40 @@ class CatchMe implements GameModule {
         this.tileRects.set(`${board.role}:${k}`, { x: tx + tile / 2, y: ty + tile / 2, size: tile, board });
       }
     });
-    this.fx.addChild(this.windowBar);
+    this.fx.addChild(this.windowBar, this.padFrame);
+    this.drawPadFrame();
+  }
+
+  // ---------------------------------------------------------------- controller (ADR 0076)
+
+  /** The tile the frame stands on. Null is the middle, where it waits for the first push of every round. */
+  private picked: string | null = null;
+  private padFrame = new Graphics();
+
+  /** The arrows or the stick move the frame from tile to tile, also to the other board, and A chooses. */
+  private onPad = (b: PadButton) => {
+    if (this.inputLocked || this.ended || this.paused || !this.stage) return;
+    const keys = [...this.tileRects.keys()], spots = [...this.tileRects.values()].map((r) => [r.x, r.y] as const), now = this.picked ? this.tileRects.get(this.picked) : undefined;
+    if (b === "a") {
+      if (now) this.onTap(now.board, Number(this.picked!.split(":")[1]));
+      return;
+    }
+    const next = nextSpot(spots, now ? [now.x, now.y] : this.middle(), b);
+    if (next !== null) this.picked = keys[next]!;
+    this.drawPadFrame();
+  };
+  private middle(): Spot {
+    const at = [...this.tileRects.values()], of = (k: "x" | "y") => at.reduce((a, r) => a + r[k], 0) / Math.max(1, at.length);
+    return [of("x"), of("y")];
+  }
+  private drawPadFrame() {
+    const g = this.padFrame, r = this.picked ? this.tileRects.get(this.picked) : undefined, [x, y] = r ? [r.x, r.y] : this.middle();
+    g.visible = this.ctx.pad.used();
+    g.clear();
+    g.position.set(x, y);
+    // Outside the tile, so that its colour stays as it is.
+    if (r) for (const [width, color] of [[9, "#141414"], [4, "#FFFFFF"]] as const) g.roundRect(-r.size / 2 - 5, -r.size / 2 - 5, r.size + 10, r.size + 10, r.size * 0.2).stroke({ width, color });
+    else for (const [width, color] of [[7, "#141414"], [3, "#FFFFFF"]] as const) g.circle(0, 0, 9).stroke({ width, color });
   }
 
   private markPick(board: Board, index: number) {
