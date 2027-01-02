@@ -4,7 +4,7 @@ import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
 import { storedSummary, syncVideos, wantedVideos, type VideoRef } from "../src/device/content.ts";
-import { controllerChanged, createUpdater, setSessionRunning } from "../src/device/update.ts";
+import { controllerChanged, createUpdater, mayApplyOnOpen, setSessionRunning } from "../src/device/update.ts";
 import { deviceDb } from "../src/device/db.ts";
 
 const BASE = "http://clinic.test";
@@ -92,6 +92,17 @@ describe("app updates", () => {
     setSessionRunning(false);
     expect(u.apply()).toBe(true);
     expect(post).toHaveBeenCalledWith({ type: "apply-update" });
+  });
+
+  it("a page that was just opened takes a new version, unless it was touched or something is played there", () => {
+    const fresh = (path: string) => ({ path, touched: false, openMs: 5_000 });
+    for (const p of ["/library", "/library/reef-run", "/today", "/"]) expect(mayApplyOnOpen(fresh(p))).toBe(true);
+    for (const p of ["/session/1", "/parent/session/1", "/library/reef-run/preview", "/admin/challenge/play/1"]) expect(mayApplyOnOpen(fresh(p))).toBe(false);
+    expect(mayApplyOnOpen({ ...fresh("/library"), touched: true })).toBe(false);
+    expect(mayApplyOnOpen({ ...fresh("/library"), openMs: 61_000 })).toBe(false);
+    setSessionRunning(true);
+    expect(mayApplyOnOpen(fresh("/library"))).toBe(false);
+    setSessionRunning(false);
   });
 
   it("an update taken by another window waits for this window's session to end before reloading", () => {

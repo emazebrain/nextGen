@@ -5,7 +5,8 @@
  * - Serves the app shell for navigations when offline (not /v1 or /api).
  * - Serves stored video versions (/v1/videos/:id/file?v=N) from the video cache, with byte ranges for seeking;
  *   anything not stored goes to the network. The page's content store decides what is stored.
- * - Takes over only when the page asks (never in the middle of a session).
+ * - Takes over only when the page asks (never in the middle of a session). A page that was just opened asks too, and
+ *   gets it when it is the only window, so that a refresh shows the newest version.
  * API data is never cached here: offline data comes from the encrypted spaces.
  */
 import { cleanupOutdatedCaches, createHandlerBoundToURL, precacheAndRoute } from "workbox-precaching";
@@ -32,5 +33,9 @@ registerRoute(
 );
 
 self.addEventListener("message", (event) => {
-  if ((event.data as { type?: string } | null)?.type === "apply-update") void self.skipWaiting();
+  const type = (event.data as { type?: string } | null)?.type;
+  if (type === "apply-update") void self.skipWaiting();
+  // Every window reloads when a new version takes over, and another one may hold a half-written form.
+  if (type === "apply-update-if-alone")
+    event.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((all) => (all.length <= 1 ? self.skipWaiting() : undefined)));
 });
