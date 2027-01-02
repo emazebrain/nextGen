@@ -2,6 +2,7 @@
 export const strings = {
   en: {
     "instructions.title": "Signal Keeper",
+    "instructions.pad": "Controller: move the frame with the stick or the arrows. Press A to choose.",
     "instructions.text": "Watch the stars light up. Then tap them in the same order.",
     "instructions.dual": "A lost ship sends its route as lights. Take your time when you tap.",
     "how.watch": "Watch|Stars light up one by one",
@@ -20,6 +21,7 @@ export const strings = {
   },
   he: {
     "instructions.title": "שומר האותות",
+    "instructions.pad": "בשלט: מזיזים את המסגרת עם הסטיק או החצים ובוחרים עם A.",
     "instructions.text": "הסתכלו על הכוכבים שנדלקים. אחר כך הקישו עליהם באותו סדר.",
     "instructions.dual": "ספינה אבודה שולחת את המסלול שלה באורות. אין צורך למהר כשמקישים.",
     "how.watch": "מסתכלים|הכוכבים נדלקים אחד אחרי השני",

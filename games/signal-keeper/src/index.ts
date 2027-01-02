@@ -4,14 +4,14 @@
  * The player is never told whether an answer was right, except in the practice.
  */
 import type { GameDefinition } from "@emb/game-sdk";
-import { ChallengeGame, type Press } from "@emb/game-sdk/challenge";
+import { ChallengeGame, type Press, type Spots } from "@emb/game-sdk/challenge";
 import type { EyeLog, Seen } from "@emb/game-sdk/eyes";
 import { Try, type Phase } from "./engine.ts";
 import { CALM_PARAM, manifest, SETTINGS_PARAM } from "./manifest.ts";
 import { finished, nextLength, summarise, type SignalRecord, type SignalSummary, type TryRecord } from "./report.ts";
 import { practiceRoutes, ROUTES_PER_LENGTH, routesOf, starAt } from "./routes.ts";
 import { SignalScene } from "./scene.ts";
-import { LAST_ROUTE_S, MAX_GAME_S, signalSettings, trySeconds, type SignalSettings } from "./settings.ts";
+import { LAST_ROUTE_S, limitSeconds, signalSettings, trySeconds, type SignalSettings } from "./settings.ts";
 import { strings } from "./strings.ts";
 
 export { manifest };
@@ -24,7 +24,7 @@ export interface SignalMetrics extends Record<string, number | string | object> 
 const PASS_N = 2;
 
 class SignalKeeper extends ChallengeGame {
-  protected override readonly controls = "none"; // moving a pointer with keys takes too long
+  protected override readonly controls = "pick"
   private settings!: SignalSettings;
   private scene!: SignalScene;
   private tries: TryRecord[] = [];
@@ -36,7 +36,7 @@ class SignalKeeper extends ChallengeGame {
     this.settings = signalSettings(this.ctx.params[SETTINGS_PARAM]);
     this.scene = new SignalScene(this.ctx.mount, { calm: this.calm });
   }
-  protected totalSeconds = () => MAX_GAME_S;
+  protected totalSeconds = () => limitSeconds(this.settings, this.withPad);
 
   instructionsView(): HTMLElement {
     return this.pictures((["watch", "repeat"] as const).map((k) => [this.scene.picture(k, 320), this.ctx.t(`how.${k}`)]));
@@ -60,7 +60,7 @@ class SignalKeeper extends ChallengeGame {
       return this.show(practiceRoutes(this.round)[done.length]!, t);
     }
     const length = nextLength(done, this.settings.start_n);
-    if (done.length >= this.settings.tries || t / 1000 + trySeconds(this.settings, length) + LAST_ROUTE_S > MAX_GAME_S) {
+    if (done.length >= this.settings.tries || t / 1000 + trySeconds(this.settings, length, this.withPad) + LAST_ROUTE_S > this.totalSeconds()) {
       this.current = null;
       return this.gameOver();
     }
@@ -76,6 +76,8 @@ class SignalKeeper extends ChallengeGame {
   protected update(t: number): void {
     this.lit = null;
     if (!this.current || (this.mode !== "practice" && this.mode !== "main")) return;
+    // Session Rules allows for the longer game of a controller, so the game keeps its own end.
+    if (this.mode === "main" && t / 1000 >= this.totalSeconds()) return this.gameOver();
     const { phase, star } = this.current.update(t);
     this.lit = star;
     if (phase !== this.phase) {
@@ -105,6 +107,9 @@ class SignalKeeper extends ChallengeGame {
     return r && this.phase === "show" && r.lit.length ? { as: "item", key: `${this.tries.length}.${r.lit.length}`, x: this.scene.across(r.route[r.lit.length - 1]!) } : null;
   }
 
+  protected override spots(): Spots | null {
+    return this.current && this.phase === "repeat" ? { key: String(this.tries.length), ...this.scene.spots() } : null;
+  }
   protected press({ t, x, y }: Press): void {
     const [a, b] = this.scene.toArea(x, y), star = starAt(a, b);
     if (!this.current?.tap(t, star, a, b)) return;

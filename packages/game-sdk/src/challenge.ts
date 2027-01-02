@@ -4,7 +4,7 @@
  * adds what is on its screen and what a press means. Session Rules owns the time: it starts with the press that
  * begins the game, stops in a pause and ends the game.
  */
-import { RIGHT_THUMB, sideOf, type PadButton } from "./pad.ts";
+import { LEFT_THUMB, nextSpot, RIGHT_THUMB, sideOf, type PadButton, type Spot } from "./pad.ts";
 import { EyeLogger, type Seen } from "./eyes.ts";
 import type { EndReason, GameModule, InitContext, PauseReason, SessionStatus } from "./index.ts";
 
@@ -35,6 +35,16 @@ export interface Press {
   x: number;
   y: number;
 }
+/** The things that can be chosen now, for the frame of a controller (ADR 0076). In pixels of the game's area. */
+export interface Spots {
+  /** Another key is another set of things: the frame goes back to the middle. */
+  key: string;
+  at: Spot[];
+  /** Half the width of a thing. */
+  r: number;
+  /** Where the frame waits for the first push, so that no thing and no side is nearer. */
+  middle: Spot;
+}
 type Mode = "waiting" | "practice" | "between" | "ready" | "main";
 
 export abstract class ChallengeGame implements GameModule {
@@ -45,8 +55,15 @@ export abstract class ChallengeGame implements GameModule {
   protected ended = false;
   /** Counts the rounds of the practice from 0. */
   protected round = 0;
-  /** What keys and controller buttons do: press ("one"), choose left or right ("sides"), or nothing. */
-  protected readonly controls: "one" | "sides" | "none" = "one";
+  /**
+   * What keys and controller buttons do: press ("one"), or choose left or right ("sides"). In "pick" keys do nothing,
+   * and a controller moves a frame from thing to thing.
+   */
+  protected readonly controls: "one" | "sides" | "pick" = "one";
+  /** A "pick" game that is played with a controller: moving the frame takes time, so it gets more of it (ADR 0076). */
+  protected withPad = false;
+  private picked: { key: string; i: number | null } = { key: "", i: null };
+  private readonly frameEl = document.createElement("div");
   private raf = 0;
   private lastFrame = 0;
   /**
@@ -79,6 +96,10 @@ export abstract class ChallengeGame implements GameModule {
   protected abstract update(t: number): void;
   protected abstract draw(ms: number): void;
   protected abstract press(p: Press): void;
+  /** What a controller can choose now, in a "pick" game. */
+  protected spots(): Spots | null {
+    return null;
+  }
   /** What the newest picture shows, for the host to compare with the eyes (ADR 0056). */
   protected seen(): Seen | null {
     return null;
@@ -107,6 +128,7 @@ export abstract class ChallengeGame implements GameModule {
   }
   private practiceRound() {
     this.mode = "practice";
+    this.withPad = this.picks && this.ctx.pad.used();
     this.setClock(0);
     this.say("");
     this.beginPractice(this.round);
@@ -130,6 +152,8 @@ export abstract class ChallengeGame implements GameModule {
 
   start(): void {
     this.mode = "ready";
+    // Who practised with a controller plays with it, also when somebody else taps to begin.
+    this.withPad ||= this.picks && this.ctx.pad.used();
     this.readySince = performance.now();
     this.say(this.ctx.t("begin"));
   }
@@ -165,9 +189,12 @@ export abstract class ChallengeGame implements GameModule {
 
   protected played(): Played {
     const all = [...this.ways.values()].reduce((a, b) => a + b, 0), most = [...this.ways].sort((a, b) => b[1] - a[1])[0];
+    let input = most ? (most[1] >= all * 0.9 ? most[0] : "mixed") : null;
+    // The time was for a controller and the presses were not, or the other way round: not to be compared with either.
+    if (this.picks && input && (input === "controller") !== this.withPad) input = "mixed";
     return {
       practice: { tries: this.round, passed: this.practicePassed },
-      input: most ? (most[1] >= all * 0.9 ? most[0] : "mixed") : null,
+      input,
       interruptions: this.interruptions,
       calm: this.calm,
       screen: { width: Math.round(window.innerWidth), height: Math.round(window.innerHeight), direction: this.direction ?? directionNow() },
@@ -198,6 +225,7 @@ export abstract class ChallengeGame implements GameModule {
     this.update(this.at(now));
     this.showTime();
     this.draw(Math.min(ms, 100));
+    this.drawFrame();
     // The picture that ended the game is drawn, so nothing stays behind the last card, but it was not played.
     if (this.mode === "main" && !this.ended) this.eyes.add(now, this.seen());
   };
@@ -207,6 +235,7 @@ export abstract class ChallengeGame implements GameModule {
     if (this.mode === "ready") {
       if (performance.now() - this.readySince < BEGIN_AFTER_MS) return;
       this.say("");
+      this.withPad ||= this.picks && way === "controller";
       this.ctx.session.qualifyingInteraction();
       this.mode = "main";
       this.setClock(this.ctx.session.state.activeMs);
@@ -235,13 +264,37 @@ export abstract class ChallengeGame implements GameModule {
   }
   private onKeyDown = (e: KeyboardEvent) => {
     const across = e.key === " " || e.key === "Enter" ? 0.5 : this.controls === "sides" ? { ArrowLeft: 0, ArrowRight: 1 }[e.key] : undefined;
-    if (across === undefined || this.controls === "none" || this.paused || this.mode === "waiting" || this.ended) return;
+    if (across === undefined || this.picks || this.paused || this.mode === "waiting" || this.ended) return;
     e.preventDefault();
     if (!e.repeat) this.onButton("keyboard", e.timeStamp, across);
   };
+  private get picks() {
+    return this.controls === "pick";
+  }
+  private choosable(): Spots | null {
+    const s = this.picks && !this.paused && !this.ended && (this.mode === "practice" || this.mode === "main") ? this.spots() : null;
+    if (s && s.key !== this.picked.key) this.picked = { key: s.key, i: null };
+    return s;
+  }
+  /** Moves the frame, or chooses what it stands on. */
+  private pick(b: PadButton) {
+    const s = this.choosable(), { i } = this.picked;
+    if (!s) return;
+    if (LEFT_THUMB.has(b)) this.picked.i = nextSpot(s.at, i === null ? s.middle : s.at[i]!, b) ?? i;
+    else if (RIGHT_THUMB.has(b) && i !== null) this.onPress("controller", performance.now(), ...s.at[i]!);
+  }
+  private drawFrame() {
+    const s = this.picks && this.ctx.pad.used() ? this.choosable() : null, el = this.frameEl;
+    el.hidden = !s;
+    if (!s) return;
+    const { i } = this.picked, [x, y] = i === null ? s.middle : s.at[i]!, half = i === null ? 9 : s.r + 7;
+    el.style.width = el.style.height = `${2 * half}px`;
+    el.style.borderRadius = i === null ? "50%" : "12px";
+    el.style.transform = `translate(${x - half}px,${y - half}px)`;
+  }
   /** A controller: any round button, or for two sides the left and right ones, the arrows, the stick and the front buttons. */
   private onPad = (b: PadButton) => {
-    if (this.controls === "none") return;
+    if (this.picks && this.mode !== "ready") return this.pick(b);
     const side = this.controls === "sides" ? sideOf(b) : null;
     if (side) this.onButton("controller", performance.now(), side === "left" ? 0 : 1);
     else if (RIGHT_THUMB.has(b)) this.onButton("controller", performance.now(), 0.5);
@@ -254,6 +307,8 @@ export abstract class ChallengeGame implements GameModule {
       .cg-time{position:absolute;top:16px;left:16px;z-index:2;display:flex;align-items:center;height:56px;padding:0 16px;border-radius:14px;background:rgb(14 18 38 / .88);color:#ffcf6b;font-size:30px;font-weight:700;font-variant-numeric:tabular-nums;direction:ltr;pointer-events:none}
       .cg-say{position:absolute;inset-inline:0;bottom:24px;margin-inline:auto;width:max-content;max-width:calc(100% - 32px);padding:12px 26px;border-radius:16px;background:rgb(14 18 38 / .88);color:#f4f6ff;font-size:28px;font-weight:700;text-align:center;z-index:2;pointer-events:none}
       @media (min-aspect-ratio:1/1){.cg-say.cg-aside{margin-inline:24px auto}}
+      .cg-pick{position:absolute;top:0;left:0;z-index:1;box-sizing:border-box;border:4px solid #fff;box-shadow:0 0 0 3px rgb(8 12 30 / .85),inset 0 0 0 2px rgb(8 12 30 / .85);pointer-events:none}
+      .cg-pick[hidden]{display:none}
       .cg-how{display:grid;grid-template-columns:1fr 1fr;gap:20px;width:100%}
       .cg-how canvas{display:block;width:100%;max-width:200px;margin-inline:auto;border-radius:20px}
       .cg-how p{margin:12px 0 0;font-size:22px;line-height:1.3}
@@ -264,6 +319,9 @@ export abstract class ChallengeGame implements GameModule {
     const box = document.createElement("div");
     box.innerHTML = `<div class="cg-time" role="img" data-k="time"></div><div class="cg-say" aria-live="polite" data-k="say" hidden></div><div class="vh" aria-live="assertive" data-k="live"></div>`;
     this.ctx.mount.append(box);
+    this.frameEl.className = "cg-pick";
+    this.frameEl.hidden = true;
+    this.ctx.mount.append(this.frameEl);
     this.el = Object.fromEntries([...box.querySelectorAll<HTMLElement>("[data-k]")].map((e) => [e.dataset.k, e])) as typeof this.el;
   }
 

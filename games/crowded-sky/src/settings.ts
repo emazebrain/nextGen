@@ -3,6 +3,8 @@
  * values from the approved plan. Pure: the API checks a draft with it, the page shows its messages, and the game reads
  * its settings through `crowdedSettings`.
  */
+import { PICK_S } from "@emb/game-sdk/pad";
+
 export interface CrowdedSettings {
   /** Skies in the first part, and how long each stays, in seconds. */
   sky_n: number;
@@ -50,7 +52,7 @@ export const RULE_S = 6;
 /** The sign shows what to find this long before the satellites of a round appear. */
 export const SIGN_S = 0.5;
 export const ROUND_ITEMS = 12;
-export const PRACTICE = { items: 12, targets: 4, sky_s: 15, rounds: 6 };
+export const PRACTICE = { items: 12, targets: 4, sky_s: 15, rounds: 6, pad_s: 10 };
 
 export type ProblemCode = "out_of_range" | "not_a_choice" | "not_even" | "not_by_four" | "not_by_eight" | "too_many_targets" | "too_many_looks" | "game_too_long";
 export interface Issue {
@@ -70,6 +72,13 @@ export function gameFacts(s: CrowdedSettings): GameFacts {
   const skies_s = s.sky_n * (MARK_S + s.sky_s), rounds_s = s.rounds_n * s.round_s;
   return { skies_s, rounds_s, total_s: START_S + skies_s + RULE_S + rounds_s, targets: s.sky_n * s.targets_n, changes: Math.round((s.rounds_n * s.change_pct) / 100) };
 }
+
+/**
+ * The same game with the time a controller needs (ADR 0076): more for each target of a sky, and for a round the one or two
+ * jumps from the middle. What is in the skies and the rounds does not change.
+ */
+export const forController = (s: CrowdedSettings): CrowdedSettings => ({ ...s, sky_s: s.sky_s + Math.round(s.targets_n * PICK_S), round_s: s.round_s + ROUND_PICK_S });
+const ROUND_PICK_S = 1;
 
 /** What settings mean that were saved before a number existed: only round and star, always the same targets, and no sign for dots. */
 export const BEFORE = { shapes_n: 2, looks_n: 1, signs_n: 2 } as const;

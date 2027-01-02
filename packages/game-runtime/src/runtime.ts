@@ -61,6 +61,7 @@ class Run {
   private endCbs: Array<(s: ResultEnvelope["status"]) => void> = [];
   private padCbs: Array<(b: PadButton) => void> = [];
   private padX: () => number = () => 0;
+  private padNewest = false;
   private ways = new Map<PlayedWith, number>();
   private startedAt: string | null = null;
   private finished = false;
@@ -128,7 +129,7 @@ class Run {
       palette,
       tokens: { ...PALETTES[mono ? "mono" : palette] },
       monochrome: mono,
-      pad: { onPress: (fn) => this.padCbs.push(fn), x: () => this.padX() },
+      pad: { onPress: (fn) => this.padCbs.push(fn), x: () => this.padX(), used: () => this.padNewest },
     });
     this.els.root.classList.remove("is-building");
     this.watchFocus();
@@ -230,8 +231,11 @@ class Run {
     this.padX = () => (this.els.overlay.hidden ? pad.x : 0);
     const look = () => {
       const open = !this.els.overlay.hidden, now = this.now(), fresh = pad.poll();
-      if (pad.connected) this.els.stage.dataset.pad = "on";
-      else delete this.els.stage.dataset.pad;
+      for (const el of [this.els.stage, this.els.root]) {
+        if (pad.connected) el.dataset.pad = "on";
+        else delete el.dataset.pad;
+      }
+      if (fresh.length) this.padNewest = true;
       if (!open) shown = now;
       // A press that was meant for the game must not answer the card that has just come up.
       if (open && now - shown > 500 && fresh.includes("a")) this.els.overlay.querySelector<HTMLButtonElement>("button:focus, [data-autofocus]")?.click();
@@ -259,6 +263,7 @@ class Run {
     if (this.els.overlay.hidden && (phase === "ready" || phase === "playing")) this.ways.set(way, (this.ways.get(way) ?? 0) + 1);
   }
   private watchWays() {
+    for (const press of ["pointerdown", "keydown"]) this.win.addEventListener(press, () => (this.padNewest = false), true);
     this.win.addEventListener("pointerdown", (e) => this.playedWith(e.pointerType === "mouse" || e.pointerType === "pen" ? e.pointerType : "touch"), true);
     this.win.addEventListener("keydown", (e) => !e.repeat && this.playedWith("keyboard"), true);
   }
@@ -509,11 +514,13 @@ class Run {
 
   private showInstructions(onPlay: () => void) {
     const dual = this.def.strings.en["instructions.dual"] ? `<p class="sub">${this.gt("instructions.dual")}</p>` : "";
+    // Only while a controller is connected (ADR 0076).
+    const pad = this.def.strings.en["instructions.pad"] ? `<p class="sub pad-only">${this.gt("instructions.pad")}</p>` : "";
     this.open(`
       <div class="card">
         <h1>${this.gt("instructions.title")}</h1>
         <p class="lead">${this.gt("instructions.text")}</p>
-        ${dual}
+        ${dual}${pad}
         <button class="big" type="button" data-autofocus data-play>${this.t("play")}</button>
       </div>`);
     const view = this.game.instructionsView?.();
@@ -710,6 +717,8 @@ function css(v: { hc: boolean; timer: TimerColours; hudBg: string; hudFg: string
   .card h1{margin:0;font-size:40px;line-height:1.15}
   .card .lead{margin:0;font-size:26px;line-height:1.35}
   .card .sub{margin:0;font-size:20px;opacity:.85}
+  .card .pad-only{display:none}
+  [data-pad] .card .pad-only{display:block}
   .card .count{margin:0;font-size:96px;font-weight:800}
   .card.flash{background:${v.surface}}
   .big{min-height:88px;min-width:240px;padding:0 40px;border:0;border-radius:24px;background:${v.btn};color:${v.btnText};font:inherit;font-size:30px;font-weight:800;cursor:pointer}

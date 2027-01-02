@@ -92,8 +92,10 @@ export class OrbitalEngine {
   }
 
   /** Per-target response window for the current trial. */
+  /** The time a controller's frame needs to get to a planet (ADR 0076). Not added to a window that the therapist set. */
+  extraMs = 0;
   get windowMs(): number {
-    return this.cfg.windowOverrideMs ?? DIFFICULTY[this.trial?.difficulty ?? this.cfg.difficulty].windowMs;
+    return this.cfg.windowOverrideMs ?? DIFFICULTY[this.trial?.difficulty ?? this.cfg.difficulty].windowMs + this.extraMs;
   }
 
   get revealMs(): number {

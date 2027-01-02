@@ -82,6 +82,12 @@ export class CrowdedScene {
     return { x: x - this.area.x, y: y - this.area.y, w: this.area.w, h: this.area.h, reach: this.size * 0.68 };
   }
 
+  /** The satellites, for the frame of a controller. */
+  spots(items: readonly Item[]) {
+    const { x, y, w, h } = this.area;
+    return { at: items.map(([, a, b]) => [x + (a * w) / 1000, y + (b * h) / 1000] as const), r: this.size * 0.6, middle: [x + w / 2, y + h / 2] as const };
+  }
+
   /** Where a satellite is across the screen, from 0 to 1. */
   across = ([, x]: Item) => (this.area.x + (x * this.area.w) / 1000) / this.w;
 

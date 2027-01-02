@@ -13,6 +13,7 @@
 import "pixi.js/unsafe-eval";
 import { Application, Circle, Container, FillGradient, Graphics, Text, type Ticker } from "pixi.js";
 import type { GameDefinition, GameModule, InitContext, PauseReason, SessionStatus } from "@emb/game-sdk";
+import { PICK_S, type PadButton } from "@emb/game-sdk/pad";
 import { DEFAULT_MAX_RULE_TRIALS, PRACTICE_TRIALS, TOKENS, type Difficulty, type GlyphType, type RingPattern, type Token } from "./config.ts";
 import { OrbitalEngine, type Segment, type TapResult, type Trial } from "./engine.ts";
 import type { Rule, Sphere } from "./rules.ts";
@@ -21,6 +22,9 @@ import { manifest } from "./manifest.ts";
 
 export { manifest };
 
+/** The keys that move the frame and choose, and the buttons of a controller that do the same. */
+const KEYS = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Enter", " "];
+const PAD_KEYS: Partial<Record<PadButton, string>> = { left: "ArrowLeft", right: "ArrowRight", up: "ArrowUp", down: "ArrowDown", a: "Enter" };
 const HUD_SPACE = 92;
 const BANNER_SPACE = 128;
 /** The rule sign sits below the HUD's own badge row (Practice, Preview). */
@@ -150,6 +154,7 @@ class OrbitalOrder implements GameModule {
     this.app.ticker.add((tk) => this.tick(tk));
     this.drawBackground();
     window.addEventListener("keydown", this.onKey);
+    ctx.pad.onPress(this.onPad);
     ctx.session.onEnd(() => {
       this.ended = true;
       this.locked = true;
@@ -202,7 +207,9 @@ class OrbitalOrder implements GameModule {
   private playTrial(t: Trial) {
     this.trackBlock(t);
     this.tapNo = 0;
+    this.engine.extraMs = this.ctx.pad.used() ? PICK_S * 1000 : 0;
     this.drawSpheres(t);
+    if (this.ctx.pad.used()) this.frameFirst();
     this.windowLeft = this.engine.windowMs;
     this.locked = false;
     if (t.segment === "motor") {
@@ -753,26 +760,41 @@ class OrbitalOrder implements GameModule {
       this.startPeek();
       return;
     }
-    const keys = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Enter", " "];
-    if (!keys.includes(e.key)) return;
+    if (!KEYS.includes(e.key)) return;
     e.preventDefault();
+    this.steer(e.key);
+  };
+
+  /** A controller (ADR 0076): the arrows or the stick move the frame, A chooses, Y shows the sign again. */
+  private onPad = (button: PadButton) => {
+    if (this.paused || this.ended || this.locked || !this.views.size) return;
+    const key = PAD_KEYS[button];
+    if (button === "y") this.startPeek();
+    else if (key) this.steer(key);
+  };
+
+  /** The frame begins at the planet nearest the middle. */
+  private frameFirst() {
+    const list = [...this.views.values()];
     this.keyboard = true;
-    if (this.engine.phase === "reveal" && (e.key === "Enter" || e.key === " ")) {
+    this.selected = list.reduce((a, b) => (Math.hypot(a.bx - this.app.screen.width / 2, a.by - this.app.screen.height / 2) < Math.hypot(b.bx - this.app.screen.width / 2, b.by - this.app.screen.height / 2) ? a : b)).s.id;
+    this.drawSelection();
+  }
+
+  private steer(key: string) {
+    this.keyboard = true;
+    if (this.engine.phase === "reveal" && (key === "Enter" || key === " ")) {
       this.endReveal();
       return;
     }
     const list = [...this.views.values()];
-    if (!this.selected || !this.views.has(this.selected)) {
-      this.selected = list.reduce((a, b) => (Math.hypot(a.bx - this.app.screen.width / 2, a.by - this.app.screen.height / 2) < Math.hypot(b.bx - this.app.screen.width / 2, b.by - this.app.screen.height / 2) ? a : b)).s.id;
-      this.drawSelection();
-      return;
-    }
-    if (e.key === "Enter" || e.key === " ") {
+    if (!this.selected || !this.views.has(this.selected)) return this.frameFirst();
+    if (key === "Enter" || key === " ") {
       this.onSphereTap(this.selected);
       return;
     }
     const cur = this.views.get(this.selected)!;
-    const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key as "ArrowLeft"]!;
+    const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[key as "ArrowLeft"]!;
     // Screen directions, never mirrored: the play area is physical.
     let best: string | null = null;
     let bestScore = Infinity;
@@ -791,14 +813,14 @@ class OrbitalOrder implements GameModule {
       this.selected = best;
       this.drawSelection();
     }
-  };
+  }
 
   private drawSelection() {
     for (const v of this.views.values()) v.root.getChildByLabel("focus")?.destroy();
     if (!this.keyboard || !this.selected) return;
     const v = this.views.get(this.selected);
     if (!v) return;
-    const g = new Graphics().circle(0, 0, this.R * 1.3).stroke({ width: 4, color: "#F5C431" });
+    const g = new Graphics().circle(0, 0, this.R * 1.3).stroke({ width: 10, color: "#1B1B1B" }).circle(0, 0, this.R * 1.3).stroke({ width: 5, color: "#F5C431" });
     g.label = "focus";
     v.root.addChild(g);
   }
@@ -822,6 +844,8 @@ class OrbitalOrder implements GameModule {
       .oo-sep{inline-size:3px;align-self:stretch;border-radius:2px;background:${L.bannerEdge};opacity:.5}
       .oo-recheck{position:absolute;inset-block-start:${BANNER_TOP + 8}px;inset-inline-start:calc(50% - 28px);inline-size:56px;block-size:56px;border-radius:50%;border:3px solid ${L.bannerEdge};background:${L.bannerBg};color:${L.bannerInk};font:800 28px ${font};cursor:pointer;display:none;box-shadow:0 4px 12px rgb(0 0 0 / .18)}
       .oo-recheck.on{display:block}
+      .oo-pad{display:none;position:absolute;inset-block-start:-12px;inset-inline-end:-12px;inline-size:30px;block-size:30px;border-radius:50%;background:#FFFFFF;color:#1B1B1B;align-items:center;justify-content:center;font:800 17px ${font};box-shadow:0 2px 6px rgb(0 0 0 / .35)}
+      [data-pad] .oo-pad{display:flex}
       .oo-recheck:focus-visible{outline:4px solid #F5C431;outline-offset:3px}
       .oo-bar{position:absolute;inset-inline:${EDGE * 2}px;inset-block-end:60px;block-size:12px;border-radius:999px;background:${L.barTrack};overflow:hidden;opacity:0;transition:opacity .2s}
       .oo-bar.on{opacity:1}
@@ -840,7 +864,7 @@ class OrbitalOrder implements GameModule {
     this.recheck = document.createElement("button");
     this.recheck.type = "button";
     this.recheck.className = "oo-recheck";
-    this.recheck.textContent = "?";
+    this.recheck.innerHTML = `?<span class="oo-pad" aria-hidden="true">Y</span>`;
     this.recheck.setAttribute("aria-label", this.ctx.t("rule.recheck"));
     this.recheck.addEventListener("pointerdown", (e) => {
       e.preventDefault();

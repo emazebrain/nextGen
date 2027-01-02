@@ -4,7 +4,7 @@
  * wrong or that a star was used before; the practice gives hints.
  */
 import type { GameDefinition } from "@emb/game-sdk";
-import { ChallengeGame, type Press } from "@emb/game-sdk/challenge";
+import { ChallengeGame, type Press, type Spots } from "@emb/game-sdk/challenge";
 import type { EyeLog, Seen } from "@emb/game-sdk/eyes";
 import { hitOf } from "@emb/game-sdk/places";
 import { FUEL, gamePlan, practicePlan } from "./charts.ts";
@@ -12,7 +12,7 @@ import { Run, type Now } from "./engine.ts";
 import { CALM_PARAM, manifest, SETTINGS_PARAM } from "./manifest.ts";
 import { passed, summarise, type StarRecord, type StarSummary } from "./report.ts";
 import { StarScene, type Look } from "./scene.ts";
-import { MAX_GAME_S, starSettings, type StarSettings } from "./settings.ts";
+import { gameFacts, starSettings, type StarSettings } from "./settings.ts";
 import { strings } from "./strings.ts";
 
 export { manifest };
@@ -25,7 +25,7 @@ export interface StarMetrics extends Record<string, number | string | object> {
 const DARK: Look = { sign: false, mark: false, chart: null, stars: null, tank: null };
 
 class StarRoute extends ChallengeGame {
-  protected override readonly controls = "none"; // moving a pointer with keys takes too long
+  protected override readonly controls = "pick"
   private settings!: StarSettings;
   private scene!: StarScene;
   private run: Run | null = null;
@@ -36,7 +36,7 @@ class StarRoute extends ChallengeGame {
     this.settings = starSettings(this.ctx.params[SETTINGS_PARAM]);
     this.scene = new StarScene(this.ctx.mount, this.ctx.t("sign"), getComputedStyle(this.ctx.mount).fontFamily);
   }
-  protected totalSeconds = () => MAX_GAME_S;
+  protected totalSeconds = () => gameFacts(this.settings, this.withPad).total_s;
 
   instructionsView(): HTMLElement {
     return this.pictures((["sign", "stars"] as const).map((k) => [this.scene.picture(k, 320), this.ctx.t(`how.${k}`)]));
@@ -44,12 +44,12 @@ class StarRoute extends ChallengeGame {
 
   protected beginPractice(round: number): void {
     this.scene.setPractice(true);
-    this.run = new Run(practicePlan(round));
+    this.run = new Run(practicePlan(round, this.withPad));
   }
   protected passedPractice = () => passed(this.run!, this.settings);
   protected beginMain(): void {
     this.scene.setPractice(false);
-    this.run = new Run(gamePlan(this.settings));
+    this.run = new Run(gamePlan(this.settings, this.withPad));
   }
 
   protected update(t: number): void {
@@ -88,6 +88,10 @@ class StarRoute extends ChallengeGame {
     return n?.type === "mark" ? { as: "mark", key: "" } : n?.type === "chart" ? { as: "search", key: String(n.at), things: n.signs.map((s, i) => ({ x: this.scene.across(s), wanted: s[0] === FUEL && !n.marked.has(i) })) } : null;
   }
 
+  protected override spots(): Spots | null {
+    const n = this.now;
+    return n?.type === "chart" ? { key: `chart${n.at}`, ...this.scene.spots(n.signs, true) } : n?.type === "stars" ? { key: `stars${n.at}`, ...this.scene.spots(n.stars, false) } : null;
+  }
   protected press({ t, x, y }: Press): void {
     const run = this.run;
     if (!run || !this.now) return;

@@ -13,6 +13,7 @@ function levelUp(lines: string[]): Record<string, string> {
 export const strings = {
   en: {
     "instructions.title": "Catch Me If You Can",
+    "instructions.pad": "Controller: move the frame with the stick or the arrows. Press A to choose.",
     "instructions.text": "Find the tile that looks a little different.",
     "instructions.dual": "Some rounds have two boards. Find the different tile in each.",
     // Praise for effort and attention, never for being clever (design doc §11.6, ADR 0009).
@@ -28,6 +29,7 @@ export const strings = {
   },
   he: {
     "instructions.title": "תפסו אותי אם תוכלו",
+    "instructions.pad": "בשלט: מזיזים את המסגרת עם הסטיק או החצים ובוחרים עם A.",
     "instructions.text": "מצאו את המשבצת שנראית קצת אחרת.",
     "instructions.dual": "בחלק מהסבבים יש שני לוחות. מצאו את המשבצת השונה בכל אחד.",
     ...praise([

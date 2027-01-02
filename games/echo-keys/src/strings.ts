@@ -2,6 +2,7 @@
 export const strings = {
   en: {
     "instructions.title": "Echo Keys",
+    "instructions.pad": "Controller: five buttons play the five keys. Each key shows its button.",
     "instructions.text": "Tap each key just as its note reaches it.",
     "instructions.nogo": "Leave the spiky balls alone!",
     "start": "Tap any key to start the music.",
@@ -24,6 +25,7 @@ export const strings = {
   },
   he: {
     "instructions.title": "מקשי הד",
+    "instructions.pad": "בשלט: חמישה כפתורים מנגנים על חמישה קלידים. על כל קליד מופיע הכפתור שלו.",
     "instructions.text": "הקישו על כל קליד בדיוק כשהצליל מגיע אליו.",
     "instructions.nogo": "אל תיגעו בכדורים הדוקרניים!",
     "start": "הקישו על קליד כלשהו כדי להתחיל.",

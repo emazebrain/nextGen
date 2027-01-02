@@ -3,6 +3,8 @@
  * starting values from the approved plan. Pure: the API checks a draft with it, the page shows its messages, and the
  * game reads its settings through `signalSettings`.
  */
+import { PICK_S } from "@emb/game-sdk/pad";
+
 export interface SignalSettings {
   /** Tries that count. */
   tries: number;
@@ -39,8 +41,8 @@ export const REST_S = 1.2;
 /** What a tap is reckoned to take when the game looks whether another try still fits. Nobody has to be this fast. */
 export const TAP_S = 1;
 
-/** How long one try takes with a route of `n` stars, at a second a tap. */
-export const trySeconds = (s: SignalSettings, n: number) => DIM_S + n * (s.lit_s + s.gap_s) + n * TAP_S + REST_S;
+/** How long one try takes with a route of `n` stars, at a second a tap, and longer with a controller. */
+export const trySeconds = (s: SignalSettings, n: number, pad = false) => DIM_S + n * (s.lit_s + s.gap_s) + n * (TAP_S + (pad ? PICK_S : 0)) + REST_S;
 /** How many tries fit in the game when every route has `n` stars. */
 export const triesThatFit = (s: SignalSettings, n: number) => Math.floor((MAX_GAME_S - LAST_ROUTE_S) / trySeconds(s, n) + 1e-9);
 
@@ -52,6 +54,8 @@ export interface Issue {
 }
 /** The length for which all tries have to fit. */
 export const USUAL_N = 6;
+/** When the game ends at the latest. A controller gets the time its frame needs for usual routes (ADR 0076). */
+export const limitSeconds = (s: SignalSettings, pad: boolean) => MAX_GAME_S + (pad ? Math.round(s.tries * USUAL_N * PICK_S) : 0);
 
 /** Why settings can't be used. */
 export function checkSettings(input: unknown): { errors: Issue[]; warnings: Issue[] } {

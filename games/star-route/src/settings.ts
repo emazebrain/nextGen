@@ -3,6 +3,8 @@
  * values from the approved plan. Pure: the API checks a draft with it, the page shows its messages, and the game reads
  * its settings through `starSettings`.
  */
+import { PICK_S } from "@emb/game-sdk/pad";
+
 export interface StarSettings {
   charts_n: number;
   /** How long each chart stays, in seconds. */
@@ -42,7 +44,7 @@ export const RULE_S = 5;
 export const ROWS = 4;
 /** With less time than this for each star that has to be opened, slower players could not finish. */
 export const LEAST_OPEN_S = 2.5;
-export const PRACTICE = { signs: 16, fuel: 5, chart_s: 20, stars: 3, memory_s: 60 };
+export const PRACTICE = { signs: 16, fuel: 5, chart_s: 20, stars: 3, memory_s: 60, pad_s: 10 };
 
 export type ProblemCode = "out_of_range" | "not_a_choice" | "not_even" | "not_by_eight" | "too_many_targets" | "too_little_time";
 export interface Issue {
@@ -63,10 +65,13 @@ export interface GameFacts {
   fuel: number;
   opens: number;
 }
-export function gameFacts(s: StarSettings): GameFacts {
-  const charts_s = s.charts_n * (MARK_S + s.chart_s);
-  return { charts_s, memory_s: MAX_GAME_S - START_S - charts_s - RULE_S, total_s: MAX_GAME_S, fuel: s.charts_n * s.fuel_n, opens: Math.round(roundSizes(s).reduce((a, n) => a + opensOf(n), 0)) };
+/** With a controller there is more time for each sign to mark and each star to open (ADR 0076). */
+export function gameFacts(s: StarSettings, pad = false): GameFacts {
+  const fuel = s.charts_n * s.fuel_n, opens = Math.round(roundSizes(s).reduce((a, n) => a + opensOf(n), 0)), touch_s = s.charts_n * (MARK_S + s.chart_s);
+  const charts_s = s.charts_n * (MARK_S + chartSeconds(s, pad)), memory_s = MAX_GAME_S - START_S - touch_s - RULE_S + (pad ? Math.round(opens * PICK_S) : 0);
+  return { charts_s, memory_s, total_s: START_S + charts_s + RULE_S + memory_s, fuel, opens };
 }
+export const chartSeconds = (s: StarSettings, pad: boolean) => s.chart_s + (pad ? Math.round(s.fuel_n * PICK_S) : 0);
 
 /** Why settings can't be used. */
 export function checkSettings(input: unknown): { errors: Issue[]; warnings: Issue[] } {

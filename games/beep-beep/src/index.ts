@@ -13,6 +13,7 @@
 import "pixi.js/unsafe-eval";
 import { Application, Container, FillGradient, Graphics, Rectangle, type FederatedPointerEvent, type Ticker } from "pixi.js";
 import type { GameDefinition, GameModule, InitContext, PauseReason, SessionStatus } from "@emb/game-sdk";
+import { LEFT_THUMB, nextSpot, type PadButton, type Spot } from "@emb/game-sdk/pad";
 import { drawVehicle, drawWall, LOOKS, shade, type Look } from "./art.ts";
 import type { Board, Move } from "./board.ts";
 import { BeepEngine } from "./engine.ts";
@@ -142,6 +143,7 @@ class BeepBeep implements GameModule {
     this.app.renderer.on("resize", () => this.layout());
     this.app.ticker.add((tk) => this.tick(tk));
     window.addEventListener("keydown", this.onKey);
+    ctx.pad.onPress(this.onPad);
     ctx.session.onEnd(() => {
       this.ended = true;
       this.locked = true;
@@ -208,6 +210,7 @@ class BeepBeep implements GameModule {
     this.ghost = this.practice ? this.engine.bestMove() : null;
     this.highlight = this.ghost ? { set: new Set([this.ghost.idx]), kind: "piece" } : null;
     this.selected = 0;
+    this.held = null;
     this.buildPieces();
     this.layout();
     this.updateTop();
@@ -266,6 +269,7 @@ class BeepBeep implements GameModule {
     const e = this.engine;
     if (reason === "time") e.fail("time", this.clock);
     this.locked = true;
+    this.letGo();
     this.reportBoard();
     this.ctx.session.lifeLossEvent(reason === "budget" ? "move_budget" : "board_time");
     if (this.ended) return;
@@ -311,16 +315,19 @@ class BeepBeep implements GameModule {
   }
 
   private doUndo() {
+    this.letGo();
     if (this.locked || !this.undoOn || !this.engine.undo(this.clock)) return;
     this.syncAll();
   }
 
   private doReset() {
+    this.letGo();
     if (this.locked || !this.undoOn || !this.engine.reset(this.clock)) return;
     this.syncAll();
   }
 
   private doHint() {
+    this.letGo();
     if (this.locked || !this.hintButton) return;
     const h = this.engine.hint(this.clock);
     this.idleMs = 0;
@@ -550,7 +557,9 @@ class BeepBeep implements GameModule {
       v.mark.clear();
       const on = this.highlight?.set.has(v.idx);
       if (on) v.mark.roundRect(-3, -3, p.len * c + 6, c + 6, c * 0.22).stroke({ width: Math.max(3, c * 0.07), color: this.highlight!.kind === "piece" ? L.ghost : L.glow, alpha: 0.95 });
-      if (this.keyboardOn && this.selected === v.idx) v.mark.roundRect(-6, -6, p.len * c + 12, c + 12, c * 0.26).stroke({ width: 4, color: "#F5C431" });
+      if (!this.keyboardOn || this.selected !== v.idx) continue;
+      // A dark edge, so that it shows on sand and water; thicker and white while a controller holds the vehicle.
+      for (const [width, color] of [[this.held ? 14 : 9, "#1B1B1B"], [this.held ? 8 : 4, this.held ? "#FFFFFF" : "#F5C431"]] as const) v.mark.roundRect(-6, -6, p.len * c + 12, c + 12, c * 0.26).stroke({ width, color });
     }
     const g = this.ghostG;
     g.clear();
@@ -608,6 +617,7 @@ class BeepBeep implements GameModule {
 
   private onDragStart(idx: number, e: FederatedPointerEvent) {
     if (this.locked || this.paused || this.drag) return;
+    this.letGo();
     this.keyboardOn = false;
     this.selected = idx;
     this.engine.metrics.touch(idx === 0);
@@ -672,9 +682,70 @@ class BeepBeep implements GameModule {
     if (k === "h") return this.doHint();
     if (!["arrowleft", "arrowright", "arrowup", "arrowdown"].includes(k) || this.locked) return;
     e.preventDefault();
+    this.letGo();
     this.keyboardOn = true;
     this.moveSelected(k);
   };
+
+  // ---------------------------------------------------------------- controller (ADR 0076)
+
+  /** The vehicle the controller has taken, and how far it may go. It moves like a dragged one: one move when it is let go. */
+  private held: { idx: number; from: number; to: number; min: number; max: number } | null = null;
+
+  /** The arrows or the stick move the frame, A takes a vehicle and lets it go, and in between the arrows drive it. */
+  private onPad = (b: PadButton) => {
+    if (this.paused || this.ended || this.locked || this.drag || !this.views.length) return;
+    this.keyboardOn = true;
+    if (b === "a") {
+      if (this.held) this.putDown();
+      else this.take();
+    } else if (b === "b") {
+      if (this.held) this.letGo();
+      else this.doUndo();
+    } else if (b === "y" && !this.held) this.doHint();
+    else if (LEFT_THUMB.has(b)) {
+      if (this.held) this.drive(b);
+      else this.selected = nextSpot(this.views.map((v) => this.middleOf(v)), this.middleOf(this.views[this.selected]!), b) ?? this.selected;
+    }
+    this.drawMarks();
+  };
+  /** Where a vehicle is on the screen: the board can be mirrored. */
+  private middleOf(v: PieceView): Spot {
+    const p = this.engine.board.pieces[v.idx]!, at = this.engine.state[v.idx]! + p.len / 2, x = (p.horiz ? at : p.fixed + 0.5) * this.cell;
+    return [this.mirror ? -x : x, (p.horiz ? p.fixed + 0.5 : at) * this.cell];
+  }
+  private take() {
+    const idx = this.selected, from = this.engine.state[idx]!;
+    this.engine.metrics.touch(idx === 0);
+    this.held = { idx, from, to: from, ...this.engine.range(idx) };
+  }
+  private drive(b: PadButton) {
+    const h = this.held!, { horiz } = this.engine.board.pieces[h.idx]!, screen = b === "right" || b === "down" ? 1 : -1;
+    if ((b === "left" || b === "right") !== horiz) {
+      this.engine.metrics.wrongAxisDrags += 1;
+      return;
+    }
+    const to = Math.max(h.min, Math.min(h.max, h.to + (horiz ? this.sx(screen) : screen)));
+    if (to === h.to) return;
+    h.to = to;
+    this.idleMs = 0;
+    this.animate(h.idx, to);
+    // The hero at the exit needs no more.
+    const { n, pieces } = this.engine.board;
+    if (h.idx === 0 && to === n - pieces[0]!.len) this.putDown();
+  }
+  private putDown() {
+    const h = this.held!;
+    this.held = null;
+    if (h.to !== h.from) this.onMoved(h.idx, h.to);
+    else if (h.min === h.max) this.engine.metrics.blockedDrags += 1;
+  }
+  /** Back to where it was. */
+  private letGo() {
+    const h = this.held;
+    this.held = null;
+    if (h && h.to !== h.from) this.animate(h.idx, h.from);
+  }
 
   private moveSelected(k: string) {
     const idx = this.selected;
@@ -712,6 +783,8 @@ class BeepBeep implements GameModule {
       .bb-btn:disabled{opacity:.45;cursor:default}
       .bb-btn:focus-visible,.bb-list button:focus-visible{outline:4px solid #F5C431;outline-offset:3px}
       .bb-btn[hidden]{display:none}
+      .bb-pad{display:none;inline-size:30px;block-size:30px;border-radius:50%;background:${L.ink};color:#FFFFFF;align-items:center;justify-content:center;font-size:17px}
+      [data-pad] .bb-pad{display:flex}
       .bb-msg{position:absolute;inset-inline:0;inset-block-start:${HUD_SPACE + TOP_BAR + 8}px;display:flex;justify-content:center;pointer-events:none;font-family:${font}}
       .bb-say{padding:8px 18px;border-radius:999px;background:${L.ink};color:#FFFFFF;font-size:20px;font-weight:700}
       .bb-list{position:absolute;inline-size:1px;block-size:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
@@ -738,6 +811,14 @@ class BeepBeep implements GameModule {
     make("reset", "M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5", () => this.doReset());
     make("hint", "M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z", () => this.doHint());
     this.btn.reset.querySelector("span")!.remove(); // icon only; the button keeps its name for screen readers
+    // Shown while a controller is connected: the button that does the same.
+    for (const [key, name] of [["undo", "B"], ["hint", "Y"]] as const) {
+      const pad = document.createElement("span");
+      pad.className = "bb-pad";
+      pad.setAttribute("aria-hidden", "true");
+      pad.textContent = name;
+      this.btn[key].append(pad);
+    }
     this.btn.undo.hidden = this.btn.reset.hidden = !this.undoOn;
     this.btn.hint.hidden = !this.hintButton;
     this.ctx.mount.appendChild(this.controls);

@@ -2,6 +2,7 @@
 export const strings = {
   en: {
     "instructions.title": "Orbital Order",
+    "instructions.pad": "Controller: move the frame with the stick or the arrows. Press A to choose, Y to see the sign again.",
     "instructions.text": "Tap the planets in order. Skip the colour on the sign.",
     "rule.up": "Smallest to biggest",
     "rule.down": "Biggest to smallest",
@@ -46,6 +47,7 @@ export const strings = {
   },
   he: {
     "instructions.title": "סדר מסלולים",
+    "instructions.pad": "בשלט: מזיזים את המסגרת עם הסטיק או החצים. A בוחר, Y מראה שוב את השלט.",
     "instructions.text": "הקישו על הכוכבים לפי הסדר. דלגו על הצבע שבשלט.",
     "rule.up": "מהקטן לגדול",
     "rule.down": "מהגדול לקטן",

@@ -2,6 +2,7 @@
 export const strings = {
   en: {
     "instructions.title": "Star Route",
+    "instructions.pad": "Controller: move the frame with the stick or the arrows. Press A to choose.",
     "instructions.text": "Your ship needs fuel. First mark the fuel signs on the charts, then search the stars.",
     "instructions.dual": "There is no hurry when you search the stars.",
     "how.sign": "First: the charts|Mark every sign like this one",
@@ -24,6 +25,7 @@ export const strings = {
   },
   he: {
     "instructions.title": "מסלול הכוכבים",
+    "instructions.pad": "בשלט: מזיזים את המסגרת עם הסטיק או החצים ובוחרים עם A.",
     "instructions.text": "הספינה צריכה דלק. קודם מסמנים את סימני הדלק במפות, ואז מחפשים בכוכבים.",
     "instructions.dual": "בחיפוש בכוכבים אין צורך למהר.",
     "how.sign": "קודם: המפות|מסמנים כל סימן כזה",
