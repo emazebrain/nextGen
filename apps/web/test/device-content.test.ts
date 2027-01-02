@@ -4,7 +4,7 @@ import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
 import { storedSummary, syncVideos, wantedVideos, type VideoRef } from "../src/device/content.ts";
-import { controllerChanged, createUpdater, mayApplyOnOpen, setSessionRunning } from "../src/device/update.ts";
+import { controllerChanged, createUpdater, mayApplyOnOpen, mayReloadForMissingFile, setSessionRunning } from "../src/device/update.ts";
 import { deviceDb } from "../src/device/db.ts";
 
 const BASE = "http://clinic.test";
@@ -102,6 +102,24 @@ describe("app updates", () => {
     expect(mayApplyOnOpen({ ...fresh("/library"), openMs: 61_000 })).toBe(false);
     setSessionRunning(true);
     expect(mayApplyOnOpen(fresh("/library"))).toBe(false);
+    setSessionRunning(false);
+  });
+
+  it("a missing game file reloads the page once, only where a game is tried out", () => {
+    const store = () => {
+      const m = new Map<string, string>();
+      return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
+    };
+    const page = "/library/down-they-go/preview", now = 1_000_000;
+    const s = store();
+    expect(mayReloadForMissingFile(page, s, now, true)).toBe(true);
+    expect(mayReloadForMissingFile(page, s, now + 5_000, true)).toBe(false); // still missing: show the message
+    expect(mayReloadForMissingFile(page, s, now + 61_000, true)).toBe(true);
+    expect(mayReloadForMissingFile("/admin/challenge/play/1", store(), now, true)).toBe(true);
+    expect(mayReloadForMissingFile("/admin/videos/new", store(), now, true)).toBe(false); // a half-written form
+    expect(mayReloadForMissingFile(page, store(), now, false)).toBe(false);
+    setSessionRunning(true);
+    expect(mayReloadForMissingFile(page, store(), now, true)).toBe(false);
     setSessionRunning(false);
   });
 

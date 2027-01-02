@@ -61,6 +61,26 @@ const JUST_OPENED_MS = 60_000;
 export const mayApplyOnOpen = (page: { path: string; touched: boolean; openMs: number }): boolean =>
   !running && !page.touched && page.openMs < JUST_OPENED_MS && !/\/(session|play|preview)(\/|$)/.test(page.path);
 
+const MISSING_KEY = "emb.reloadedForFile";
+
+/** Pages where a game is tried out. Nothing is being written there, so a reload loses nothing. */
+const TRYING_A_GAME = /\/(play|preview)(\/|$)/;
+
+/**
+ * A game's file could not be loaded. One reload opens the version that has it. Never during a session, never
+ * offline, and not twice within a minute, so that a file that is really broken shows its message and doesn't loop.
+ */
+export function mayReloadForMissingFile(path: string, store: Pick<Storage, "getItem" | "setItem">, now: number, online: boolean): boolean {
+  if (running || !online || !TRYING_A_GAME.test(path)) return false;
+  try {
+    if (now - Number(store.getItem(MISSING_KEY) ?? 0) < 60_000) return false;
+    store.setItem(MISSING_KEY, String(now));
+    return true;
+  } catch {
+    return false; // no storage: it could not tell a second time from the first
+  }
+}
+
 let registration: ServiceWorkerRegistration | null = null;
 const shared = createUpdater((msg) => {
   if (registration?.waiting) registration.waiting.postMessage(msg);
@@ -85,6 +105,10 @@ export async function registerServiceWorker(): Promise<void> {
     reloaded = true;
     location.reload();
   };
+  // A game file that left the server with an older version: the newest version has its own copy, so open that one.
+  addEventListener("vite:preloadError", () => {
+    if (mayReloadForMissingFile(location.pathname, sessionStorage, Date.now(), navigator.onLine)) reload();
+  });
   navigator.serviceWorker.addEventListener("controllerchange", () => {
     // The browser lets the old version finish first, which can take half a minute. Someone may be typing by then, so
     // the page stays and keeps the button, and reloads only if it needs a file that left with the old version.
